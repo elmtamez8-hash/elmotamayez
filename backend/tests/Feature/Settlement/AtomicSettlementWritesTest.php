@@ -9,9 +9,12 @@ use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Modules\Settlement\Actions\CloseSettlementPeriod;
 use App\Modules\Settlement\Actions\RecordTeacherPayout;
+use App\Modules\Settlement\Actions\ReleasePendingUnits;
+use App\Modules\Settlement\Actions\ReverseTeachingUnit;
 use App\Modules\Settlement\Actions\WriteLedgerEntry;
 use App\Modules\Settlement\Enums\LedgerEntryType;
 use App\Modules\Settlement\Enums\SettlementPeriodStatus;
+use App\Modules\Settlement\Enums\TeachingUnitStatus;
 use App\Modules\Settlement\Listeners\AccrueUnitsOnDelivery;
 use App\Modules\Settlement\Models\LedgerEntry;
 use App\Modules\Settlement\Models\SettlementPeriod;
@@ -180,4 +183,60 @@ it('accrues every unit AND its ledger line after a delivery that failed half-way
     expect($units)->toHaveCount(3)
         ->and(LedgerEntry::query()->whereIn('teaching_unit_id', $units->modelKeys())->count())->toBe(3)
         ->and((int) LedgerEntry::query()->whereIn('teaching_unit_id', $units->modelKeys())->sum('amount_minor'))->toBe(7500);
+});
+
+it('leaves a released unit pending when its ledger line fails, so the next sweep pays it', function (): void {
+    $session = ClassSession::factory()->create([
+        'teacher_profile_id' => $this->teacher->getKey(),
+        'recording_status' => 'published',
+        'delivered_at' => now(),
+    ]);
+
+    $unit = TeachingUnit::factory()->create([
+        'teacher_profile_id' => $this->teacher->getKey(),
+        'class_session_id' => $session->getKey(),
+        'amount_minor' => 4000,
+        'status' => TeachingUnitStatus::PendingPackage,
+    ]);
+
+    $this->app->instance(WriteLedgerEntry::class, atomicLedgerFailingOn(1));
+
+    expect(fn () => app(ReleasePendingUnits::class)->handle($session->refresh()))
+        ->toThrow(RuntimeException::class, 'ledger unavailable');
+
+    // Claimed-and-unpaid is the state this guards against: the claim rolled back.
+    expect($unit->refresh()->status)->toBe(TeachingUnitStatus::PendingPackage)
+        ->and(LedgerEntry::query()->where('teaching_unit_id', $unit->getKey())->count())->toBe(0);
+
+    $this->app->forgetInstance(WriteLedgerEntry::class);
+
+    expect(app(ReleasePendingUnits::class)->handle($session->refresh()))->toBe(1)
+        ->and($unit->refresh()->status)->toBe(TeachingUnitStatus::Accrued)
+        ->and((int) LedgerEntry::query()->where('teaching_unit_id', $unit->getKey())->sum('amount_minor'))->toBe(4000);
+});
+
+it('writes no reversal row when its negative ledger line fails, so a retry reverses for real', function (): void {
+    $unit = TeachingUnit::factory()->create([
+        'teacher_profile_id' => $this->teacher->getKey(),
+        'amount_minor' => 4000,
+    ]);
+    LedgerEntry::factory()->create([
+        'teacher_profile_id' => $this->teacher->getKey(),
+        'teaching_unit_id' => $unit->getKey(),
+        'amount_minor' => 4000,
+    ]);
+
+    $this->app->instance(WriteLedgerEntry::class, atomicLedgerFailingOn(1));
+
+    expect(fn () => app(ReverseTeachingUnit::class)->handle($unit, 'تصحيح', $this->officer))
+        ->toThrow(RuntimeException::class, 'ledger unavailable');
+
+    // A reversal row without its line would read «already reversed» to the
+    // retry, and the teacher would keep the hour for ever.
+    expect(TeachingUnit::query()->where('reversal_of_id', $unit->getKey())->count())->toBe(0);
+
+    $this->app->forgetInstance(WriteLedgerEntry::class);
+
+    expect(app(ReverseTeachingUnit::class)->handle($unit, 'تصحيح', $this->officer))->not->toBeNull()
+        ->and((int) LedgerEntry::query()->where('teacher_profile_id', $this->teacher->getKey())->sum('amount_minor'))->toBe(0);
 });

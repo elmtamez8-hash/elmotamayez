@@ -13,6 +13,7 @@ use App\Shared\Actions\Action;
 use App\Shared\Traits\LogsActivity;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Corrects a unit by writing a new one, never by touching the old.
@@ -64,20 +65,29 @@ class ReverseTeachingUnit extends Action
             return null;
         }
 
-        try {
-            $reversal = $this->createReversal($original, $reason, $by);
-        } catch (UniqueConstraintViolationException) {
-            return null;
-        }
+        /*
+        | ⛔ THE REVERSAL ROW AND ITS LEDGER LINE COMMIT TOGETHER. Two statements:
+        | a throw between them left a reversed unit with no negative line (paid in
+        | full), and a close landing between them claimed the row and not the
+        | line, which then sat outside every period. A unique violation does not
+        | poison the transaction on MySQL or SQLite.
+        */
+        return DB::transaction(function () use ($original, $reason, $by): ?TeachingUnit {
+            try {
+                $reversal = $this->createReversal($original, $reason, $by);
+            } catch (UniqueConstraintViolationException) {
+                return null;
+            }
 
-        $this->logActivity('settlement.unit.reversed', $reversal, [
-            'amount_minor' => $reversal->amount_minor,
-            'reason' => $reason,
-        ]);
+            $this->logActivity('settlement.unit.reversed', $reversal, [
+                'amount_minor' => $reversal->amount_minor,
+                'reason' => $reason,
+            ]);
 
-        TeachingUnitAccrued::dispatch($reversal);
+            TeachingUnitAccrued::dispatch($reversal);
 
-        return $reversal;
+            return $reversal;
+        });
     }
 
     private function createReversal(TeachingUnit $original, string $reason, ?User $by): TeachingUnit

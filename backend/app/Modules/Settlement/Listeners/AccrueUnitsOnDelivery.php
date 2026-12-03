@@ -45,6 +45,19 @@ use Illuminate\Support\Facades\DB;
  */
 class AccrueUnitsOnDelivery implements ShouldQueueAfterCommit
 {
+    /*
+    | ⛔ RETRIED, BECAUSE NOTHING ELSE WILL. Horizon runs `tries: 1`, and
+    | `SessionDelivered` fires once in a session's life, so one deadlock here used
+    | to leave the students charged and the teacher unpaid until somebody read
+    | the failed-job mail. A retry is safe: the work is one transaction and the
+    | seat index refuses a second unit. A failure that outlives all five is a
+    | defect, and still lands in `failed_jobs` (and its mail) for `queue:retry`.
+    */
+    public int $tries = 5;
+
+    /** @var list<int> */
+    public array $backoff = [10, 60, 300, 900];
+
     public function __construct(
         private readonly AccrueTeachingUnits $action,
     ) {}

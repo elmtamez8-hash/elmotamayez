@@ -10,6 +10,7 @@ use App\Modules\Settlement\Events\TeachingUnitAccrued;
 use App\Modules\Settlement\Models\TeachingUnit;
 use App\Modules\Settlement\Support\PackageCompletion;
 use App\Shared\Actions\Action;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Turns a waiting unit into an earning, the moment its package is complete.
@@ -62,26 +63,40 @@ class ReleasePendingUnits extends Action
             | the check AND the claim; only the runner that moved the row earns
             | it. Never `lockForUpdate()`, a no-op on SQLite.
             */
-            $claimed = TeachingUnit::query()
-                ->whereKey($unit->getKey())
-                ->where('status', TeachingUnitStatus::PendingPackage->value)
-                ->update([
-                    'status' => TeachingUnitStatus::Accrued->value,
-                    'pending_reason' => null,
-                    // Released even though the recording never arrived. Not the
-                    // teacher's fault, so not the teacher's loss (FR-008ج) —
-                    // recorded rather than hidden, because a provider failing
-                    // often is something somebody should be able to count.
-                    'recording_fault' => $fault,
-                    'accrued_at' => now(),
-                ]);
+            /*
+            | ⛔ THE CLAIM AND THE LEDGER LINE COMMIT TOGETHER. `RecordUnitInLedger`
+            | runs synchronously off the dispatch, so outside a transaction a throw
+            | after the claim left the unit `accrued` with no money behind it — and
+            | the 04:10 close could stamp it in between, counting the hour in
+            | `units_count` and paying none of it.
+            */
+            $claimedNow = DB::transaction(function () use ($unit, $fault): bool {
+                $claimed = TeachingUnit::query()
+                    ->whereKey($unit->getKey())
+                    ->where('status', TeachingUnitStatus::PendingPackage->value)
+                    ->update([
+                        'status' => TeachingUnitStatus::Accrued->value,
+                        'pending_reason' => null,
+                        // Released even though the recording never arrived. Not the
+                        // teacher's fault, so not the teacher's loss (FR-008ج) —
+                        // recorded rather than hidden, because a provider failing
+                        // often is something somebody should be able to count.
+                        'recording_fault' => $fault,
+                        'accrued_at' => now(),
+                    ]);
 
-            if ($claimed !== 1) {
-                continue;
+                if ($claimed !== 1) {
+                    return false;
+                }
+
+                TeachingUnitAccrued::dispatch($unit->refresh());
+
+                return true;
+            });
+
+            if ($claimedNow) {
+                $released++;
             }
-
-            TeachingUnitAccrued::dispatch($unit->refresh());
-            $released++;
         }
 
         return $released;
