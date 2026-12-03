@@ -238,7 +238,7 @@ class DemoDataSeeder extends Seeder
 
         $this->seedPrivateSessionFixture($workspace, $owner, $profile);
 
-        $this->command->info('Demo data seeded: workspace, teacher, student, course with lessons, exam, and a booked session.');
+        $this->command?->info('Demo data seeded: workspace, teacher, student, course with lessons, exam, and a booked session.');
     }
 
     /*

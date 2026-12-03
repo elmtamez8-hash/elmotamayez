@@ -60,7 +60,7 @@ class StoreDemoSeeder extends Seeder
     {
         // Fake products on a live store would be sold to real students.
         if (app()->environment('production')) {
-            $this->command->warn('StoreDemoSeeder is local-only; skipped in production.');
+            $this->command?->warn('StoreDemoSeeder is local-only; skipped in production.');
 
             return;
         }

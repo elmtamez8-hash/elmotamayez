@@ -176,7 +176,7 @@ class MarketplaceSeeder extends Seeder
 
         MarketplaceCache::flush();
 
-        $this->command->info('Marketplace demo seeded: '.count(self::DEMO_TEACHERS).' published teachers.');
+        $this->command?->info('Marketplace demo seeded: '.count(self::DEMO_TEACHERS).' published teachers.');
     }
 
     /**
@@ -208,7 +208,7 @@ class MarketplaceSeeder extends Seeder
             // creates the accounts everyone signs in with. The card falls back to
             // initials, which is exactly what it does for a real teacher who has
             // not uploaded a photo.
-            $this->command->warn("Demo asset missing, skipped: {$folder}/{$file}");
+            $this->command?->warn("Demo asset missing, skipped: {$folder}/{$file}");
 
             return $this->publishedAssets[$folder.'/'.$file] = null;
         }

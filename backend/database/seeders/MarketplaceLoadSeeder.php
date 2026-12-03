@@ -55,7 +55,7 @@ class MarketplaceLoadSeeder extends Seeder
         $workspaces = Workspace::query()->limit(20)->pluck('id')->map(intval(...))->values()->all();
 
         if ($workspaces === []) {
-            $this->command->error('No workspaces. Run migrate:fresh --seed first.');
+            $this->command?->error('No workspaces. Run migrate:fresh --seed first.');
 
             return;
         }
@@ -86,7 +86,7 @@ class MarketplaceLoadSeeder extends Seeder
 
         MarketplaceCache::flush();
 
-        $this->command->info(sprintf(
+        $this->command?->info(sprintf(
             'Load data seeded: %s teachers, %s courses across %d workspaces.',
             number_format(self::TEACHERS),
             number_format(self::COURSES),

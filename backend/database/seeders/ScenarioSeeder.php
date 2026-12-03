@@ -121,7 +121,7 @@ final class ScenarioSeeder extends Seeder
         | said once, cleanly. A rebuild is `migrate:fresh --seed`, and it says so.
         */
         if (User::query()->where('email', 'owner@academy.test')->exists()) {
-            $this->command->warn(
+            $this->command?->warn(
                 'Scenario data is already present — nothing was seeded. '
                 .'Run `php artisan migrate:fresh --seed` to rebuild it from scratch.'
             );
@@ -136,7 +136,7 @@ final class ScenarioSeeder extends Seeder
         $this->seedAcademy();
         $this->seedSoloTeacher();
 
-        $this->command->info('Scenario data seeded — see database/seeders/ScenarioSeeder.php for the account list.');
+        $this->command?->info('Scenario data seeded — see database/seeders/ScenarioSeeder.php for the account list.');
     }
 
     /**

@@ -55,7 +55,7 @@ class CohortDemoSeeder extends Seeder
         $student = User::query()->where('email', self::STUDENT_EMAIL)->first();
 
         if ($student === null) {
-            $this->command->error('لا حساب بالبريد '.self::STUDENT_EMAIL.' — شغّل DemoDataSeeder أوّلاً.');
+            $this->command?->error('لا حساب بالبريد '.self::STUDENT_EMAIL.' — شغّل DemoDataSeeder أوّلاً.');
 
             return;
         }
@@ -67,7 +67,7 @@ class CohortDemoSeeder extends Seeder
             ->first();
 
         if ($enrollment === null) {
-            $this->command->error('الطالب غير مسجَّل في أيّ كورس — شغّل DemoDataSeeder أوّلاً.');
+            $this->command?->error('الطالب غير مسجَّل في أيّ كورس — شغّل DemoDataSeeder أوّلاً.');
 
             return;
         }
@@ -84,7 +84,7 @@ class CohortDemoSeeder extends Seeder
             $profile = TeacherProfile::query()->where('workspace_id', $workspace->getKey())->first();
 
             if ($profile === null) {
-                $this->command->error('لا ملفَّ مدرّسٍ في مساحة '.$workspace->name.'.');
+                $this->command?->error('لا ملفَّ مدرّسٍ في مساحة '.$workspace->name.'.');
 
                 return;
             }
@@ -99,7 +99,7 @@ class CohortDemoSeeder extends Seeder
              */
             if ($course->course_type !== Course::TYPE_GROUP) {
                 $course->forceFill(['course_type' => Course::TYPE_GROUP])->save();
-                $this->command->warn('حُوِّل «'.$course->title.'» إلى كورس مجموعات ليقبل المجموعات.');
+                $this->command?->warn('حُوِّل «'.$course->title.'» إلى كورس مجموعات ليقبل المجموعات.');
             }
 
             /*
@@ -129,7 +129,7 @@ class CohortDemoSeeder extends Seeder
             $this->unassignedSessions($workspace, $profile, $course, $student);
         });
 
-        $this->command->info('مجموعاتُ ٠٢١: ثلاثٌ (اثنتان مفتوحتان بمواعيدَ متباعدة · واحدةٌ مكتملة) · حصّةٌ لكلٍّ · وحصّتان غيرُ مُسنَدتَين إحداهما بمقعدٍ محجوزٍ لطالبِنا.');
+        $this->command?->info('مجموعاتُ ٠٢١: ثلاثٌ (اثنتان مفتوحتان بمواعيدَ متباعدة · واحدةٌ مكتملة) · حصّةٌ لكلٍّ · وحصّتان غيرُ مُسنَدتَين إحداهما بمقعدٍ محجوزٍ لطالبِنا.');
     }
 
     /**
@@ -226,7 +226,7 @@ class CohortDemoSeeder extends Seeder
         } catch (Throwable $e) {
             // ⚠️ الرفضُ يُطبَعُ ولا يُبتلَع: «له عضويّةٌ مفتوحة» في التشغيلةِ الثانيةِ
             // متوقَّعٌ، و«اكتملت» على مجموعةٍ يُنتظَرُ أن تُملأَ ليست كذلك.
-            $this->command->warn('«'.$cohort->name.'» — '.$student->email.': '.$e->getMessage());
+            $this->command?->warn('«'.$cohort->name.'» — '.$student->email.': '.$e->getMessage());
         }
     }
 
@@ -300,7 +300,7 @@ class CohortDemoSeeder extends Seeder
                 array_map(fn (ClassSession $session): string => (string) $session->uuid, $sessions),
             );
         } catch (Throwable $e) {
-            $this->command->warn('تعذّر إسناد حصص «'.$cohort->name.'»: '.$e->getMessage());
+            $this->command?->warn('تعذّر إسناد حصص «'.$cohort->name.'»: '.$e->getMessage());
         }
     }
 
