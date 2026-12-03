@@ -13,6 +13,10 @@ import { ApiError } from "./api";
  * class name, and always English.
  */
 
+// Exported so `Alert` can attach the link to the screen that clears it.
+export const TWO_FACTOR_REQUIRED_MESSAGE =
+  "انتهت مهلة تفعيل التحقق بخطوتين. فعّله من إعدادات الأمان لمتابعة هذه العملية.";
+
 const BY_STATUS: Record<number, string> = {
   401: "انتهت جلستك. سجّل الدخول من جديد.",
   403: "لا تملك صلاحية لهذا الإجراء.",
@@ -57,8 +61,7 @@ const BY_CODE: Record<string, string> = {
   */
   pending_guardian_consent:
     "حسابك بانتظار موافقة وليّ أمرك على معالجة بياناتك. يصله الطلب في صفحة «المرتبطون»، وتستطيع الدخول فور موافقته.",
-  two_factor_required:
-    "انتهت مهلة تفعيل التحقق بخطوتين. فعّله من إعدادات الأمان لمتابعة هذه العملية.",
+  two_factor_required: TWO_FACTOR_REQUIRED_MESSAGE,
   // Deliberately vague about WHY, because the server is: no seat, outside the
   // window and already closed all answer identically, so a message naming one
   // of them would leak what the API refused to say (FR-015).
