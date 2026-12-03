@@ -1,5 +1,7 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { AlertIcon, CheckIcon, InfoIcon } from "@/components/icons";
+import { TWO_FACTOR_REQUIRED_MESSAGE } from "@/lib/errors";
 import { TONE_CLASSES, type StatusTone } from "@/lib/labels";
 
 /**
@@ -41,6 +43,15 @@ export function Alert({
       <div className="min-w-0">
         <p className="font-medium">{title}</p>
         {children && <div className="mt-1">{children}</div>}
+        {/* The refusal names a screen, so every Alert that shows it links there. */}
+        {title === TWO_FACTOR_REQUIRED_MESSAGE && (
+          <Link
+            href="/settings/security#two-factor"
+            className="mt-1 inline-block font-medium underline"
+          >
+            فعّل التحقق بخطوتين الآن
+          </Link>
+        )}
       </div>
     </div>
   );
