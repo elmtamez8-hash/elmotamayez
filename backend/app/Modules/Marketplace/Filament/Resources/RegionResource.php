@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Marketplace\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Modules\Marketplace\Filament\Resources\RegionResource\Pages;
 use App\Modules\Marketplace\Models\Region;
@@ -42,6 +43,8 @@ use UnitEnum;
  */
 class RegionResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = Region::class;
 
     protected static ?string $recordTitleAttribute = 'name';

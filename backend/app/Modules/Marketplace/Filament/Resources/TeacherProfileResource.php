@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Marketplace\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Filament\Resources\WorkspaceResource;
 use App\Filament\Support\RecordLink;
@@ -81,6 +82,8 @@ use UnitEnum;
  */
 class TeacherProfileResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = TeacherProfile::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedIdentification;

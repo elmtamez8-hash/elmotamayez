@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Filament\Resources\EnrollmentResource\Pages;
 use App\Filament\Support\RecordLink;
@@ -28,6 +29,8 @@ use UnitEnum;
 
 class EnrollmentResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = Enrollment::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserGroup;

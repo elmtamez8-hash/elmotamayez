@@ -15,7 +15,7 @@ declare(strict_types=1);
 | ما لا يُذكَرُ هنا يبقى على ترجمتِه الأصليّة.
 */
 
-return [
+return array_replace_recursive([
 
     'columns' => [
 
@@ -84,4 +84,45 @@ return [
 
     ],
 
-];
+], /*
+| Keys Filament 5.12 added (2026-12-03) with no Arabic of its own — a missing
+| key falls back to English silently, and PanelVendorArabicTest fails on it.
+*/
+[
+  'column_manager' => [
+    'position' => 'الموضع :position من :count.',
+    'position_in_group' => 'الموضع :position من :count في :group.',
+    'reordered' => 'نُقل :column إلى الموضع :position من :count.',
+    'reordered_deferred' => 'نُقل :column إلى الموضع :position من :count. طبّق الأعمدة لحفظ التغييرات.',
+    'reordered_in_group' => 'نُقل :column إلى الموضع :position من :count في :group.',
+    'reordered_in_group_deferred' => 'نُقل :column إلى الموضع :position من :count في :group. طبّق الأعمدة لحفظ التغييرات.',
+    'actions' => [
+      'move_up' => [
+        'label' => 'تحريك :column لأعلى',
+      ],
+      'move_down' => [
+        'label' => 'تحريك :column لأسفل',
+      ],
+    ],
+  ],
+  'columns' => [
+    'editable' => [
+      'saving' => 'جارٍ حفظ التغيير…',
+      'saved' => 'حُفظ التغيير.',
+      'failure' => 'تعذّر التأكّد من الحفظ. حدّث الصفحة قبل أن تحاول مرة أخرى.',
+      'unavailable' => 'لم يعد ممكناً تعديل هذا العنصر.',
+    ],
+  ],
+  'actions' => [
+    'move_record_up' => [
+      'label' => 'تحريك :label لأعلى',
+    ],
+    'move_record_down' => [
+      'label' => 'تحريك :label لأسفل',
+    ],
+  ],
+  'reordering' => [
+    'position' => ':label، الموضع :position من :count.',
+    'moved' => 'نُقل :label إلى الموضع :position من :count.',
+  ],
+]);

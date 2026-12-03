@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Filament\Resources\MessageTemplateResource\Pages;
 use App\Modules\Notifications\Enums\TemplateApprovalStatus;
@@ -35,6 +36,8 @@ use UnitEnum;
  */
 class MessageTemplateResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = MessageTemplate::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChatBubbleLeftRight;

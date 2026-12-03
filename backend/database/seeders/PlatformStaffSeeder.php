@@ -40,7 +40,7 @@ class PlatformStaffSeeder extends Seeder
         $grantor = User::query()->where('is_super_admin', true)->first();
 
         if ($officer === null || $grantor === null) {
-            $this->command->warn('PlatformStaffSeeder: لا مدرّس تجريبيّ أو لا مدير منصّة — تُخطّى.');
+            $this->command?->warn('PlatformStaffSeeder: لا مدرّس تجريبيّ أو لا مدير منصّة — تُخطّى.');
 
             return;
         }
@@ -61,6 +61,6 @@ class PlatformStaffSeeder extends Seeder
         // يحرسُ لا أحد. و`applyTo()` لا يُعيدُ منحَ مهلةٍ لمن له موعدٌ سلفاً.
         TwoFactorMandate::applyTo($standing->user);
 
-        $this->command->info('Finance officer: teacher@example.com (finance-admin) — /admin/grant-credit-subscription');
+        $this->command?->info('Finance officer: teacher@example.com (finance-admin) — /admin/grant-credit-subscription');
     }
 }

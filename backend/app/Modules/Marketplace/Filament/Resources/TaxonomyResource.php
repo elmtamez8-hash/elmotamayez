@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Marketplace\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\Support\IconOptions;
 use App\Modules\Marketplace\Policies\TaxonomyPolicy;
 use App\Modules\Marketplace\Support\SubjectIcon;
@@ -36,6 +37,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 abstract class TaxonomyResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $recordTitleAttribute = 'name';
 
     public static function form(Schema $schema): Schema

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Filament\Resources\NotificationDeliveryResource\Pages;
 use App\Modules\Notifications\Models\NotificationDelivery;
@@ -30,6 +31,8 @@ use UnitEnum;
  */
 class NotificationDeliveryResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = NotificationDelivery::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPaperAirplane;

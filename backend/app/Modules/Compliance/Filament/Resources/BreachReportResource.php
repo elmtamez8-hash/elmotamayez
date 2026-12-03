@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Compliance\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Models\User;
 use App\Modules\Compliance\Actions\AdvanceBreachReport;
@@ -61,6 +62,8 @@ use UnitEnum;
  */
 class BreachReportResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = BreachReport::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldExclamation;

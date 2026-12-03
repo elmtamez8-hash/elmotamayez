@@ -82,7 +82,7 @@ class DatabaseSeeder extends Seeder
                 'password' => $password,
             ]);
 
-            $this->command->info($configured === ''
+            $this->command?->info($configured === ''
                 ? "Super Admin created. Email: admin@example.com Password: {$password}"
                 : 'Super Admin created. Email: admin@example.com Password: from SUPER_ADMIN_PASSWORD');
 

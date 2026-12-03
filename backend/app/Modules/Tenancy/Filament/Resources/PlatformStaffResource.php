@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Tenancy\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Models\User;
 use App\Modules\Identity\Support\TwoFactorMandate;
@@ -53,6 +54,8 @@ use UnitEnum;
  */
 class PlatformStaffResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = PlatformStaff::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedKey;

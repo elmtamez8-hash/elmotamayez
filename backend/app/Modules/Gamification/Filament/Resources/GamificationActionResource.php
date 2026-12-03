@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Gamification\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Modules\Gamification\Filament\Resources\GamificationActionResource\Pages;
 use App\Modules\Gamification\Models\Badge;
@@ -46,6 +47,8 @@ use UnitEnum;
  */
 class GamificationActionResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = GamificationAction::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBolt;

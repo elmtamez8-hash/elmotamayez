@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Compliance\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Modules\Compliance\Enums\OffboardingStatus;
 use App\Modules\Compliance\Filament\Resources\TeacherOffboardingResource\Pages;
@@ -41,6 +42,8 @@ use UnitEnum;
  */
 class TeacherOffboardingResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = TeacherOffboarding::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowLeftOnRectangle;

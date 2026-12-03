@@ -93,7 +93,7 @@ class StudentDashboardSeeder extends Seeder
         $student = User::query()->where('email', self::STUDENT_EMAIL)->first();
 
         if ($student === null) {
-            $this->command->error('لا حساب بالبريد '.self::STUDENT_EMAIL.' — شغّل DemoDataSeeder أوّلاً.');
+            $this->command?->error('لا حساب بالبريد '.self::STUDENT_EMAIL.' — شغّل DemoDataSeeder أوّلاً.');
 
             return;
         }
@@ -108,7 +108,7 @@ class StudentDashboardSeeder extends Seeder
             ->first();
 
         if ($enrollment === null) {
-            $this->command->error('الطالب غير مسجَّل في أيّ كورس — شغّل DemoDataSeeder أوّلاً.');
+            $this->command?->error('الطالب غير مسجَّل في أيّ كورس — شغّل DemoDataSeeder أوّلاً.');
 
             return;
         }
@@ -125,7 +125,7 @@ class StudentDashboardSeeder extends Seeder
             $profile = TeacherProfile::query()->where('workspace_id', $workspace->getKey())->first();
 
             if ($profile === null) {
-                $this->command->error('لا ملفَّ مدرّسٍ في مساحة '.$workspace->name.'.');
+                $this->command?->error('لا ملفَّ مدرّسٍ في مساحة '.$workspace->name.'.');
 
                 return;
             }
@@ -141,7 +141,7 @@ class StudentDashboardSeeder extends Seeder
             $this->reports($workspace, $teacher, $student);
         });
 
-        $this->command->info('بيانات لوحة الطالب: جدول وحصص · نقاط وشارات وصدارة · رصيد · واجبات · دفتر أخطاء · تقارير.');
+        $this->command?->info('بيانات لوحة الطالب: جدول وحصص · نقاط وشارات وصدارة · رصيد · واجبات · دفتر أخطاء · تقارير.');
     }
 
     /**
@@ -235,7 +235,7 @@ class StudentDashboardSeeder extends Seeder
             try {
                 app(BookSeat::class)->handle($session, $student);
             } catch (Throwable $e) {
-                $this->command->warn('تعذّر حجز «'.$title.'»: '.$e->getMessage());
+                $this->command?->warn('تعذّر حجز «'.$title.'»: '.$e->getMessage());
             }
         }
 
@@ -607,7 +607,7 @@ class StudentDashboardSeeder extends Seeder
 
             app(PublishPeriodicReview::class)->handle($review);
         } catch (Throwable $e) {
-            $this->command->warn('تعذّر زرع التقييم الدوري: '.$e->getMessage());
+            $this->command?->warn('تعذّر زرع التقييم الدوري: '.$e->getMessage());
         }
     }
 }
