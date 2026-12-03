@@ -62,6 +62,10 @@ const BY_CODE: Record<string, string> = {
   pending_guardian_consent:
     "حسابك بانتظار موافقة وليّ أمرك على معالجة بياناتك. يصله الطلب في صفحة «المرتبطون»، وتستطيع الدخول فور موافقته.",
   two_factor_required: TWO_FACTOR_REQUIRED_MESSAGE,
+  // An excuse after the charge takes the hour out of the session teacher's pay,
+  // so only that teacher or the platform may accept it.
+  reversal_not_yours:
+    "ردّ الحصة بعد احتسابها يُخصم من أجر مدرّسها، فيقرّره المدرّس نفسه أو إدارة المنصّة.",
   // Deliberately vague about WHY, because the server is: no seat, outside the
   // window and already closed all answer identically, so a message naming one
   // of them would leak what the API refused to say (FR-015).

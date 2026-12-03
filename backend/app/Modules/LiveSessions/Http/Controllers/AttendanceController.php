@@ -9,6 +9,7 @@ use App\Modules\LiveSessions\Actions\OverrideAttendance;
 use App\Modules\LiveSessions\Actions\SubmitSessionFeedback;
 use App\Modules\LiveSessions\Actions\SummariseChildAttendance;
 use App\Modules\LiveSessions\Enums\AttendanceStatus;
+use App\Modules\LiveSessions\Exceptions\ReversalNotYoursException;
 use App\Modules\LiveSessions\Http\Requests\SubmitFeedbackRequest;
 use App\Modules\LiveSessions\Http\Resources\AttendanceResource;
 use App\Modules\LiveSessions\Http\Resources\ChildAttendanceSummaryResource;
@@ -169,6 +170,11 @@ class AttendanceController extends Controller
                 // it takes someone who can change platform settings.
                 $this->currentUser($request)->can(Permissions::SETTINGS_UPDATE),
             );
+        } catch (ReversalNotYoursException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'code' => 'reversal_not_yours',
+            ], 403);
         } catch (DomainException $e) {
             return response()->json([
                 'message' => $e->getMessage(),

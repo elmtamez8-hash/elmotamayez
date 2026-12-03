@@ -8,8 +8,11 @@ use App\Models\User;
 use App\Modules\LiveSessions\Enums\AttendanceSource;
 use App\Modules\LiveSessions\Enums\AttendanceStatus;
 use App\Modules\LiveSessions\Events\AttendanceOverridden;
+use App\Modules\LiveSessions\Exceptions\ReversalNotYoursException;
 use App\Modules\LiveSessions\Models\Attendance;
+use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Support\SessionSettings;
+use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Actions\Action;
 use App\Shared\Contracts\SessionSeatCharges;
 use App\Shared\Contracts\SessionUnitReversal;
@@ -90,6 +93,15 @@ class OverrideAttendance extends Action
         $reversing = $status === AttendanceStatus::Excused
             && $attendance->credit_verdict_at !== null
             && $hasElevatedPermission;
+
+        /*
+        | ⛔ WHOSE PAY THE REVERSAL TAKES. The elevated permission is a WORKSPACE
+        | one (every owner holds it), and the hour it takes back is the session
+        | teacher's. Only that teacher, or the platform, may give it back.
+        */
+        if ($reversing && ! $this->mayReversePayOf($session, $actor)) {
+            throw new ReversalNotYoursException('ردُّ الحصّةِ بعدَ احتسابِها يُخصَمُ من أجرِ مدرّسِها، فيقرّرُه المدرّسُ نفسُه أو إدارةُ المنصّة.');
+        }
 
         $student = $attendance->student;
 
@@ -172,5 +184,16 @@ class OverrideAttendance extends Action
         AttendanceOverridden::dispatch($attendance);
 
         return $attendance;
+    }
+
+    private function mayReversePayOf(ClassSession $session, User $actor): bool
+    {
+        if ($actor->is_super_admin || $actor->can(Permissions::SETTLEMENT_PERIOD_MANAGE)) {
+            return true;
+        }
+
+        $teacherUserId = $session->teacherProfile()->withoutGlobalScopes()->value('user_id');
+
+        return $teacherUserId !== null && (int) $teacherUserId === (int) $actor->getKey();
     }
 }
