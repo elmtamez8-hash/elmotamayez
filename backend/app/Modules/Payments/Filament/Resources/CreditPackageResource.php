@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Payments\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Modules\LiveSessions\Enums\ClassSessionType;
 use App\Modules\Payments\Filament\Resources\CreditPackageResource\Pages;
@@ -50,6 +51,8 @@ use UnitEnum;
  */
 class CreditPackageResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = CreditPackage::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTicket;

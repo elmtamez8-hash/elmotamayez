@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Tenancy\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Modules\Tenancy\Filament\Resources\RoleResource\Pages;
 use App\Modules\Tenancy\Models\Role;
@@ -59,6 +60,8 @@ use UnitEnum;
  */
 class RoleResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = Role::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldCheck;

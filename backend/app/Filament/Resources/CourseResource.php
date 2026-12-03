@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Filament\Resources\CourseResource\Pages;
 use App\Filament\Support\MoneyInput;
@@ -44,6 +45,8 @@ use UnitEnum;
 
 class CourseResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = Course::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedAcademicCap;

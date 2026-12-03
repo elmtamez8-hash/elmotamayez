@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Tenancy\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Modules\Assessments\Actions\CreateStudyRoom;
 use App\Modules\Assessments\Actions\StartAdaptiveSession;
@@ -45,6 +46,8 @@ use UnitEnum;
  */
 class FeatureFlagResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = FeatureFlag::class;
 
     protected static ?string $recordTitleAttribute = 'key';

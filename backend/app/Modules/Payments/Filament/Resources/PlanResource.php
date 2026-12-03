@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Payments\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Filament\Resources\WorkspaceResource;
 use App\Filament\Support\MoneyInput;
@@ -66,6 +67,8 @@ use UnitEnum;
  */
 class PlanResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = Plan::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDays;

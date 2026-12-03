@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\CMS\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Modules\CMS\Enums\ArticleStatus;
 use App\Modules\CMS\Filament\Resources\CmsArticleResource\Pages;
@@ -65,6 +66,8 @@ use UnitEnum;
  */
 class CmsArticleResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = Article::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedNewspaper;

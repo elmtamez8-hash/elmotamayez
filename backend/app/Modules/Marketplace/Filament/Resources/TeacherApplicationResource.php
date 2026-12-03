@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Marketplace\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\Contracts\AwaitsDecision;
 use App\Filament\NavigationGroups;
 use App\Filament\Resources\WorkspaceResource;
@@ -41,6 +42,8 @@ use UnitEnum;
  */
 class TeacherApplicationResource extends Resource implements AwaitsDecision
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = TeacherApplication::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedInboxArrowDown;

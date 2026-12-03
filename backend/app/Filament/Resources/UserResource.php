@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Filament\Resources\UserResource\Pages;
 use App\Models\User;
@@ -55,6 +56,8 @@ use UnitEnum;
  */
 class UserResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = User::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;

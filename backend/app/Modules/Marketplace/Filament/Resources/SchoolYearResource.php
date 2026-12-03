@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Marketplace\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Modules\Marketplace\Filament\Resources\SchoolYearResource\Pages;
 use App\Modules\Marketplace\Models\GradeLevel;
@@ -48,6 +49,8 @@ use UnitEnum;
  */
 class SchoolYearResource extends Resource
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = SchoolYear::class;
 
     protected static ?string $recordTitleAttribute = 'name';

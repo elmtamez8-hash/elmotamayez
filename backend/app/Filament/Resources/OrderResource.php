@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\Contracts\AwaitsDecision;
 use App\Filament\NavigationGroups;
 use App\Filament\Resources\OrderResource\Pages;
@@ -52,6 +53,8 @@ use UnitEnum;
 
 class OrderResource extends Resource implements AwaitsDecision
 {
+    use AuthorizesPagesWithCanMethods;
+
     protected static ?string $model = Order::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShoppingCart;

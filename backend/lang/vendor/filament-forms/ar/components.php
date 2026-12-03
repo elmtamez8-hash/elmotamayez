@@ -13,7 +13,7 @@ declare(strict_types=1);
 | ملفٌّ جزئيّ: ما لا يُذكَرُ هنا يبقى على ترجمتِه الأصليّة.
 */
 
-return [
+return array_replace_recursive([
 
     // أضافَتها الحزمةُ في 5.9.0.
     'builder' => [
@@ -159,4 +159,45 @@ return [
         'tag_removed' => 'حُذف الوسم :tag',
     ],
 
-];
+], /*
+| Keys Filament 5.12 added (2026-12-03) with no Arabic of its own — a missing
+| key falls back to English silently, and PanelVendorArabicTest fails on it.
+*/
+[
+  'builder' => [
+    'reordering' => [
+      'item' => 'كتلة',
+      'position' => ':label، الموضع :position من :count',
+      'moved' => 'نُقل :label إلى الموضع :position من :count',
+    ],
+  ],
+  'file_upload' => [
+    'placeholder' => 'لم تُرفع أيّ ملفات',
+  ],
+  'key_value' => [
+    'actions' => [
+      'move_down' => [
+        'label' => 'تحريك لأسفل',
+      ],
+      'move_up' => [
+        'label' => 'تحريك لأعلى',
+      ],
+    ],
+    'reordering' => [
+      'row' => 'صفّ',
+      'position' => ':label، الموضع :position من :count',
+      'moved' => 'نُقل :label إلى الموضع :position من :count',
+    ],
+  ],
+  'repeater' => [
+    'reordering' => [
+      'item' => 'عنصر',
+      'position' => ':label، الموضع :position من :count',
+      'moved' => 'نُقل :label إلى الموضع :position من :count',
+    ],
+  ],
+  'select' => [
+    'error_message' => 'تعذّر تحميل الخيارات. حاول مرة أخرى.',
+    'required_description' => 'اختر خياراً.',
+  ],
+]);
