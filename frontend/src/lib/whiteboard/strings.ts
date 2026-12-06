@@ -187,6 +187,11 @@ export const WB = {
     failed: "تعذّر إرفاق السبّورة بالدرس. أعد المحاولة.",
     takenElsewhere: "أُرفقت السبّورة بهذا الدرس من نافذة أخرى. اضغط مرة ثانية لاستبدالها.",
   },
+  /** A page of a whole PDF drawn behind the ink (file mode). */
+  pdf: {
+    failed: "تعذّر تحميل ملف PDF.",
+    retry: "إعادة المحاولة",
+  },
   importing: {
     open: "فتح PDF",
     choose: "اختر ملف PDF أو صورة",

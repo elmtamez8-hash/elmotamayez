@@ -29,6 +29,38 @@ export function renderWidth(width: number, height: number): number {
   return Math.floor(Math.min(2 * PAGE_WIDTH, Math.sqrt((MAX_PIXELS * width) / height)));
 }
 
+/** The width a PDF page is asked for on the live board: `page()` clamps it to the pixel cap. */
+export const PDF_SHOWN_WIDTH = 2 * PAGE_WIDTH;
+
+/**
+ * The drawn pages kept for the live board: the page shown and the two on each
+ * side, five at most. A page used again is the newest; past five, the one used
+ * longest ago is forgotten. A drawing that failed is never kept, so the next ask
+ * («إعادة المحاولة») draws it again. Blobs only: the url of the page SHOWN is
+ * `PageCover`'s, made when it is shown and revoked when it is not.
+ */
+export function pdfRenders(draw: (asset: string, page: number, width: number) => Promise<Blob>, max = 5) {
+  const kept = new Map<string, Promise<Blob>>();
+  return {
+    page(asset: string, page: number, width: number): Promise<Blob> {
+      const key = `${asset}:${page}:${width}`;
+      let drawn = kept.get(key);
+      if (drawn) kept.delete(key);
+      else {
+        const attempt = draw(asset, page, width);
+        attempt.catch(() => {
+          if (kept.get(key) === attempt) kept.delete(key);
+        });
+        drawn = attempt;
+      }
+      kept.set(key, drawn);
+      while (kept.size > max) kept.delete(kept.keys().next().value as string);
+      return drawn;
+    },
+    size: () => kept.size,
+  };
+}
+
 /** The screens a page of this shape needs at the board's width — as `withPagePicture` counts them. */
 export function pdfFrameScreens(width: number, height: number): number {
   const scaled = Math.round((height * PAGE_WIDTH) / Math.max(1, width));

@@ -50,6 +50,7 @@ import {
   type ExportKind,
 } from "@/lib/whiteboard/excalidraw-api";
 import { BACKGROUNDS, PAGE_HEIGHT, PAGE_WIDTH, pdfOnFrame, type BoardBackground } from "@/lib/whiteboard/page-model";
+import type { PdfRef } from "@/lib/whiteboard/custom-data";
 import {
   playAlarm,
   playBubbles,
@@ -73,7 +74,7 @@ import { renderTemplate, templateFileId, templateOf, type TemplateName } from "@
 import { ImageRefused, uploadBoardImage } from "@/lib/whiteboard/image-insert";
 import { swallowsClearShortcut } from "@/lib/whiteboard/clear-shortcut";
 import { boardPdf } from "@/lib/whiteboard/pdf-export";
-import { loadPdf, pdfPageId, pdfPageOf } from "@/lib/whiteboard/pdf-file";
+import { loadPdf, PDF_SHOWN_WIDTH, pdfPageId, pdfPageOf, pdfRenders } from "@/lib/whiteboard/pdf-file";
 import { pdfPages } from "@/lib/whiteboard/pdf-pages";
 import { createPictureCache } from "@/lib/whiteboard/picture-cache";
 import { WB } from "@/lib/whiteboard/strings";
@@ -92,7 +93,7 @@ import { AcademyLibrary } from "@/components/whiteboard/AcademyLibrary";
 import { blankGraph, GraphError, renderGraph } from "@/lib/whiteboard/graph";
 import { MathError, renderMath } from "@/lib/whiteboard/math";
 import { blankTable, parseClipboardTable, renderTable } from "@/lib/whiteboard/table";
-import { PageCover } from "@/components/whiteboard/PageCover";
+import { PageCover, type PdfSource } from "@/components/whiteboard/PageCover";
 import { PageStore } from "@/lib/whiteboard/page-store";
 import { PagesSidebar, PagesTab } from "@/components/whiteboard/PagesSidebar";
 import { AttentionBanner } from "@/components/whiteboard/overlays/AttentionBanner";
@@ -339,6 +340,13 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
   // Teaching tools (US9).
   const [passing, setPassing] = useState<PassingTool | null>(null);
   const [template, setTemplate] = useState<TemplateName | null>(null);
+  // The PDF page the page shown IS (file mode), drawn behind the ink by PageCover.
+  // The same ref is kept while the page names the same file page: no redraw per change.
+  const [shownPdf, setShownPdf] = useState<PdfRef | null>(null);
+  const followPdf = useCallback((elements: readonly BoardElement[]) => {
+    const next = pdfOnFrame(elements);
+    setShownPdf((now) => (now && next && now.asset === next.asset && now.page === next.page && now.name === next.name ? now : next));
+  }, []);
   const endPassing = useCallback(() => setPassing(null), []);
   // Geometry instruments (US9, FR-029) — in page units, so they need the view.
   const [view, setView] = useState<View>({ scrollX: 0, scrollY: 0, zoom: 1 });
@@ -357,8 +365,10 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
 
   // The template buttons show the page shown, read from the page itself.
   useEffect(() => {
-    if (api) setTemplate(pageTemplate(api));
-  }, [api, pageIndex]);
+    if (!api) return;
+    setTemplate(pageTemplate(api));
+    followPdf(api.getSceneElements());
+  }, [api, pageIndex, followPdf]);
 
   // «القلم السحري»: on while its pen is the one in hand; any other tool turns it off.
   const [magic, setMagic] = useState(false);
@@ -481,6 +491,15 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
     },
     [pdfFile],
   );
+  // The drawn PDF pages of the live board: the page shown and two on each side (five).
+  const pdfShown = useMemo(() => pdfRenders((asset, page, width) => pdfFile(asset).page(page, width)), [pdfFile]);
+  // Per FILE, not per page: PageCover asks again when the page changes.
+  const shownAsset = shownPdf?.asset ?? null;
+  const pdfSource = useMemo<PdfSource | null>(
+    () => (shownAsset ? { page: (n, width) => pdfShown.page(shownAsset, n, width) } : null),
+    [shownAsset, pdfShown],
+  );
+  const pageCoverPdf = useMemo(() => (shownPdf && pdfSource ? { ref: shownPdf, source: pdfSource } : null), [shownPdf, pdfSource]);
   const pictures = useMemo(
     () =>
       createPictureCache((id) => {
@@ -673,6 +692,19 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       alive = false;
     };
   }, [api, board, pageIndex, pictures]);
+
+  // The PDF pages of the page shown and its two neighbours on each side, drawn
+  // ahead so a page turn shows its page at once. The page shown goes first.
+  useEffect(() => {
+    if (!board) return;
+    // The page shown is read live (its stored copy may lag); the others from the store.
+    const shown = board.pages[pageIndex]?.uuid;
+    const near = board.pages
+      .slice(Math.max(0, pageIndex - PICTURE_REACH), pageIndex + PICTURE_REACH + 1)
+      .filter((page) => page.uuid !== shown);
+    const refs = [shownPdf, ...near.map((page) => pdfOnFrame(pages.current.get(page.uuid) ?? []))];
+    for (const ref of refs) if (ref) pdfShown.page(ref.asset, ref.page, PDF_SHOWN_WIDTH).catch(() => undefined);
+  }, [board, pageIndex, shownPdf, pdfShown]);
 
   /** Keep what is on screen in the page map before anything replaces it. */
   const keepShown = useCallback(() => {
@@ -1171,6 +1203,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
           // The template buttons follow the page, an undo included (a cheap find;
           // React skips the render when the name is unchanged).
           setTemplate(frameTemplate(elements));
+          followPdf(elements);
           if (appState.cursorButton !== "down") syncFrame(); // a stroke never changes the frame
           // Another tool turns it off — not the eraser, which a pen's back end picks for a moment.
           if (magic && appState.activeTool.type !== "freedraw" && appState.activeTool.type !== "eraser") setMagic(false);
@@ -1313,7 +1346,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
           if (file) void importFile(file);
         }}
       />
-      {api && <PageCover api={api} background={background} template={template} />}
+      {api && <PageCover api={api} background={background} template={template} pdf={pageCoverPdf} />}
       {showPages && !presenting && (
         // z 3: over the canvas but UNDER Excalidraw's UI layer (z 4), so its ☰ menu opens above this panel.
         // Over the canvas, on the side the toolbar is not, and hidden for «عرض»: the class sees the whole tab.

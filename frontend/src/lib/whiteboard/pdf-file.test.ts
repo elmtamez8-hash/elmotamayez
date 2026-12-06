@@ -15,7 +15,7 @@ vi.mock("@excalidraw/excalidraw", () => ({
 }));
 
 import { pageDocument, pagePictureIds, withPdfImages, type BoardElement } from "@/lib/whiteboard/excalidraw-api";
-import { pdfFrameScreens, pdfPageId, pdfPageOf, renderWidth, trimPdf } from "@/lib/whiteboard/pdf-file";
+import { pdfFrameScreens, pdfPageId, pdfPageOf, pdfRenders, renderWidth, trimPdf } from "@/lib/whiteboard/pdf-file";
 import { pdfOnFrame } from "@/lib/whiteboard/page-model";
 
 const ref = { asset: "9b2f-uuid", page: 4, name: "book.pdf" };
@@ -137,5 +137,30 @@ describe("trimPdf", () => {
     expect((await PDFDocument.load(await trimmed.arrayBuffer())).getPageCount()).toBe(3);
     expect(await trimPdf(file, 5)).toBe(file);
     expect(await trimPdf(file, 9)).toBe(file);
+  });
+});
+
+describe("pdfRenders — the drawn pages kept near the page shown", () => {
+  it("draws a page once, keeps five, and forgets the one used longest ago", async () => {
+    const draw = vi.fn(async (asset: string, n: number) => new Blob([`${asset}:${n}`]));
+    const renders = pdfRenders(draw);
+    for (const n of [1, 2, 3, 4, 5]) await renders.page("a", n, 3840);
+    await renders.page("a", 1, 3840); // used again: now the newest
+    expect(draw).toHaveBeenCalledTimes(5);
+
+    await renders.page("a", 6, 3840); // a sixth: page 2 goes, page 1 stays
+    expect(renders.size()).toBe(5);
+    await renders.page("a", 1, 3840);
+    expect(draw).toHaveBeenCalledTimes(6);
+    await renders.page("a", 2, 3840);
+    expect(draw).toHaveBeenCalledTimes(7);
+  });
+
+  it("never keeps a failed drawing: the next ask draws again", async () => {
+    const draw = vi.fn().mockRejectedValueOnce(new Error("no")).mockResolvedValue(new Blob(["ok"]));
+    const renders = pdfRenders(draw);
+    await expect(renders.page("a", 1, 3840)).rejects.toThrow();
+    await expect(renders.page("a", 1, 3840)).resolves.toBeInstanceOf(Blob);
+    expect(draw).toHaveBeenCalledTimes(2);
   });
 });
