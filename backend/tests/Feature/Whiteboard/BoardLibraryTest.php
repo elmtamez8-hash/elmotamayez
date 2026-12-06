@@ -99,6 +99,7 @@ it('refuses what a page refuses: an embed, inline bytes, an uploaded picture, a 
     'inline bytes' => [['type' => 'image', 'fileId' => 'template:grid:v1', 'dataURL' => 'data:image/png;base64,AA'], 'inline_file'],
     'uploaded picture' => [['type' => 'image', 'fileId' => '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'], 'unknown_file'],
     'template picture' => [['type' => 'image', 'fileId' => 'template:graph:v1'], 'unknown_file'],
+    'a pdf page frame' => [['type' => 'frame', 'customData' => ['pdf' => ['asset' => '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b', 'page' => 1, 'name' => 'a.pdf']]], 'unknown_file'],
     'dataURL deep inside' => [['type' => 'rectangle', 'customData' => ['dataURL' => 'x']], 'inline_file'],
     'script link' => [['type' => 'rectangle', 'link' => 'javascript:alert(1)'], 'bad_link'],
 ]);

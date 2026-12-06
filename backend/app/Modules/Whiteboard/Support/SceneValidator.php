@@ -187,6 +187,11 @@ final class SceneValidator
             if ($element['type'] === 'image') {
                 throw new WhiteboardRefusal('unknown_file');
             }
+
+            // A PDF page names an asset of ONE board; placed on another board it would refuse every later save there.
+            if (is_array($element['customData'] ?? null) && array_key_exists('pdf', $element['customData'])) {
+                throw new WhiteboardRefusal('unknown_file');
+            }
         }
     }
 }

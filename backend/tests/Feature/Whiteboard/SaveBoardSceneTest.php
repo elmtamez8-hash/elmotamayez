@@ -201,7 +201,7 @@ function wbPdfFrame(string $asset, mixed $page = 3, mixed $name = 'lesson.pdf'):
 it('accepts a frame naming a page of a ready PDF of this board', function (): void {
     $pdf = MediaAsset::factory()->create([
         'workspace_id' => $this->workspace->getKey(), 'owner_type' => Board::class, 'owner_id' => $this->board->getKey(),
-        'kind' => MediaKind::Document, 'mime_type' => 'application/pdf', 'original_filename' => 'a.pdf',
+        'kind' => MediaKind::Document, 'mime_type' => 'application/pdf', 'original_filename' => 'a.pdf', 'status' => MediaAssetStatus::Ready,
     ]);
 
     wbSaveAs($this->teacher, $this->workspace);
