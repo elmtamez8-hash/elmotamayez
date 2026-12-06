@@ -131,10 +131,15 @@ describe("importPdfFile", () => {
 
   it("falls back when pdf-lib cannot copy a file PDF.js opened (an owner-password PDF)", async () => {
     vi.mocked(trimPdf).mockRejectedValueOnce(new Error("EncryptedPDFError"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const d = deps();
 
     expect(await importPdfFile(await pdf(3), d)).toEqual({ fallback: true });
     expect(d.upload).not.toHaveBeenCalled();
+    // Not «big»: the file is small, pdf-lib just cannot copy it. The reason goes to the console.
+    expect(d.onProgress).not.toHaveBeenCalledWith(expect.objectContaining({ note: WB.pdf.tooBig }));
+    expect(warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ message: "EncryptedPDFError" }));
+    warn.mockRestore();
   });
 
   it("never asks the server for more than 20 screens for one page", async () => {

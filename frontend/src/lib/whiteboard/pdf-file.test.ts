@@ -15,7 +15,7 @@ vi.mock("@excalidraw/excalidraw", () => ({
 }));
 
 import { frameTemplate, pageDocument, pagePictureIds, setPageTemplate, withPdfImages, type BoardApi, type BoardElement } from "@/lib/whiteboard/excalidraw-api";
-import { pdfFrameScreens, pdfPageId, pdfPageOf, pdfRenders, renderWidth, trimPdf } from "@/lib/whiteboard/pdf-file";
+import { pdfFrameScreens, pdfPageId, pdfPageOf, pdfRenders, renderQueue, renderWidth, trimPdf } from "@/lib/whiteboard/pdf-file";
 import { pdfOnFrame } from "@/lib/whiteboard/page-model";
 
 const ref = { asset: "9b2f-uuid", page: 4, name: "book.pdf" };
@@ -83,8 +83,8 @@ describe("withPdfImages", () => {
 });
 
 describe("page ids for a PDF page", () => {
-  it("are asked for without knowing the page's shape", () => {
-    expect(pagePictureIds([frame({ kind: "frame", v: 1, pdf: ref })])).toEqual([pdfPageId(ref)]);
+  it("never go to the picture cache: the page is drawn from the file for each export and not kept", () => {
+    expect(pagePictureIds([frame({ kind: "frame", v: 1, pdf: ref })])).toEqual([]);
   });
 });
 
@@ -122,6 +122,22 @@ describe("drawing a page", () => {
     expect(scales[0] * (scales[0] * 50)).toBeLessThanOrEqual(16_000_000);
     await file.destroy();
     expect(destroy).toHaveBeenCalledTimes(1);
+    // Closed for good: a thumbnail still queued never downloads the file again.
+    await expect(file.page(2, 320)).rejects.toThrow();
+    await expect(file.pages()).rejects.toThrow();
+  });
+
+  it("does not remember a failed download: the next ask fetches again", async () => {
+    const pdf = { numPages: 3, getPage: vi.fn() };
+    vi.doMock("@/lib/whiteboard/pdf-pages", () => ({ openPdf: async () => ({ pdf, task: { destroy: vi.fn() } }) }));
+    vi.resetModules();
+    const { loadPdf } = await import("@/lib/whiteboard/pdf-file");
+    const bytes = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(new Blob(["pdf"]));
+
+    const file = loadPdf(bytes);
+    await expect(file.pages()).rejects.toThrow("offline");
+    await expect(file.pages()).resolves.toBe(3);
+    expect(bytes).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -162,6 +178,107 @@ describe("pdfRenders — the drawn pages kept near the page shown", () => {
     await expect(renders.page("a", 1, 3840)).rejects.toThrow();
     await expect(renders.page("a", 1, 3840)).resolves.toBeInstanceOf(Blob);
     expect(draw).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("pdfRenders — the page shown goes first", () => {
+  it("asks the drawing of the page shown `first`, and promotes one a prefetch already asked for", async () => {
+    const draw = vi.fn(async () => new Blob(["x"]));
+    const promote = vi.fn();
+    const renders = pdfRenders(draw, promote);
+    await renders.page("a", 3, 3840); // a neighbour, drawn ahead
+    expect(draw).toHaveBeenLastCalledWith("a", 3, 3840, false);
+    await renders.page("a", 3, 3840, true); // now shown: the same drawing, moved to the front if it still waits
+    expect(draw).toHaveBeenCalledTimes(1);
+    expect(promote).toHaveBeenCalledWith("a", 3, 3840);
+    await renders.page("a", 4, 3840, true);
+    expect(draw).toHaveBeenLastCalledWith("a", 4, 3840, true);
+  });
+});
+
+describe("renderQueue — one drawing at a time per PDF", () => {
+  const gate = () => {
+    let open!: () => void;
+    const shut = new Promise<void>((resolve) => (open = resolve));
+    return { shut, open };
+  };
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("never draws two at once, and the page shown jumps ahead of every prefetch still waiting", async () => {
+    const queue = renderQueue();
+    const order: string[] = [];
+    let running = 0;
+    let most = 0;
+    const first = gate();
+    const job = (name: string, wait?: Promise<void>) => async () => {
+      running++;
+      most = Math.max(most, running);
+      order.push(name);
+      await wait;
+      running--;
+      return new Blob([name]);
+    };
+
+    const all = [
+      queue.add("1", job("1", first.shut)), // drawing now
+      queue.add("2", job("2")),
+      queue.add("3", job("3")),
+      queue.add("4", job("4")),
+    ];
+    queue.promote("3"); // turned to page 3 while it waited
+    all.push(queue.add("9", job("9"), true)); // the page shown, asked first
+    expect(queue.waiting()).toBe(4);
+    first.open();
+    await Promise.all(all);
+
+    expect(order).toEqual(["1", "9", "3", "2", "4"]);
+    expect(most).toBe(1);
+  });
+
+  it("gives the same drawing to a second ask while it waits, and moves it to the front when that ask is `first`", async () => {
+    const queue = renderQueue();
+    const hold = gate();
+    const order: string[] = [];
+    const job = (name: string, wait?: Promise<void>) => async () => {
+      order.push(name);
+      await wait;
+      return new Blob([name]);
+    };
+    const a = queue.add("a", job("a", hold.shut));
+    const b = queue.add("b", job("b"));
+    const c = queue.add("c", job("c"));
+    const again = queue.add("c", job("c-again"), true);
+    expect(again).toBe(c);
+    hold.open();
+    await Promise.all([a, b, c]);
+    expect(order).toEqual(["a", "c", "b"]);
+  });
+
+  it("lets a failed drawing fail alone: the ones behind it still draw", async () => {
+    const queue = renderQueue();
+    const broken = queue.add("1", async () => {
+      throw new Error("toBlob gave null");
+    });
+    const next = queue.add("2", async () => new Blob(["2"]));
+    await expect(broken).rejects.toThrow("toBlob gave null");
+    await expect(next).resolves.toBeInstanceOf(Blob);
+  });
+
+  it("refuses what still waits once closed, and anything asked after", async () => {
+    const queue = renderQueue();
+    const hold = gate();
+    const running = queue.add("1", async () => {
+      await hold.shut;
+      return new Blob(["1"]);
+    });
+    const waiting = queue.add("2", vi.fn(async () => new Blob(["2"])));
+    queue.close();
+    await expect(waiting).rejects.toThrow();
+    await expect(queue.add("3", async () => new Blob(["3"]))).rejects.toThrow();
+    hold.open();
+    await expect(running).resolves.toBeInstanceOf(Blob);
+    await flush();
+    expect(queue.waiting()).toBe(0);
   });
 });
 

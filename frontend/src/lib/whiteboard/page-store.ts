@@ -125,6 +125,16 @@ export class PageStore<E> extends Map<string, readonly E[]> {
     return elements ? pdfOnFrame(elements as Parameters<typeof pdfOnFrame>[0]) : null;
   }
 
+  /**
+   * Every PDF the pages are pages of (all of them, or those named), each once,
+   * read without restoring a page. A page not arrived yet names none: the caller
+   * asks again for the pages `fill` brings.
+   */
+  pdfAssets(only?: readonly string[]): string[] {
+    const uuids = only ?? [...this.parsed.keys(), ...super.keys()]; // super: no restore
+    return [...new Set(uuids.flatMap((uuid) => this.pdfOf(uuid)?.asset ?? []))];
+  }
+
   /** Every picture the pages use (all of them, or those named, in that order), restored or not. */
   pictureIds(only?: readonly string[]): string[] {
     const ids = (elements: readonly unknown[]) =>

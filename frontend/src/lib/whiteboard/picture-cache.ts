@@ -17,7 +17,7 @@ export interface Picture {
   mimeType: "image/png" | "image/jpeg";
 }
 
-function toDataURL(blob: Blob): Promise<string> {
+export function toDataURL(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));

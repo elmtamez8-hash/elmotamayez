@@ -32,6 +32,9 @@ export function renderWidth(width: number, height: number): number {
 /** The width a PDF page is asked for on the live board: `page()` clamps it to the pixel cap. */
 export const PDF_SHOWN_WIDTH = 2 * PAGE_WIDTH;
 
+/** The width a PDF page is drawn at for the pages list's small picture (`pageThumbnail` is ≤ 320 px). */
+export const PDF_THUMB_WIDTH = 320;
+
 /**
  * The drawn pages kept for the live board: the page shown and the two on each
  * side, five at most. A page used again is the newest; past five, the one used
@@ -39,15 +42,22 @@ export const PDF_SHOWN_WIDTH = 2 * PAGE_WIDTH;
  * («إعادة المحاولة») draws it again. Blobs only: the url of the page SHOWN is
  * `PageCover`'s, made when it is shown and revoked when it is not.
  */
-export function pdfRenders(draw: (asset: string, page: number, width: number) => Promise<Blob>, max = 5) {
+export function pdfRenders(
+  draw: (asset: string, page: number, width: number, first: boolean) => Promise<Blob>,
+  promote: (asset: string, page: number, width: number) => void = () => undefined,
+  max = 5,
+) {
   const kept = new Map<string, Promise<Blob>>();
   return {
-    page(asset: string, page: number, width: number): Promise<Blob> {
+    /** `first`: the page SHOWN — drawn before any prefetch still waiting, even one asked for earlier. */
+    page(asset: string, page: number, width: number, first = false): Promise<Blob> {
       const key = `${asset}:${page}:${width}`;
       let drawn = kept.get(key);
-      if (drawn) kept.delete(key);
-      else {
-        const attempt = draw(asset, page, width);
+      if (drawn) {
+        kept.delete(key);
+        if (first) promote(asset, page, width);
+      } else {
+        const attempt = draw(asset, page, width, first);
         attempt.catch(() => {
           if (kept.get(key) === attempt) kept.delete(key);
         });
@@ -68,12 +78,84 @@ export function pdfFrameScreens(width: number, height: number): number {
 }
 
 /**
+ * A PDF's drawings, ONE AT A TIME: five drawn at once near the 16M-pixel cap was
+ * ~320 MB of canvases, past what an iPad's Safari gives a tab (a blank page or a
+ * null `toBlob`, in front of the class). A job asked `first` (the page shown) goes
+ * ahead of every job still waiting; asked again while it waits, a job is the same
+ * job, and `first` moves it to the front. A failed job never holds back the ones
+ * behind it. `close()` refuses everything still waiting and anything asked later.
+ */
+export function renderQueue() {
+  type Job = { key: string; run: () => Promise<Blob>; resolve: (blob: Blob) => void; reject: (error: unknown) => void; done: Promise<Blob> };
+  let waiting: Job[] = [];
+  let busy = false;
+  let closed = false;
+
+  const toFront = (job: Job) => {
+    waiting = [job, ...waiting.filter((other) => other !== job)];
+  };
+  const pump = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      for (let job = waiting.shift(); job; job = waiting.shift()) {
+        try {
+          job.resolve(await job.run());
+        } catch (error) {
+          job.reject(error);
+        }
+      }
+    } finally {
+      busy = false;
+    }
+  };
+
+  return {
+    add(key: string, run: () => Promise<Blob>, first = false): Promise<Blob> {
+      if (closed) return Promise.reject(new Error("The PDF was closed."));
+      const queued = waiting.find((job) => job.key === key);
+      if (queued) {
+        if (first) toFront(queued);
+        return queued.done;
+      }
+      let resolve!: (blob: Blob) => void;
+      let reject!: (error: unknown) => void;
+      const done = new Promise<Blob>((ok, fail) => {
+        resolve = ok;
+        reject = fail;
+      });
+      const job = { key, run, resolve, reject, done };
+      if (first) waiting.unshift(job);
+      else waiting.push(job);
+      void pump();
+      return done;
+    },
+    /** A job still waiting goes to the front; one drawing or drawn is left alone. */
+    promote(key: string): void {
+      const queued = waiting.find((job) => job.key === key);
+      if (queued) toFront(queued);
+    },
+    close(): void {
+      closed = true;
+      const refused = waiting;
+      waiting = [];
+      for (const job of refused) job.reject(new Error("The PDF was closed."));
+    },
+    waiting: () => waiting.length,
+  };
+}
+
+/**
  * Open once per file, on the worker `pdf-pages.ts` already builds. `bytes`
  * answers the file's bytes (null when they are gone) and runs on first use.
  */
 export function loadPdf(bytes: () => Promise<Blob | null>) {
   let opened: ReturnType<typeof openPdf> | null = null;
+  let destroyed = false;
+  const drawings = renderQueue();
   const open = () => {
+    // Closed: nothing reopens it (a queued thumbnail must not download the file again).
+    if (destroyed) return Promise.reject(new Error("The PDF was closed."));
     if (!opened) {
       const attempt = (async () => {
         const blob = await bytes();
@@ -92,6 +174,8 @@ export function loadPdf(bytes: () => Promise<Blob | null>) {
   return {
     /** Frees the document (the worker stays: it is the tab's). */
     async destroy(): Promise<void> {
+      destroyed = true;
+      drawings.close();
       const current = opened;
       opened = null;
       if (current) await current.then(({ task }) => task.destroy(), () => undefined);
@@ -108,23 +192,35 @@ export function loadPdf(bytes: () => Promise<Blob | null>) {
       return { width, height };
     },
 
-    /** Page `n` as a JPEG (quality 0.85), `width` pixels wide at most: never past `renderWidth`'s pixel cap. */
-    async page(n: number, width: number): Promise<Blob> {
-      const page = await (await open()).pdf.getPage(n);
-      const base = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: Math.min(width, renderWidth(base.width, base.height)) / base.width });
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(viewport.width);
-      canvas.height = Math.round(viewport.height);
-      // "print": the "display" intent waits for animation frames a hidden tab never gives.
-      await page.render({ canvas, viewport, intent: "print" }).promise;
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-      page.cleanup();
-      canvas.width = 0;
-      if (!blob) throw new Error("A PDF page could not be drawn.");
-      return blob;
+    /**
+     * Page `n` as a JPEG (quality 0.85), `width` pixels wide at most: never past
+     * `renderWidth`'s pixel cap. Drawn through the file's one queue (`renderQueue`).
+     */
+    page(n: number, width: number, first = false): Promise<Blob> {
+      return drawings.add(`${n}:${width}`, () => draw(n, width), first);
+    },
+
+    /** The drawing of page `n` at `width`, if still waiting, goes next. */
+    promote(n: number, width: number): void {
+      drawings.promote(`${n}:${width}`);
     },
   };
+
+  async function draw(n: number, width: number): Promise<Blob> {
+    const page = await (await open()).pdf.getPage(n);
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: Math.min(width, renderWidth(base.width, base.height)) / base.width });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(viewport.width);
+    canvas.height = Math.round(viewport.height);
+    // "print": the "display" intent waits for animation frames a hidden tab never gives.
+    await page.render({ canvas, viewport, intent: "print" }).promise;
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    page.cleanup();
+    canvas.width = 0;
+    if (!blob) throw new Error("A PDF page could not be drawn.");
+    return blob;
+  }
 }
 
 /** The first `max` pages of a PDF as a file of their own; a file no longer than that comes back as it is. */

@@ -41,8 +41,9 @@ export type PdfImportDeps = {
 
 export async function importPdfFile(file: File, deps: PdfImportDeps): Promise<{ pages: BoardPagePayload[]; capped?: number } | { fallback: true }> {
   deps.onProgress({ phase: "reading" });
-  const fallback = () => {
-    deps.onProgress({ phase: "reading", note: WB.pdf.tooBig });
+  // `note`: why it goes in as pictures — only a size says «كبير»; a file pdf-lib cannot copy says nothing.
+  const fallback = (note?: string) => {
+    if (note) deps.onProgress({ phase: "reading", note });
     return { fallback: true } as const;
   };
 
@@ -52,7 +53,9 @@ export async function importPdfFile(file: File, deps: PdfImportDeps): Promise<{ 
   try {
     try {
       count = await doc.pages();
-    } catch {
+    } catch (error) {
+      // The teacher reads «corrupt»; the reason (a network error reads the same) goes to the console.
+      console.warn("[whiteboard] PDF did not open", error);
       throw new PdfImportRefused(WB.errors.corrupt);
     }
     if (count < 1) throw new PdfImportRefused(WB.errors.corrupt);
@@ -73,15 +76,16 @@ export async function importPdfFile(file: File, deps: PdfImportDeps): Promise<{ 
   let kept: File;
   try {
     kept = await trimPdf(file, IMPORT_MAX_PAGES);
-  } catch {
+  } catch (error) {
     // PDF.js opened it and pdf-lib cannot copy it (an owner-password PDF):
-    // the picture import reads it as it always did.
+    // the picture import reads it as it always did — and it is not «big».
+    console.warn("[whiteboard] PDF could not be kept whole; opening it as pictures", error);
     return fallback();
   }
-  if (kept.size > PDF_FILE_MODE_MAX_BYTES) return fallback();
+  if (kept.size > PDF_FILE_MODE_MAX_BYTES) return fallback(WB.pdf.tooBig);
 
   const uploaded = await deps.upload(kept);
-  if (uploaded === "too_large") return fallback();
+  if (uploaded === "too_large") return fallback(WB.pdf.tooBig);
 
   const pages = await deps.addPages(uploaded.asset, pdfName(file.name), screens);
   // `capped`: the file was longer than one import takes, as the picture import says it.

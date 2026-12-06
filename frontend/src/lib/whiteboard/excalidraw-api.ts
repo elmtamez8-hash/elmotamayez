@@ -167,11 +167,11 @@ export type ExportKind = "png" | "jpg" | "svg";
 
 /**
  * Every picture a page needs drawn on its own: its pictures and its template's
- * (the template goes in AS pictures, `withTemplateImages`).
+ * (the template goes in AS pictures, `withTemplateImages`). Not a PDF page's:
+ * that one is drawn from the file for each export and never kept (BoardCanvas).
  */
 export function pagePictureIds(elements: readonly BoardElement[]): string[] {
-  const pdf = pdfOnFrame(elements);
-  return [...pictureIds(withTemplateImages(elements.filter((element) => !element.isDeleted))), ...(pdf ? [pdfPageId(pdf)] : [])];
+  return pictureIds(withTemplateImages(elements.filter((element) => !element.isDeleted)));
 }
 
 /**
@@ -191,11 +191,18 @@ export function pageImage(elements: readonly BoardElement[], pictures: PictureDa
   });
 }
 
-export async function exportPage(api: BoardApi, kind: ExportKind, background: BoardBackground, pdfSize: PdfSize | null = null): Promise<Blob> {
+export async function exportPage(
+  api: BoardApi,
+  kind: ExportKind,
+  background: BoardBackground,
+  pdfSize: PdfSize | null = null,
+  extra: PictureData[] = [],
+): Promise<Blob> {
   // The template's picture must already be in the canvas's files (the caller adds it).
   const elements = withPdfImages(withTemplateImages(api.getSceneElements()), pdfSize);
   const appState = { exportBackground: true, viewBackgroundColor: BACKGROUNDS[background].canvas };
-  const files = api.getFiles();
+  // `extra` (a PDF page's picture) is for this file only: never added to the canvas, which keeps what it is given.
+  const files = { ...api.getFiles(), ...Object.fromEntries(binaryFiles(extra).map((file) => [file.id, file])) };
   const exportingFrame = pageFrame(elements);
 
   if (kind === "png") {

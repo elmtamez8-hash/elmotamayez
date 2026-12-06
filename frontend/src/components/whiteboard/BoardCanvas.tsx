@@ -74,10 +74,10 @@ import { renderTemplate, templateFileId, templateOf, type TemplateName } from "@
 import { ImageRefused, uploadBoardImage } from "@/lib/whiteboard/image-insert";
 import { swallowsClearShortcut } from "@/lib/whiteboard/clear-shortcut";
 import { boardPdf } from "@/lib/whiteboard/pdf-export";
-import { loadPdf, PDF_SHOWN_WIDTH, pdfPageId, pdfPageOf, pdfRenders } from "@/lib/whiteboard/pdf-file";
+import { loadPdf, PDF_SHOWN_WIDTH, PDF_THUMB_WIDTH, pdfPageId, pdfRenders } from "@/lib/whiteboard/pdf-file";
 import { importPdfFile, PdfImportRefused, uploadBoardPdf } from "@/lib/whiteboard/pdf-import";
 import { pdfPages } from "@/lib/whiteboard/pdf-pages";
-import { createPictureCache } from "@/lib/whiteboard/picture-cache";
+import { createPictureCache, toDataURL, type Picture } from "@/lib/whiteboard/picture-cache";
 import { WB } from "@/lib/whiteboard/strings";
 import { Modal } from "@/components/ui/Modal";
 import { BoardLoading } from "@/components/whiteboard/BoardLoading";
@@ -465,13 +465,21 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       // A private window: the choice lasts this visit only.
     }
   };
-  const pdfFiles = useRef(new Map<string, ReturnType<typeof loadPdf>>());
+  const pdfFiles = useRef({ board: boardUuid, files: new Map<string, ReturnType<typeof loadPdf>>(), closed: false });
   const pdfFile = useCallback(
     (asset: string) => {
-      let file = pdfFiles.current.get(asset);
+      const store = pdfFiles.current;
+      // Asked after the board closed or changed (a page arrival or a thumbnail
+      // still on its way): a file already closed, never one opened and left open.
+      if (store.closed || store.board !== boardUuid) {
+        const gone = loadPdf(async () => null);
+        void gone.destroy();
+        return gone;
+      }
+      let file = store.files.get(asset);
       if (!file) {
         file = loadPdf(() => boards.fileBytes(boardUuid, asset));
-        pdfFiles.current.set(asset, file);
+        store.files.set(asset, file);
       }
       return file;
     },
@@ -479,26 +487,58 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
   );
   // The opened PDFs belong to this board: freed when it changes or the screen goes.
   useEffect(() => {
-    const files = pdfFiles.current;
+    if (pdfFiles.current.closed || pdfFiles.current.board !== boardUuid) {
+      pdfFiles.current = { board: boardUuid, files: new Map(), closed: false };
+    }
+    const store = pdfFiles.current;
     return () => {
-      for (const file of files.values()) void file.destroy();
-      files.clear();
+      store.closed = true;
+      for (const file of store.files.values()) void file.destroy();
+      store.files.clear();
     };
   }, [boardUuid]);
-  /** The shape of the PDF page a page is, or null when it is not one (or the file is gone). */
-  const pdfSizeOf = useCallback(
-    async (elements: readonly BoardElement[]) => {
+  /**
+   * The PDF page a page is, drawn `width` wide for ONE export or thumbnail and
+   * never kept (a list of 100 PDF pages kept 100 full drawings for the tab's
+   * life). Null for any other page. A PDF page that cannot be drawn THROWS: an
+   * export of the ink alone, with no message, was a lesson attachment with the
+   * page missing under the teacher's marks. A failed download is not remembered
+   * (`loadPdf`), so the next export asks again.
+   */
+  const pdfPicture = useCallback(
+    async (elements: readonly BoardElement[], width: number): Promise<{ size: { width: number; height: number }; picture: Picture } | null> => {
       const pdf = pdfOnFrame(elements);
-      return pdf ? await pdfFile(pdf.asset).size(pdf.page).catch(() => null) : null;
+      if (!pdf) return null;
+      const file = pdfFile(pdf.asset);
+      const [size, blob] = await Promise.all([file.size(pdf.page), file.page(pdf.page, width)]);
+      return { size, picture: { id: pdfPageId(pdf), dataURL: await toDataURL(blob), mimeType: "image/jpeg" } };
+    },
+    [pdfFile],
+  );
+  /**
+   * Every PDF the board uses, downloaded and opened as the board opens (not
+   * drawn): a jump to a far PDF page must not wait for a 20 MB file in front of
+   * the class. Once per file; a failure is tried again by the next ask.
+   */
+  const warmPdfs = useCallback(
+    (assets: readonly string[]) => {
+      for (const asset of assets) void pdfFile(asset).pages().catch(() => undefined);
     },
     [pdfFile],
   );
   // The drawn PDF pages of the live board: the page shown and two on each side (five).
-  const pdfShown = useMemo(() => pdfRenders((asset, page, width) => pdfFile(asset).page(page, width)), [pdfFile]);
-  // Per FILE, not per page: PageCover asks again when the page changes.
+  const pdfShown = useMemo(
+    () =>
+      pdfRenders(
+        (asset, page, width, first) => pdfFile(asset).page(page, width, first),
+        (asset, page, width) => pdfFile(asset).promote(page, width),
+      ),
+    [pdfFile],
+  );
+  // Per FILE, not per page: PageCover asks again when the page changes. Its ask is the page SHOWN: first in the queue.
   const shownAsset = shownPdf?.asset ?? null;
   const pdfSource = useMemo<PdfSource | null>(
-    () => (shownAsset ? { page: (n, width) => pdfShown.page(shownAsset, n, width) } : null),
+    () => (shownAsset ? { page: (n, width) => pdfShown.page(shownAsset, n, width, true) } : null),
     [shownAsset, pdfShown],
   );
   const pageCoverPdf = useMemo(() => (shownPdf && pdfSource ? { ref: shownPdf, source: pdfSource } : null), [shownPdf, pdfSource]);
@@ -510,12 +550,10 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
         if (sticker) return renderSticker(sticker);
         const template = templateOf(id);
         if (template) return renderTemplate(template);
-        // A page of a whole PDF is drawn from the file, which is opened once per asset.
-        const pdfPage = pdfPageOf(id);
-        if (pdfPage) return pdfFile(pdfPage.asset).page(pdfPage.page, PAGE_WIDTH);
+        // A PDF page's picture never comes through here (`pdfPicture`): this cache keeps what it fetches.
         return boards.fileBytes(boardUuid, id);
       }),
-    [boardUuid, pdfFile],
+    [boardUuid],
   );
 
   /*
@@ -552,6 +590,8 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
         sessionRef.current.arrived(filled);
         // Their pictures too, before the class needs them (T072).
         void pictures.prefetch([], pages.current.pictureIds(filled.map((page) => page.uuid)));
+        // And their PDFs: the pages that arrive late are where a far PDF page is named.
+        warmPdfs(pages.current.pdfAssets(filled.map((page) => page.uuid)));
       }
       // A page deleted elsewhere while it was on its way: dropped from the list,
       // and nothing else touched — a reload here put an older copy of the page
@@ -571,7 +611,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
     });
     const loading = rest.current;
     return loading;
-  }, [boardUuid, pictures]);
+  }, [boardUuid, pictures, warmPdfs]);
 
   // The face first, then the pages: text measured before Cairo loads is clipped.
   useEffect(() => {
@@ -586,6 +626,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
         pages.current = PageStore.of(detail.pages, restorePage);
         const first = detail.pages.slice(0, PICTURE_REACH + 1).map((page) => page.uuid);
         void pictures.prefetch(pages.current.pictureIds(first), pages.current.pictureIds(), () => alive);
+        warmPdfs(pages.current.pdfAssets());
         setBackground(detail.background);
         setBoard(detail);
         // The rest of the pages, behind the first screen.
@@ -598,7 +639,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
     return () => {
       alive = false;
     };
-  }, [boardUuid, pictures, whenArrived]);
+  }, [boardUuid, pictures, whenArrived, warmPdfs]);
 
   /** Fit one screen of the page: `screen`, or the one the teacher is on (a resize keeps it). */
   const fit = useCallback(
@@ -705,8 +746,9 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
     const near = board.pages
       .slice(Math.max(0, pageIndex - PICTURE_REACH), pageIndex + PICTURE_REACH + 1)
       .filter((page) => page.uuid !== shown);
-    const refs = [shownPdf, ...near.map((page) => pdfOnFrame(pages.current.get(page.uuid) ?? []))];
-    for (const ref of refs) if (ref) pdfShown.page(ref.asset, ref.page, PDF_SHOWN_WIDTH).catch(() => undefined);
+    if (shownPdf) pdfShown.page(shownPdf.asset, shownPdf.page, PDF_SHOWN_WIDTH, true).catch(() => undefined);
+    // `pdfOf`, never `get`: reading a neighbour's PDF must not restore the page.
+    for (const ref of near.map((page) => pages.current.pdfOf(page.uuid))) if (ref) pdfShown.page(ref.asset, ref.page, PDF_SHOWN_WIDTH).catch(() => undefined);
   }, [board, pageIndex, shownPdf, pdfShown]);
 
   /** Keep what is on screen in the page map before anything replaces it. */
@@ -855,10 +897,10 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
     if (!api || !board) return;
     // A file is the page alone: the template goes in as pictures, so its file must be on the canvas.
     if (template) addPictures(api, await pictures.take([templateFileId(template)]));
-    // So is a PDF page's: drawn from the file, put in the canvas's files for this export.
-    const pdf = pdfOnFrame(api.getSceneElements());
-    if (pdf) addPictures(api, await pictures.take([pdfPageId(pdf)]));
-    const blob = await exportPage(api, kind, background, await pdfSizeOf(api.getSceneElements()));
+    // A PDF page's is drawn from the file for this file alone, never added to the canvas;
+    // one that cannot be drawn fails the export (ExportMenu's «تعذّر التصدير»).
+    const pdf = await pdfPicture(api.getSceneElements(), PAGE_WIDTH);
+    const blob = await exportPage(api, kind, background, pdf?.size ?? null, pdf ? [pdf.picture] : []);
     download(blob, `${board.title} - ${pageIndex + 1}.${kind}`);
   };
 
@@ -1137,7 +1179,10 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       list.length,
       async (index) => {
         const elements = snapshot.get(list[index].uuid) ?? [];
-        return pageImage(elements, await pictures.peek(pagePictureIds(elements)), paper, await pdfSizeOf(elements));
+        // A PDF page not drawn fails the whole file (LessonExportPanel's message), never a page without it.
+        const pdf = await pdfPicture(elements, PAGE_WIDTH);
+        const found = await pictures.peek(pagePictureIds(elements));
+        return pageImage(elements, pdf ? [...found, pdf.picture] : found, paper, pdf?.size ?? null);
       },
       onPage,
     );
@@ -1148,9 +1193,12 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       if (pages.current.isPending(uuid)) await whenArrived();
       const shownUuid = board?.pages[pageIndex]?.uuid;
       const elements = api && uuid === shownUuid ? api.getSceneElements() : (pages.current.get(uuid) ?? []);
-      return pageThumbnail(elements, await pictures.peek([...pictureIds(elements), ...(pdfOnFrame(elements) ? [pdfPageId(pdfOnFrame(elements)!)] : [])]), backgroundRef.current, await pdfSizeOf(elements));
+      // Drawn small and not kept; one that fails is not drawn without it (the list asks again).
+      const pdf = await pdfPicture(elements, PDF_THUMB_WIDTH);
+      const found = await pictures.peek(pictureIds(elements));
+      return pageThumbnail(elements, pdf ? [...found, pdf.picture] : found, backgroundRef.current, pdf?.size ?? null);
     },
-    [api, board, pageIndex, pictures, whenArrived],
+    [api, board, pageIndex, pictures, whenArrived, pdfPicture],
   );
 
   if (failure) {

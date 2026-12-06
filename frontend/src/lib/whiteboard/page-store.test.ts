@@ -16,6 +16,24 @@ describe("PageStore", () => {
     expect(restore).not.toHaveBeenCalled();
   });
 
+  it("names every PDF the arrived pages use, each once, without restoring a page — and none for a page not arrived", () => {
+    const restore = vi.fn((elements: readonly unknown[]) => elements);
+    const frame = (asset: string, n: number) => [{ type: "frame", customData: { kind: "frame", v: 1, pdf: { asset, page: n, name: "f" } } }];
+    const store = PageStore.of(
+      [page("a", frame("x", 1)), page("b", [{ type: "frame" }]), page("c", frame("x", 30)), page("d", frame("y", 1)), { ...page("e", []), scene: null }],
+      restore,
+    );
+    store.get("d"); // one restored already still counts
+
+    expect(store.pdfAssets()).toEqual(["x", "y"]);
+    expect(store.pdfAssets(["c", "b"])).toEqual(["x"]);
+    expect(store.pdfAssets(["e"])).toEqual([]);
+    expect(restore).toHaveBeenCalledTimes(1);
+
+    store.fill([page("e", frame("z", 40))]);
+    expect(store.pdfAssets(["e"])).toEqual(["z"]);
+  });
+
   it("restores a page the first time it is read, and only that page", () => {
     const restore = vi.fn((elements: readonly unknown[]) => elements.map((e) => ({ ...(e as object), restored: true })));
     const store = PageStore.of([page("a", [{ id: "1" }]), page("b", [{ id: "2" }])], restore);
