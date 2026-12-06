@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { WB } from "@/lib/whiteboard/strings";
+
 import { BoardToolbar, type BoardToolbarProps } from "./BoardToolbar";
 
 function props(overrides: Partial<BoardToolbarProps> = {}): BoardToolbarProps {
@@ -122,6 +124,24 @@ describe("BoardToolbar", () => {
 
     rerender(<BoardToolbar {...props({ presenting: true })} />);
     expect(screen.getByRole("button", { name: "إنهاء العرض" })).toBeTruthy();
+  });
+});
+
+describe("«فتح PDF»", () => {
+  it("shows beside «عرض» folded or open, and calls onOpenPdf", () => {
+    const onOpenPdf = vi.fn();
+    render(<BoardToolbar {...props({ onOpenPdf })} />);
+
+    fireEvent.click(screen.getByRole("button", { name: WB.importing.open }));
+    expect(onOpenPdf).toHaveBeenCalledTimes(1);
+
+    unfold();
+    expect(screen.getByRole("button", { name: WB.importing.open })).toBeTruthy();
+  });
+
+  it("is absent without onOpenPdf", () => {
+    render(<BoardToolbar {...props()} />);
+    expect(screen.queryByRole("button", { name: WB.importing.open })).toBeNull();
   });
 });
 

@@ -103,6 +103,7 @@ import { useBoardSession, type PageAccess } from "@/components/whiteboard/useBoa
  * (`warmWindows`), so the class never waits for one either.
  */
 const ImportPanel = dynamic(() => import("@/components/whiteboard/ImportPanel").then((m) => m.ImportPanel));
+const ImportStatus = dynamic(() => import("@/components/whiteboard/ImportPanel").then((m) => m.ImportStatus));
 const LessonExportPanel = dynamic(() => import("@/components/whiteboard/LessonExportPanel").then((m) => m.LessonExportPanel));
 const GraphEditor = dynamic(() => import("@/components/whiteboard/rich/GraphEditor").then((m) => m.GraphEditor));
 const MathEditor = dynamic(() => import("@/components/whiteboard/rich/MathEditor").then((m) => m.MathEditor));
@@ -315,6 +316,8 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
   }, []);
   // Story 4: the import the teacher started, followed here so closing the menu never stops it.
   const [importView, setImportView] = useState<ImportView>({ phase: "idle" });
+  /** The one file input a board has — the toolbar button and the panel both open it. */
+  const picker = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // Effects (US10, US12): a display layer, never the page.
   const [celebration, setCelebration] = useState<{ kind: Celebration; id: number } | null>(null);
@@ -936,6 +939,11 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       }
     });
 
+  const importBusy = importView.phase === "reading" || importView.phase === "converting";
+  const openPicker = () => {
+    if (session.held && !importBusy) picker.current?.click();
+  };
+
   /**
    * A table or an equation saved (story 6): its picture is drawn and uploaded
    * FIRST — a refused upload changes nothing on the page — then put in place, or
@@ -1141,6 +1149,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
             onBackground={changeBackground}
             onExport={exportCurrent}
             onTogglePresenting={() => setPresenting((value) => !value)}
+            onOpenPdf={session.held ? openPicker : undefined}
             menus={[
               {
                 id: "tools",
@@ -1191,7 +1200,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
                 ),
               },
               { id: "layout", label: WB.menus.layout, content: <PanelModesMenu modes={panelModes} onMode={changePanelMode} /> },
-              ...(session.held ? [{ id: "import", label: WB.menus.import, content: <ImportPanel view={importView} onFile={importFile} /> }] : []),
+              ...(session.held ? [{ id: "import", label: WB.menus.import, content: <ImportPanel view={importView} onChoose={openPicker} /> }] : []),
               ...(board.can.export
                 ? [{ id: "lesson", label: WB.menus.lesson, content: <LessonExportPanel board={board} pageCount={board.pages.length} renderPdf={renderBoardPdf} /> }]
                 : []),
@@ -1211,6 +1220,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
                     onTake={session.take}
                   />
                 )}
+                <ImportStatus view={importView} />
                 {notice && (
                   <p role="alert" className="text-xs text-danger-ink">
                     {notice}
@@ -1228,6 +1238,17 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       >
         <AcademyLibrary api={api} canEdit={session.held} />
       </Excalidraw>
+      <input
+        ref={picker}
+        type="file"
+        hidden
+        accept="application/pdf,.pdf,image/png,image/jpeg"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = ""; // the same file may be chosen twice in a row
+          if (file) void importFile(file);
+        }}
+      />
       {api && <PageCover api={api} background={background} template={template} />}
       {showPages && !presenting && (
         // Over the canvas, on the side the toolbar is not, and hidden for «عرض»: the class sees the whole tab.
