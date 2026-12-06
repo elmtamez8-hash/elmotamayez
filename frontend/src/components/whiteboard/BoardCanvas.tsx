@@ -4,7 +4,7 @@ import "@excalidraw/excalidraw/index.css";
 
 import { Excalidraw } from "@excalidraw/excalidraw";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -102,23 +102,27 @@ import { useBoardSession, type PageAccess } from "@/components/whiteboard/useBoa
  * the board: the opening carries the canvas only. Warmed once the board is shown
  * (`warmWindows`), so the class never waits for one either.
  */
-const ImportPanel = dynamic(() => import("@/components/whiteboard/ImportPanel").then((m) => m.ImportPanel));
-const LessonExportPanel = dynamic(() => import("@/components/whiteboard/LessonExportPanel").then((m) => m.LessonExportPanel));
-const GraphEditor = dynamic(() => import("@/components/whiteboard/rich/GraphEditor").then((m) => m.GraphEditor));
-const MathEditor = dynamic(() => import("@/components/whiteboard/rich/MathEditor").then((m) => m.MathEditor));
-const TableEditor = dynamic(() => import("@/components/whiteboard/rich/TableEditor").then((m) => m.TableEditor));
-const BalloonPop = dynamic(() => import("@/components/whiteboard/overlays/BalloonPop").then((m) => m.BalloonPop));
-const Stunt = dynamic(() => import("@/components/whiteboard/overlays/Stunt").then((m) => m.Stunt));
-const Celebrate = dynamic(() => import("@/components/whiteboard/overlays/Celebrate").then((m) => m.Celebrate));
-const PointerTrail = dynamic(() => import("@/components/whiteboard/overlays/PointerTrail").then((m) => m.PointerTrail));
-const Curtain = dynamic(() => import("@/components/whiteboard/overlays/Curtain").then((m) => m.Curtain));
-const GeometryTool = dynamic(() => import("@/components/whiteboard/overlays/GeometryTool").then((m) => m.GeometryTool));
-const OverlayLayer = dynamic(() => import("@/components/whiteboard/overlays/GeometryTool").then((m) => m.OverlayLayer));
-const Magnifier = dynamic(() => import("@/components/whiteboard/overlays/Magnifier").then((m) => m.Magnifier));
-const Spotlight = dynamic(() => import("@/components/whiteboard/overlays/Spotlight").then((m) => m.Spotlight));
-const Wheel = dynamic(() => import("@/components/whiteboard/overlays/Wheel").then((m) => m.Wheel));
-const Timer = dynamic(() => import("@/components/whiteboard/overlays/Timer").then((m) => m.Timer));
-const Calculator = dynamic(() => import("@/components/whiteboard/overlays/Calculator").then((m) => m.Calculator));
+// A lazy window needs a boundary of its own: without `loading`, Next gives it none, its
+// first render suspends the whole board (BoardCanvasClient shows BoardLoading), and
+// Excalidraw drops every picture while hidden.
+const lazyWindow = <P extends object>(load: () => Promise<ComponentType<P>>) => dynamic(load, { loading: () => null });
+const ImportPanel = lazyWindow(() => import("@/components/whiteboard/ImportPanel").then((m) => m.ImportPanel));
+const LessonExportPanel = lazyWindow(() => import("@/components/whiteboard/LessonExportPanel").then((m) => m.LessonExportPanel));
+const GraphEditor = lazyWindow(() => import("@/components/whiteboard/rich/GraphEditor").then((m) => m.GraphEditor));
+const MathEditor = lazyWindow(() => import("@/components/whiteboard/rich/MathEditor").then((m) => m.MathEditor));
+const TableEditor = lazyWindow(() => import("@/components/whiteboard/rich/TableEditor").then((m) => m.TableEditor));
+const BalloonPop = lazyWindow(() => import("@/components/whiteboard/overlays/BalloonPop").then((m) => m.BalloonPop));
+const Stunt = lazyWindow(() => import("@/components/whiteboard/overlays/Stunt").then((m) => m.Stunt));
+const Celebrate = lazyWindow(() => import("@/components/whiteboard/overlays/Celebrate").then((m) => m.Celebrate));
+const PointerTrail = lazyWindow(() => import("@/components/whiteboard/overlays/PointerTrail").then((m) => m.PointerTrail));
+const Curtain = lazyWindow(() => import("@/components/whiteboard/overlays/Curtain").then((m) => m.Curtain));
+const GeometryTool = lazyWindow(() => import("@/components/whiteboard/overlays/GeometryTool").then((m) => m.GeometryTool));
+const OverlayLayer = lazyWindow(() => import("@/components/whiteboard/overlays/GeometryTool").then((m) => m.OverlayLayer));
+const Magnifier = lazyWindow(() => import("@/components/whiteboard/overlays/Magnifier").then((m) => m.Magnifier));
+const Spotlight = lazyWindow(() => import("@/components/whiteboard/overlays/Spotlight").then((m) => m.Spotlight));
+const Wheel = lazyWindow(() => import("@/components/whiteboard/overlays/Wheel").then((m) => m.Wheel));
+const Timer = lazyWindow(() => import("@/components/whiteboard/overlays/Timer").then((m) => m.Timer));
+const Calculator = lazyWindow(() => import("@/components/whiteboard/overlays/Calculator").then((m) => m.Calculator));
 
 let warmed = false;
 function warmWindows(): void {
