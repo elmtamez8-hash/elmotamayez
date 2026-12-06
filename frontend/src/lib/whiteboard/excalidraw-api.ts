@@ -541,7 +541,8 @@ export function setPageTemplate(
 ): void {
   const elements = api.getSceneElementsIncludingDeleted();
   const frame = pageFrame(elements);
-  if (!frame || frameTemplate(elements) === name) return;
+  // A page that IS a PDF page takes no template: choosing one does nothing.
+  if (!frame || frame.customData?.pdf || frameTemplate(elements) === name) return;
   const customData = { ...(frame.customData ?? { kind: "frame", v: 1 }) } as Record<string, unknown>;
   if (name === null) delete customData.template;
   else customData.template = name;

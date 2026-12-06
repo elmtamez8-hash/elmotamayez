@@ -4,7 +4,7 @@ import "@excalidraw/excalidraw/index.css";
 
 import { Excalidraw } from "@excalidraw/excalidraw";
 import dynamic from "next/dynamic";
-import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentType, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -363,8 +363,9 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
     setTemplate(name);
   };
 
-  // The template buttons show the page shown, read from the page itself.
-  useEffect(() => {
+  // The template buttons show the page shown, read from the page itself. Before
+  // paint: the previous PDF page must never show behind the new page's ink.
+  useLayoutEffect(() => {
     if (!api) return;
     setTemplate(pageTemplate(api));
     followPdf(api.getSceneElements());
@@ -694,7 +695,8 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
   }, [api, board, pageIndex, pictures]);
 
   // The PDF pages of the page shown and its two neighbours on each side, drawn
-  // ahead so a page turn shows its page at once. The page shown goes first.
+  // ahead so a page turn usually finds its page ready (a short blank between
+  // pages is still expected). The page shown goes first.
   useEffect(() => {
     if (!board) return;
     // The page shown is read live (its stored copy may lag); the others from the store.

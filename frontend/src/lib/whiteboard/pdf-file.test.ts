@@ -14,7 +14,7 @@ vi.mock("@excalidraw/excalidraw", () => ({
   useHandleLibrary: vi.fn(),
 }));
 
-import { pageDocument, pagePictureIds, withPdfImages, type BoardElement } from "@/lib/whiteboard/excalidraw-api";
+import { frameTemplate, pageDocument, pagePictureIds, setPageTemplate, withPdfImages, type BoardApi, type BoardElement } from "@/lib/whiteboard/excalidraw-api";
 import { pdfFrameScreens, pdfPageId, pdfPageOf, pdfRenders, renderWidth, trimPdf } from "@/lib/whiteboard/pdf-file";
 import { pdfOnFrame } from "@/lib/whiteboard/page-model";
 
@@ -162,5 +162,30 @@ describe("pdfRenders — the drawn pages kept near the page shown", () => {
     await expect(renders.page("a", 1, 3840)).rejects.toThrow();
     await expect(renders.page("a", 1, 3840)).resolves.toBeInstanceOf(Blob);
     expect(draw).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("a PDF page carries no template", () => {
+  const fakeApi = (elements: BoardElement[]) => {
+    let scene = elements;
+    const updateScene = vi.fn(({ elements: next }: { elements: BoardElement[] }) => void (scene = next));
+    return { api: { getSceneElementsIncludingDeleted: () => scene, getSceneElements: () => scene, updateScene } as unknown as BoardApi, updateScene, scene: () => scene };
+  };
+
+  it("choosing a template on a PDF page does nothing", () => {
+    const { api, updateScene, scene } = fakeApi([frame({ kind: "frame", v: 1, pdf: ref })]);
+    setPageTemplate(api, "grid");
+    expect(updateScene).not.toHaveBeenCalled();
+    expect(frameTemplate(scene())).toBeNull();
+  });
+
+  it("still puts one on any other page", () => {
+    const { api, scene } = fakeApi([frame({ kind: "frame", v: 1 })]);
+    setPageTemplate(api, "grid");
+    expect(frameTemplate(scene())).toBe("grid");
+  });
+
+  it("one stored on a PDF page by an older build is not read — not shown chosen, carried to a new page or exported", () => {
+    expect(frameTemplate([frame({ kind: "frame", v: 1, pdf: ref, template: "lined" })])).toBeNull();
   });
 });

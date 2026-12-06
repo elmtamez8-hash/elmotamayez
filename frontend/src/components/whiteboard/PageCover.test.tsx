@@ -15,6 +15,10 @@ vi.mock("@excalidraw/excalidraw", () => ({
   useHandleLibrary: vi.fn(),
 }));
 
+// A template is drawn on a canvas jsdom does not have: its url is faked.
+const templateUrl = vi.fn(async (name: string) => `blob:template/${name}`);
+vi.mock("@/lib/whiteboard/templates", () => ({ templateUrl: (name: string) => templateUrl(name) }));
+
 import { PageCover, type PdfSource } from "@/components/whiteboard/PageCover";
 import type { BoardApi } from "@/lib/whiteboard/excalidraw-api";
 import { WB } from "@/lib/whiteboard/strings";
@@ -62,6 +66,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  templateUrl.mockClear();
   document.body.innerHTML = "";
 });
 
@@ -76,7 +81,8 @@ describe("PageCover draws a page's PDF page behind the ink", () => {
     expect(rule()).toMatch(/background-size: var\(--wb-w, 0px\) auto/);
     expect(rule()).toMatch(/background-repeat: no-repeat/);
     // The template is ignored on a page that is a PDF page.
-    expect(rule()).not.toMatch(/data:image|template/);
+    expect(templateUrl).not.toHaveBeenCalled();
+    expect(rule()).not.toMatch(/blob:template/);
   });
 
   it("keeps the page turned to when an earlier page's drawing finishes late", async () => {
@@ -115,6 +121,10 @@ describe("PageCover draws a page's PDF page behind the ink", () => {
     render(<PageCover api={api} background="white" template={null} pdf={{ ref: ref(4), source: { page } }} />);
 
     const alert = await screen.findByRole("alert");
+    // The strip the message sits in never blocks the canvas; the message itself is clickable.
+    const strip = screen.getByTestId("pdf-failed");
+    expect(strip.className).toContain("pointer-events-none");
+    expect(alert.closest(".pointer-events-auto")).not.toBeNull();
     expect(alert.textContent).toContain(WB.pdf.failed);
     expect(alert.textContent).not.toContain("secret detail");
 
@@ -124,9 +134,10 @@ describe("PageCover draws a page's PDF page behind the ink", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("still draws the template on a page that is not a PDF page", () => {
-    render(<PageCover api={api} background="white" template={null} pdf={null} />);
-    expect(rule()).toMatch(/background-image: none/);
+  it("still draws the template on a page that is not a PDF page", async () => {
+    render(<PageCover api={api} background="white" template="grid" pdf={null} />);
+    await vi.waitFor(() => expect(rule()).toContain("background-image: url(blob:template/grid)"));
+    expect(rule()).toContain("background-size: var(--wb-w, 0px) calc(");
     expect(rule()).not.toMatch(/no-repeat/);
   });
 });

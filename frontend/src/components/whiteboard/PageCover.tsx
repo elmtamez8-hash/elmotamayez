@@ -135,12 +135,15 @@ export function PageCover({
       {pdf &&
         pdfFailed &&
         createPortal(
-          <div className="absolute inset-x-0 top-4 flex justify-center px-4" style={{ zIndex: 4 }}>
-            <Alert tone="danger" title={WB.pdf.failed}>
-              <Button size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
-                {WB.pdf.retry}
-              </Button>
-            </Alert>
+          <div data-testid="pdf-failed" className="pointer-events-none absolute inset-x-0 top-4 flex justify-center px-4" style={{ zIndex: 4 }}>
+            {/* Only the message takes the pointer: the strip around it stays the canvas's. */}
+            <div className="pointer-events-auto">
+              <Alert tone="danger" title={WB.pdf.failed}>
+                <Button size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+                  {WB.pdf.retry}
+                </Button>
+              </Alert>
+            </div>
           </div>,
           root,
         )}

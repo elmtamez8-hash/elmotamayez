@@ -157,6 +157,9 @@ type Element = { type: string; isDeleted?: boolean; customData?: Record<string, 
 /** The template a page uses: a name on its frame (`customData.template`). */
 export function templateOnFrame(elements: readonly Element[]): TemplateName | null {
   const frame = elements.find((e) => e.type === "frame" && !e.isDeleted);
+  // A PDF page carries no template: one stored by an older build is not read
+  // (not shown chosen, not carried to a new page, not exported).
+  if (frame?.customData?.pdf) return null;
   return ((frame?.customData?.template as TemplateName | undefined) ?? null);
 }
 
