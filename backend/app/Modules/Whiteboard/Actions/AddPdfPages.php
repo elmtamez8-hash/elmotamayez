@@ -41,7 +41,10 @@ final class AddPdfPages extends Action
     public function handle(Board $board, User $actor, string $tab, ?BoardPage $after, MediaAsset $pdf, string $name, array $screens): array
     {
         // The rule is enforced here too, not only in the request: the Action is the one door.
-        if ($screens === [] || count($screens) > 100) {
+        // Only a non-HTTP caller reaches these (the request refuses them first), so
+        // `bad_pdf` is never shown on the screen. A longer name would write frames
+        // that SceneValidator refuses on every later save.
+        if ($screens === [] || count($screens) > 100 || mb_strlen($name) > 255) {
             throw new WhiteboardRefusal('bad_pdf');
         }
         foreach ($screens as $count) {
