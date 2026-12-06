@@ -139,6 +139,15 @@ describe("«فتح PDF»", () => {
     expect(screen.getByRole("button", { name: WB.importing.open })).toBeTruthy();
   });
 
+  it("is disabled while an import runs, and does not call onOpenPdf", () => {
+    const onOpenPdf = vi.fn();
+    render(<BoardToolbar {...props({ onOpenPdf, openPdfDisabled: true })} />);
+    const button = screen.getByRole("button", { name: WB.importing.open }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(onOpenPdf).not.toHaveBeenCalled();
+  });
+
   it("is absent without onOpenPdf", () => {
     render(<BoardToolbar {...props()} />);
     expect(screen.queryByRole("button", { name: WB.importing.open })).toBeNull();

@@ -71,6 +71,7 @@ import { renderSticker, stickerFileId, stickerOf, type StickerName } from "@/lib
 import { readPanelModes, writePanelModes, type PanelId, type PanelMode } from "@/lib/whiteboard/panels";
 import { renderTemplate, templateFileId, templateOf, type TemplateName } from "@/lib/whiteboard/templates";
 import { ImageRefused, uploadBoardImage } from "@/lib/whiteboard/image-insert";
+import { swallowsClearShortcut } from "@/lib/whiteboard/clear-shortcut";
 import { boardPdf } from "@/lib/whiteboard/pdf-export";
 import { pdfPages } from "@/lib/whiteboard/pdf-pages";
 import { createPictureCache } from "@/lib/whiteboard/picture-cache";
@@ -1005,6 +1006,21 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
     return () => root.removeEventListener("paste", onPaste, true);
   });
 
+  // No control wipes the page: Excalidraw opens its «مسح اللوحة» dialog on
+  // Ctrl/Cmd+Backspace and Ctrl/Cmd+Delete whatever `canvasActions` says, so the
+  // shortcut is swallowed here, before it, except inside a text field.
+  useEffect(() => {
+    const root = containerRef.current;
+    if (!root) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!swallowsClearShortcut(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    root.addEventListener("keydown", onKey, true);
+    return () => root.removeEventListener("keydown", onKey, true);
+  });
+
   /** Story 5: every page, drawn off the canvas from the page map, into one PDF. */
   const renderBoardPdf = async (onPage: (done: number) => void): Promise<Blob> => {
     if (!board) throw new Error("no board");
@@ -1156,6 +1172,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
             onExport={exportCurrent}
             onTogglePresenting={() => setPresenting((value) => !value)}
             onOpenPdf={session.held ? openPicker : undefined}
+            openPdfDisabled={importBusy}
             menus={[
               {
                 id: "tools",

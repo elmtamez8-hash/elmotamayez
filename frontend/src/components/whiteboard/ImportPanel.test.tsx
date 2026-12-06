@@ -15,6 +15,12 @@ describe("ImportPanel", () => {
     expect(onChoose).toHaveBeenCalledTimes(1);
   });
 
+  it("shows no status of its own: the board's status strip owns it", () => {
+    render(<ImportPanel view={{ phase: "failed", message: WB.errors.corrupt }} onChoose={vi.fn()} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("is disabled while an import runs, and free again once done", () => {
     const onChoose = vi.fn();
     const { rerender } = render(

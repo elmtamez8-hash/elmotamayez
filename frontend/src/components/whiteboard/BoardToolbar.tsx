@@ -39,6 +39,8 @@ export interface BoardToolbarProps {
   onTogglePresenting: () => void;
   /** Opens the file picker for a PDF or picture; absent when the reader may not edit. */
   onOpenPdf?: () => void;
+  /** True while an import runs: one at a time. */
+  openPdfDisabled?: boolean;
   /** The screen of the page shown, and how many it has (a page grows downward). */
   screen?: { index: number; count: number };
   onScreen?: (delta: number) => void;
@@ -177,7 +179,7 @@ export function BoardToolbar(props: BoardToolbarProps) {
           </div>
         )}
         {props.onOpenPdf && (
-          <IconButton label={WB.importing.open} onClick={props.onOpenPdf}>
+          <IconButton label={WB.importing.open} disabled={props.openPdfDisabled} onClick={props.onOpenPdf}>
             {MENU_ICONS.import}
           </IconButton>
         )}

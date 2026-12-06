@@ -13,7 +13,7 @@ export type ImportView =
 
 /**
  * «استيراد» (story 4): a PDF or a picture, added as pages after the page shown.
- * Pure — the board owns the one file input and reads the file, so closing this
+ * The progress line and the error are the board's status strip (`ImportStatus`), not shown here too. Pure — the board owns the one file input and reads the file, so closing this
  * menu never stops an import; the button only asks the board to open it.
  */
 export function ImportPanel({ view, onChoose }: { view: ImportView; onChoose: () => void }) {
@@ -25,7 +25,6 @@ export function ImportPanel({ view, onChoose }: { view: ImportView; onChoose: ()
         {WB.importing.choose}
       </Button>
       <p className="text-xs text-ink-muted">{WB.importing.hint}</p>
-      <ImportStatus view={view} />
     </div>
   );
 }

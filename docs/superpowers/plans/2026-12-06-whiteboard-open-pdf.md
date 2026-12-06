@@ -17,7 +17,7 @@
 
 - الخانة بتقبل نفس الأنواع: `application/pdf,.pdf,image/png,image/jpeg`.
 - النصوص كلها عربي ومكانها `lib/whiteboard/strings.ts` (`WB`)، وممنوع أيّ نص إنجليزي ظاهر.
-- ممنوع أيّ زرار ظاهر يستبدل محتوى الصفحة أو يمسحه: `loadScene: false` و `clearCanvas: false`. اتأكّدت إن الإعدادين دول بيقفلوا كمان اختصار Ctrl+O واختصار مسح اللوحة، لأن الشرط في Excalidraw 0.18.1 بيقرأ `UIOptions.canvasActions`.
+- ممنوع أيّ زرار ظاهر يستبدل محتوى الصفحة أو يمسحه: `loadScene: false` و `clearCanvas: false`. الإعدادين دول بيقفلوا الأكشن نفسه واختصار Ctrl+O (الشرط في Excalidraw 0.18.1 بيقرأ `UIOptions.canvasActions`)، لكن مش بيقفلوا حوار «مسح اللوحة» اللي بيفتح بـ Ctrl/Cmd+Backspace أو Ctrl/Cmd+Delete، لأن الكود بيفتحه من غير ما يسأل `canvasActions`. الحوار ده بيتصدّ في `BoardCanvas` بمستمع keydown في مرحلة الالتقاط (`swallowsClearShortcut`)، ويسيب الكتابة جوّه حقل نصّ شغّالة.
 - `BoardCanvas` بيستورد من المكتبة مكوّن `<Excalidraw>` بس، فقايمة ☰ تتعمل في ملف لوحدها.
 - طريقة التحويل، والحدّ الأقصى (100 صفحة)، والسيرفر: من غير أيّ تغيير.
 
@@ -95,7 +95,7 @@
 - [ ] **الخطوة 1: نكتب الاختبار (لازم يفشل)**
   - الاختبار بيزيّف `@excalidraw/excalidraw` بـ `vi.mock`: كل مكوّن من `MainMenu` و `MainMenu.Item` و `MainMenu.DefaultItems.*` بيترسم `<div data-item="<اسمه>">` وجوّاه محتواه.
   - مع `onOpenPdf`: أوّل بند نصّه `WB.importing.menu`، ولمّا تدوس عليه بينادي `onOpenPdf`.
-  - بنود القايمة الجاهزة بالظبط بالترتيب ده: `SaveAsImage` و `SearchMenu` و `Help` و `ToggleTheme`.
+  - بنود القايمة الجاهزة بالظبط بالترتيب ده: `SaveAsImage` و `Help` و `ToggleTheme`. (`SearchMenu` اتشال: Excalidraw 0.18.1 ما فيهوش نص عربي ليه، وCtrl+F لسه شغّال.)
   - البنود دي ما تظهرش أبداً: `LoadScene` و `ClearCanvas` و `Socials` و `Export` و `ChangeCanvasBackground`.
   - من غير `onOpenPdf` بند الـ PDF ما يظهرش.
 - [ ] **الخطوة 2:** نشغّل `npx vitest run src/components/whiteboard/BoardMainMenu.test.tsx`. المتوقَّع: يفشل.
