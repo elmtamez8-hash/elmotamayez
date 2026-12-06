@@ -59,14 +59,14 @@ it('serves a ready picture of this board, private and never sniffed', function (
         ->and((string) $response->headers->get('Cache-Control'))->toContain('max-age=86400');
 });
 
-it('answers 404 for another board\'s picture, an upload still pending, and an imported PDF', function (): void {
+it('answers 404 for another board\'s picture, an upload still pending, and a type the board never takes', function (): void {
     $other = Board::factory()->withPages(1)->create([
         'workspace_id' => $this->workspace->getKey(), 'owner_user_id' => $this->teacher->getKey(),
     ]);
     $files = [
         wbPicture($other),
         wbPicture($this->board, ['status' => MediaAssetStatus::Pending, 'ready_at' => null]),
-        wbPicture($this->board, ['mime_type' => 'application/pdf']),
+        wbPicture($this->board, ['mime_type' => 'application/zip']),
     ];
 
     foreach ($files as $file) {
@@ -88,4 +88,71 @@ it('reserves an upload for the lock holder only', function (): void {
         ->owner_type->toBe(Board::class)
         ->owner_id->toBe($this->board->getKey())
         ->status->toBe(MediaAssetStatus::Pending);
+});
+
+/** Reserve a file through the API and put real bytes where the ticket points. */
+function wbUploadBytes(string $tab, string $filename, string $bytes): MediaAsset
+{
+    test()->postJson('/api/v1/boards/'.test()->board->uuid.'/lock', ['tab' => $tab])->assertOk();
+    $uuid = test()->postJson('/api/v1/boards/'.test()->board->uuid.'/files', [
+        'tab' => $tab, 'filename' => $filename, 'size' => strlen($bytes),
+    ])->assertCreated()->json('file.uuid');
+
+    $asset = MediaAsset::query()->withoutWorkspaceScope()->where('uuid', $uuid)->firstOrFail();
+    $path = $asset->provider_asset_id ?? 'media/'.$asset->uuid;
+    $asset->forceFill(['provider_asset_id' => $path])->save();
+    Storage::disk((string) config('media.disk'))->put($path, $bytes);
+
+    return $asset;
+}
+
+const WB_PDF_BYTES = '%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>
+endobj
+trailer
+<< /Root 1 0 R >>
+%%EOF
+';
+
+it('completes a PDF upload and serves it to the editor', function (): void {
+    $asset = wbUploadBytes($this->tab, 'lesson.pdf', WB_PDF_BYTES);
+
+    $this->postJson('/api/v1/boards/'.$this->board->uuid.'/files/'.$asset->uuid.'/complete')
+        ->assertOk()->assertJsonPath('status', 'ready');
+
+    $response = $this->get('/api/v1/boards/'.$this->board->uuid.'/files/'.$asset->uuid)->assertOk();
+    expect($response->headers->get('Content-Type'))->toBe('application/pdf');
+});
+
+it('refuses a PDF as a picture in the scene', function (): void {
+    $asset = wbUploadBytes($this->tab, 'lesson.pdf', WB_PDF_BYTES);
+    $this->postJson('/api/v1/boards/'.$this->board->uuid.'/files/'.$asset->uuid.'/complete')->assertOk();
+
+    $page = $this->board->pages()->firstOrFail();
+    $scene = (string) json_encode([
+        'v' => 1, 'appState' => [], 'fileIds' => [(string) $asset->uuid],
+        'elements' => [['id' => 'i', 'type' => 'image', 'fileId' => (string) $asset->uuid]],
+    ]);
+
+    $this->putJson('/api/v1/boards/'.$this->board->uuid.'/pages/'.$page->uuid.'/scene', [
+        'tab' => $this->tab, 'version' => $page->version, 'client_rev' => 1, 'scene' => $scene,
+    ])->assertStatus(422)->assertJsonPath('code', 'unknown_file');
+});
+
+it('never serves the PDF to a student', function (): void {
+    $asset = wbPicture($this->board, ['mime_type' => 'application/pdf']);
+
+    $student = $this->addWorkspaceMember($this->workspace, Roles::STUDENT);
+    $this->setCurrentWorkspace($this->workspace, $student);
+    app()->forgetScopedInstances();
+    Sanctum::actingAs($student);
+
+    expect($this->getJson('/api/v1/boards/'.$this->board->uuid.'/files/'.$asset->uuid)->status())->toBeIn([403, 404]);
 });
