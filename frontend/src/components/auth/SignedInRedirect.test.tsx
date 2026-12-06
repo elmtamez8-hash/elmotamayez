@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SignedInRedirect } from "./SignedInRedirect";
@@ -14,6 +14,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("sonner", () => ({ toast: { info: vi.fn() } }));
+
+const panelSignOut = vi.fn((code: string) => (code === "good" ? Promise.resolve() : Promise.reject(new Error("422"))));
+vi.mock("@/lib/api", () => ({ auth: { panelSignOut: (code: string) => panelSignOut(code) } }));
 
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => auth,
@@ -89,14 +92,25 @@ describe("SignedInRedirect", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it("signs the site out when it arrives from the panel's sign-out, and sends nobody home", async () => {
+  it("signs the site out when the panel's one-time code is accepted, and sends nobody home", async () => {
     auth = { user: { uuid: "u-1" }, loading: false, logout };
-    params = new URLSearchParams("signout=1&ended=logout");
+    params = new URLSearchParams("ended=logout&signout=good");
 
     draw();
 
-    expect(logout).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("النموذج")).toBeTruthy();
+    expect(panelSignOut).toHaveBeenCalledWith("good");
+    expect(logout).toHaveBeenCalledTimes(1);
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("signs nobody out on a code the server refuses — a shared link does nothing", async () => {
+    auth = { user: { uuid: "u-1" }, loading: false, logout };
+    params = new URLSearchParams("signout=1");
+
+    draw();
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/dashboard"));
+    expect(logout).not.toHaveBeenCalled();
   });
 });

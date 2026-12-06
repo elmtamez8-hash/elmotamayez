@@ -424,6 +424,8 @@ export const auth = {
       },
     ),
   logout: () => api.post("/auth/logout"),
+  /** Accepts only a one-time code minted by a real `/admin` sign-out for this account. */
+  panelSignOut: (code: string) => api.post("/auth/panel-signout", { code }),
   me: () => api.get<User>("/auth/me"),
   /**
    * The clock this account reads — every time the server prints (a reminder, a

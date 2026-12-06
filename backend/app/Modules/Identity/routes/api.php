@@ -88,6 +88,9 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/auth/logout', [AuthController::class, 'logout'])
         ->withoutMiddleware(RefuseStaleWorkspace::class);
     Route::get('/auth/me', [AuthController::class, 'me']);
+    Route::post('/auth/panel-signout', [PanelHandoffController::class, 'signOut'])
+        ->withoutMiddleware(RefuseStaleWorkspace::class)
+        ->middleware('throttle:panel-handoff');
     // ⛔ It checks the CURRENT password when the email changes, so it shares
     // the `change-password` bucket: one per-account budget for every door that
     // guesses it (security scan 2026-10-10, F4).

@@ -54,6 +54,40 @@ class PanelHandoffController extends Controller
      */
     public const ORIGIN_TOKEN = 'panel_origin_token_id';
 
+    private const SIGN_OUT_PREFIX = 'panel-signout:';
+
+    /**
+     * The panel's «تسجيل الخروج» hands the site a one-time code for the account
+     * that just left (`PanelLogoutResponse`), so a bare link to the site's
+     * sign-in page can never sign anybody out — only a code minted by a real
+     * panel sign-out, for that same account, inside a minute.
+     */
+    public static function mintSignOut(int|string $userId): string
+    {
+        $code = Str::random(64);
+
+        Cache::put(self::SIGN_OUT_PREFIX.$code, $userId, self::TTL);
+
+        return $code;
+    }
+
+    /**
+     * Answers whether the code is a live sign-out for the CALLER. It only
+     * answers: the site then signs out through `/auth/logout`, the one door that
+     * ends a token.
+     */
+    public function signOut(Request $request): JsonResponse
+    {
+        $code = $request->input('code');
+        $held = is_string($code) && $code !== '' ? Cache::pull(self::SIGN_OUT_PREFIX.$code) : null;
+
+        if ($held === null || (string) $held !== (string) $this->currentUser($request)->getKey()) {
+            return new JsonResponse(['message' => 'رابط الخروج غير صالح.', 'code' => 'signout_invalid'], 422);
+        }
+
+        return new JsonResponse(null, 204);
+    }
+
     /**
      * التذكرة — تُطلَبُ بالمفتاحِ القائمِ (رمزُ Sanctum) ولا شيءَ غيرِه.
      *

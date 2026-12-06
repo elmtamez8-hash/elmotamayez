@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { auth } from "@/lib/api";
 import { homePathFor, useAuth } from "@/lib/auth-context";
 import { safeNext } from "@/lib/safe-next";
 
@@ -30,19 +31,24 @@ export function SignedInRedirect({ children }: { children: ReactNode }) {
   const told = useRef(false);
 
   /*
-   * `?signout=1` is where `/admin`'s «تسجيل الخروج» lands (the backend's
+   * `?signout=<code>` is where `/admin`'s «تسجيل الخروج» lands (the backend's
    * `PanelLogoutResponse`): leaving the panel leaves the site too, so the token
    * this browser holds is ended here instead of bouncing its owner home.
-   * ponytail: a plain link can sign somebody out of the site — a nuisance, not a
-   * breach; a one-time nonce from the panel is the upgrade if it is ever abused.
+   * ⚠️ The code is one-time and checked by the server first: a shared link with
+   * a made-up or spent code signs nobody out, it just bounces home as before.
    */
-  const signOut = searchParams.get("signout") === "1";
+  const signOut = searchParams.get("signout");
 
   useEffect(() => {
     if (loading || arrivedSignedIn !== null) return;
 
     if (signOut && user !== null) {
-      void logout().finally(() => setArrivedSignedIn(false));
+      void auth
+        .panelSignOut(signOut)
+        .then(
+          () => logout().finally(() => setArrivedSignedIn(false)),
+          () => setArrivedSignedIn(true),
+        );
 
       return;
     }

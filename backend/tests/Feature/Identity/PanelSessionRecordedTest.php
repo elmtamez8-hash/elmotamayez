@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Identity\Actions\TerminateAuthSession;
+use App\Modules\Identity\Http\Controllers\PanelHandoffController;
 use App\Modules\Identity\Models\AuthSession;
 use App\Modules\Identity\Support\SessionEndReason;
 use Filament\Facades\Filament;
@@ -255,6 +256,25 @@ it('sends the panel\'s sign-out to the site, which ends the token held there', f
     $admin = User::factory()->create(['is_super_admin' => true]);
     $panel = panelSignIn($admin);
 
-    panelRequest($panel, 'post', '/admin/logout')
-        ->assertRedirect(config('cms.site_url').'/login?signout=1&ended=logout');
+    $location = (string) panelRequest($panel, 'post', '/admin/logout')->assertRedirect()->headers->get('Location');
+
+    expect($location)->toStartWith(config('cms.site_url').'/login?ended=logout&signout=');
+    $code = substr($location, strpos($location, 'signout=') + 8);
+
+    // The code answers for the account that left, once.
+    $token = $admin->createToken('site')->plainTextToken;
+    app('auth')->forgetGuards();
+    $this->withToken($token)->postJson('/api/v1/auth/panel-signout', ['code' => $code])->assertNoContent();
+    app('auth')->forgetGuards();
+    $this->withToken($token)->postJson('/api/v1/auth/panel-signout', ['code' => $code])->assertStatus(422);
+});
+
+it('refuses a sign-out code that is made up, or minted for another account', function (): void {
+    $admin = User::factory()->create(['is_super_admin' => true]);
+    $code = PanelHandoffController::mintSignOut($admin->getKey());
+
+    Sanctum::actingAs(User::factory()->create());
+    $this->postJson('/api/v1/auth/panel-signout', ['code' => $code])->assertStatus(422);
+    $this->postJson('/api/v1/auth/panel-signout', ['code' => 'made-up'])->assertStatus(422);
+    $this->postJson('/api/v1/auth/panel-signout')->assertStatus(422);
 });

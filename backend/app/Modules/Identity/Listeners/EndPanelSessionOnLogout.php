@@ -28,6 +28,8 @@ use Laravel\Sanctum\PersonalAccessToken;
  */
 class EndPanelSessionOnLogout
 {
+    public const LEFT = 'panel_signed_out_user';
+
     public function __construct(private readonly TerminateAuthSession $terminate) {}
 
     public function handle(Logout $event): void
@@ -37,6 +39,12 @@ class EndPanelSessionOnLogout
         }
 
         $request = request();
+
+        if ($event->user !== null) {
+            // Read by `PanelLogoutResponse`, which runs after the guard has
+            // forgotten who this was.
+            $request->attributes->set(self::LEFT, $event->user->getAuthIdentifier());
+        }
 
         if (! $request->hasSession()) {
             return;
