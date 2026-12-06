@@ -59,13 +59,20 @@ describe("the whiteboard's one door to Excalidraw", () => {
     expect(files.some((file) => file.path === "lib/whiteboard/excalidraw-api.ts")).toBe(true);
   });
 
-  it("lets only excalidraw-api.ts call the library, and BoardCanvas mount the component", () => {
+  it("lets only excalidraw-api.ts call the library, BoardCanvas mount the component and BoardMainMenu use MainMenu", () => {
     const offenders: string[] = [];
 
     for (const file of files) {
       const imports = valueImportsOf(file.code, /^@excalidraw\/excalidraw(\/|$)/);
       if (imports.length === 0) continue;
       if (file.path === "lib/whiteboard/excalidraw-api.ts") continue;
+      // The ☰ menu must be a child of <Excalidraw>, so it imports `MainMenu` and nothing else.
+      if (file.path === "components/whiteboard/BoardMainMenu.tsx") {
+        const extra = imports.filter((line) => !/import\s*\{\s*MainMenu\s*\}\s*from\s*["']@excalidraw\/excalidraw["']/.test(line));
+        if (extra.length === 0) continue;
+        offenders.push(...extra.map((line) => `${file.path}: ${line}`));
+        continue;
+      }
       if (file.path === "components/whiteboard/BoardCanvas.tsx") {
         const extra = imports.filter((line) => !/import\s*\{\s*Excalidraw\s*\}\s*from\s*["']@excalidraw\/excalidraw["']/.test(line));
         if (extra.length === 0) continue;
