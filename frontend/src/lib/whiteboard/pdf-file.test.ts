@@ -14,7 +14,7 @@ vi.mock("@excalidraw/excalidraw", () => ({
   useHandleLibrary: vi.fn(),
 }));
 
-import { pageDocument, withPdfImages, type BoardElement } from "@/lib/whiteboard/excalidraw-api";
+import { pageDocument, pagePictureIds, withPdfImages, type BoardElement } from "@/lib/whiteboard/excalidraw-api";
 import { pdfFrameScreens, pdfPageId, pdfPageOf, renderWidth, trimPdf } from "@/lib/whiteboard/pdf-file";
 import { pdfOnFrame } from "@/lib/whiteboard/page-model";
 
@@ -58,22 +58,70 @@ describe("the PDF named on a frame", () => {
 });
 
 describe("withPdfImages", () => {
-  it("leaves a frame with no PDF alone", () => {
-    const elements = [frame({ kind: "frame", v: 1 })];
-    expect(withPdfImages(elements)).toBe(elements);
+  const a4 = { width: 595, height: 842 };
+
+  it("leaves a frame with no PDF, or a page of unknown shape, alone", () => {
+    const plain = [frame({ kind: "frame", v: 1 })];
+    expect(withPdfImages(plain, a4)).toBe(plain);
+    const pdf = [frame({ kind: "frame", v: 1, pdf: ref })];
+    expect(withPdfImages(pdf, null)).toBe(pdf);
   });
 
-  it("puts one picture of the page under everything, where the frame is", () => {
-    const elements = [frame({ kind: "frame", v: 1, pdf: ref })];
-    const out = withPdfImages(elements);
+  it("puts the page under everything with its own ratio, top-aligned, not the frame's height", () => {
+    const elements = [frame({ kind: "frame", v: 1, pdf: ref })]; // 3 screens = 3240 tall
+    const out = withPdfImages(elements, a4);
     expect(out).toHaveLength(2);
-    expect(out[0]).toMatchObject({ type: "image", fileId: pdfPageId(ref), x: 10, y: 20, width: 1920, frameId: "frame:p" });
+    expect(out[0]).toMatchObject({ type: "image", fileId: pdfPageId(ref), x: 10, y: 20, width: 1920, height: 2717, frameId: "frame:p" });
     expect(out[1]).toBe(elements[0]);
   });
 
   it("never reaches the stored document", () => {
-    const out = withPdfImages([frame({ kind: "frame", v: 1, pdf: ref })]);
-    expect(pageDocument(out.slice(1), "white")).not.toContain("pdfpage:");
+    const out = withPdfImages([frame({ kind: "frame", v: 1, pdf: ref })], a4);
+    expect(JSON.stringify(out)).toContain("pdfpage:");
+    expect(pageDocument(out, "white")).not.toContain("pdfpage:");
+  });
+});
+
+describe("page ids for a PDF page", () => {
+  it("are asked for without knowing the page's shape", () => {
+    expect(pagePictureIds([frame({ kind: "frame", v: 1, pdf: ref })])).toEqual([pdfPageId(ref)]);
+  });
+});
+
+describe("the page of an invalid PDF name", () => {
+  it("is not read", () => {
+    expect(pdfOnFrame([frame({ kind: "frame", v: 1, pdf: { ...ref, page: 0 } })])).toBeNull();
+    expect(pdfOnFrame([frame({ kind: "frame", v: 1, pdf: { ...ref, page: 101 } })])).toBeNull();
+    expect(pdfOnFrame([frame({ kind: "frame", v: 1, pdf: { ...ref, page: 1.5 } })])).toBeNull();
+  });
+});
+
+describe("drawing a page", () => {
+  it("never passes the pixel cap, whatever width is asked", async () => {
+    const scales: number[] = [];
+    const destroy = vi.fn(async () => undefined);
+    const pdf = {
+      numPages: 1,
+      getPage: async () => ({
+        getViewport: ({ scale }: { scale: number }) => ({ width: 100 * scale, height: 5000 * scale }),
+        render: ({ viewport }: { viewport: { width: number } }) => {
+          scales.push(viewport.width);
+          return { promise: Promise.resolve() };
+        },
+        cleanup: () => undefined,
+      }),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) => cb(new Blob(["x"])));
+    vi.doMock("@/lib/whiteboard/pdf-pages", () => ({ openPdf: async () => ({ pdf, task: { destroy } }) }));
+    vi.resetModules();
+    const { loadPdf } = await import("@/lib/whiteboard/pdf-file");
+
+    const file = loadPdf(async () => new Blob(["pdf"]));
+    await file.page(1, 1920);
+    expect(scales[0]).toBeLessThanOrEqual(renderWidth(100, 5000));
+    expect(scales[0] * (scales[0] * 50)).toBeLessThanOrEqual(16_000_000);
+    await file.destroy();
+    expect(destroy).toHaveBeenCalledTimes(1);
   });
 });
 

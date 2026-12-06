@@ -164,7 +164,7 @@ export function templateOnFrame(elements: readonly Element[]): TemplateName | nu
 export function pdfOnFrame(elements: readonly Element[]): PdfRef | null {
   const frame = elements.find((e) => e.type === "frame" && !e.isDeleted);
   const pdf = frame?.customData?.pdf as Partial<PdfRef> | undefined;
-  return pdf && typeof pdf.asset === "string" && typeof pdf.page === "number" && typeof pdf.name === "string" ? (pdf as PdfRef) : null;
+  return pdf && typeof pdf.asset === "string" && typeof pdf.page === "number" && Number.isInteger(pdf.page) && pdf.page >= 1 && pdf.page <= 100 && typeof pdf.name === "string" ? (pdf as PdfRef) : null;
 }
 
 /**

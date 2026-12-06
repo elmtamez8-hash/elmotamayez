@@ -41,7 +41,6 @@ import {
   reframe,
   restorePage,
   withPagePicture,
-  withPdfImages,
   sceneVersion,
   setPageTemplate,
   showScreen,
@@ -50,7 +49,7 @@ import {
   type BoardElement,
   type ExportKind,
 } from "@/lib/whiteboard/excalidraw-api";
-import { BACKGROUNDS, PAGE_HEIGHT, PAGE_WIDTH, type BoardBackground } from "@/lib/whiteboard/page-model";
+import { BACKGROUNDS, PAGE_HEIGHT, PAGE_WIDTH, pdfOnFrame, type BoardBackground } from "@/lib/whiteboard/page-model";
 import {
   playAlarm,
   playBubbles,
@@ -74,7 +73,7 @@ import { renderTemplate, templateFileId, templateOf, type TemplateName } from "@
 import { ImageRefused, uploadBoardImage } from "@/lib/whiteboard/image-insert";
 import { swallowsClearShortcut } from "@/lib/whiteboard/clear-shortcut";
 import { boardPdf } from "@/lib/whiteboard/pdf-export";
-import { loadPdf, pdfPageOf } from "@/lib/whiteboard/pdf-file";
+import { loadPdf, pdfPageId, pdfPageOf } from "@/lib/whiteboard/pdf-file";
 import { pdfPages } from "@/lib/whiteboard/pdf-pages";
 import { createPictureCache } from "@/lib/whiteboard/picture-cache";
 import { WB } from "@/lib/whiteboard/strings";
@@ -466,6 +465,22 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
     },
     [boardUuid],
   );
+  // The opened PDFs belong to this board: freed when it changes or the screen goes.
+  useEffect(() => {
+    const files = pdfFiles.current;
+    return () => {
+      for (const file of files.values()) void file.destroy();
+      files.clear();
+    };
+  }, [boardUuid]);
+  /** The shape of the PDF page a page is, or null when it is not one (or the file is gone). */
+  const pdfSizeOf = useCallback(
+    async (elements: readonly BoardElement[]) => {
+      const pdf = pdfOnFrame(elements);
+      return pdf ? await pdfFile(pdf.asset).size(pdf.page).catch(() => null) : null;
+    },
+    [pdfFile],
+  );
   const pictures = useMemo(
     () =>
       createPictureCache((id) => {
@@ -805,7 +820,10 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
     if (!api || !board) return;
     // A file is the page alone: the template goes in as pictures, so its file must be on the canvas.
     if (template) addPictures(api, await pictures.take([templateFileId(template)]));
-    const blob = await exportPage(api, kind, background);
+    // So is a PDF page's: drawn from the file, put in the canvas's files for this export.
+    const pdf = pdfOnFrame(api.getSceneElements());
+    if (pdf) addPictures(api, await pictures.take([pdfPageId(pdf)]));
+    const blob = await exportPage(api, kind, background, await pdfSizeOf(api.getSceneElements()));
     download(blob, `${board.title} - ${pageIndex + 1}.${kind}`);
   };
 
@@ -1056,7 +1074,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       list.length,
       async (index) => {
         const elements = snapshot.get(list[index].uuid) ?? [];
-        return pageImage(elements, await pictures.peek(pagePictureIds(elements)), paper);
+        return pageImage(elements, await pictures.peek(pagePictureIds(elements)), paper, await pdfSizeOf(elements));
       },
       onPage,
     );
@@ -1067,7 +1085,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       if (pages.current.isPending(uuid)) await whenArrived();
       const shownUuid = board?.pages[pageIndex]?.uuid;
       const elements = api && uuid === shownUuid ? api.getSceneElements() : (pages.current.get(uuid) ?? []);
-      return pageThumbnail(elements, await pictures.peek(pictureIds(withPdfImages(elements))), backgroundRef.current);
+      return pageThumbnail(elements, await pictures.peek([...pictureIds(elements), ...(pdfOnFrame(elements) ? [pdfPageId(pdfOnFrame(elements)!)] : [])]), backgroundRef.current, await pdfSizeOf(elements));
     },
     [api, board, pageIndex, pictures, whenArrived],
   );

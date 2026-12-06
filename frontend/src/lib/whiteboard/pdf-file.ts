@@ -42,17 +42,29 @@ export function pdfFrameScreens(width: number, height: number): number {
 export function loadPdf(bytes: () => Promise<Blob | null>) {
   let opened: ReturnType<typeof openPdf> | null = null;
   const open = () => {
-    opened ??= (async () => {
-      const blob = await bytes();
-      if (!blob) throw new Error("The PDF file is not available.");
-      return openPdf(new Uint8Array(await blob.arrayBuffer()));
-    })();
-    // A failed open is tried again by the next ask.
-    opened.catch(() => (opened = null));
+    if (!opened) {
+      const attempt = (async () => {
+        const blob = await bytes();
+        if (!blob) throw new Error("The PDF file is not available.");
+        return openPdf(new Uint8Array(await blob.arrayBuffer()));
+      })();
+      opened = attempt;
+      // A failed open is tried again by the next ask.
+      attempt.catch(() => {
+        if (opened === attempt) opened = null;
+      });
+    }
     return opened;
   };
 
   return {
+    /** Frees the document (the worker stays: it is the tab's). */
+    async destroy(): Promise<void> {
+      const current = opened;
+      opened = null;
+      if (current) await current.then(({ task }) => task.destroy(), () => undefined);
+    },
+
     async pages(): Promise<number> {
       return (await open()).pdf.numPages;
     },
@@ -64,10 +76,11 @@ export function loadPdf(bytes: () => Promise<Blob | null>) {
       return { width, height };
     },
 
-    /** Page `n` as a JPEG (quality 0.85) `width` pixels wide. */
+    /** Page `n` as a JPEG (quality 0.85), `width` pixels wide at most: never past `renderWidth`'s pixel cap. */
     async page(n: number, width: number): Promise<Blob> {
       const page = await (await open()).pdf.getPage(n);
-      const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: Math.min(width, renderWidth(base.width, base.height)) / base.width });
       const canvas = document.createElement("canvas");
       canvas.width = Math.round(viewport.width);
       canvas.height = Math.round(viewport.height);
