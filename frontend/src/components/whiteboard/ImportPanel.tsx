@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/Button";
 import { WB } from "@/lib/whiteboard/strings";
 
 /** Where an import the teacher started stands, as the panel shows it. */
@@ -12,42 +13,39 @@ export type ImportView =
 
 /**
  * «استيراد» (story 4): a PDF or a picture, added as pages after the page shown.
- * Pure — the board reads the file and adds the pages, so closing this menu
- * never stops an import.
+ * Pure — the board owns the one file input and reads the file, so closing this
+ * menu never stops an import; the button only asks the board to open it.
  */
-export function ImportPanel({ view, onFile }: { view: ImportView; onFile: (file: File) => void }) {
+export function ImportPanel({ view, onChoose }: { view: ImportView; onChoose: () => void }) {
   const busy = view.phase === "reading" || view.phase === "converting";
 
   return (
     <div className="flex flex-col gap-1.5 text-sm">
-      <label className="flex flex-col gap-1">
-        <span className="font-medium">{WB.importing.choose}</span>
-        <input
-          type="file"
-          accept="application/pdf,.pdf,image/png,image/jpeg"
-          disabled={busy}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = ""; // the same file can be chosen again
-            if (file) onFile(file);
-          }}
-          className="text-xs"
-        />
-      </label>
+      <Button variant="secondary" size="sm" disabled={busy} onClick={onChoose}>
+        {WB.importing.choose}
+      </Button>
       <p className="text-xs text-ink-muted">{WB.importing.hint}</p>
-      {view.phase !== "idle" && view.phase !== "failed" && (
-        <p role="status" className="text-xs">
-          {view.phase === "reading" && WB.importing.reading}
-          {view.phase === "converting" && WB.importing.converting(view.page, view.total)}
-          {view.phase === "done" && WB.importing.done(view.pages)}
-          {view.phase === "done" && view.capped !== undefined && ` ${WB.importing.capped(view.capped)}`}
-        </p>
-      )}
-      {view.phase === "failed" && (
-        <p role="alert" className="text-xs text-danger-ink">
-          {view.message}
-        </p>
-      )}
+      <ImportStatus view={view} />
     </div>
+  );
+}
+
+/** The progress line and the error of an import, wherever the board shows them. */
+export function ImportStatus({ view }: { view: ImportView }) {
+  if (view.phase === "idle") return null;
+  if (view.phase === "failed") {
+    return (
+      <p role="alert" className="text-xs text-danger-ink">
+        {view.message}
+      </p>
+    );
+  }
+  return (
+    <p role="status" className="text-xs">
+      {view.phase === "reading" && WB.importing.reading}
+      {view.phase === "converting" && WB.importing.converting(view.page, view.total)}
+      {view.phase === "done" && WB.importing.done(view.pages)}
+      {view.phase === "done" && view.capped !== undefined && ` ${WB.importing.capped(view.capped)}`}
+    </p>
   );
 }
