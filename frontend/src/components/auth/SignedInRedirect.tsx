@@ -23,17 +23,32 @@ import { safeNext } from "@/lib/safe-next";
  * disappears. Needs a Suspense boundary above it (`useSearchParams`).
  */
 export function SignedInRedirect({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, logout } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [arrivedSignedIn, setArrivedSignedIn] = useState<boolean | null>(null);
   const told = useRef(false);
 
+  /*
+   * `?signout=1` is where `/admin`'s «تسجيل الخروج» lands (the backend's
+   * `PanelLogoutResponse`): leaving the panel leaves the site too, so the token
+   * this browser holds is ended here instead of bouncing its owner home.
+   * ponytail: a plain link can sign somebody out of the site — a nuisance, not a
+   * breach; a one-time nonce from the panel is the upgrade if it is ever abused.
+   */
+  const signOut = searchParams.get("signout") === "1";
+
   useEffect(() => {
     if (loading || arrivedSignedIn !== null) return;
 
+    if (signOut && user !== null) {
+      void logout().finally(() => setArrivedSignedIn(false));
+
+      return;
+    }
+
     setArrivedSignedIn(user !== null);
-  }, [loading, user, arrivedSignedIn]);
+  }, [loading, user, arrivedSignedIn, signOut, logout]);
 
   useEffect(() => {
     if (arrivedSignedIn !== true || user === null || told.current) return;

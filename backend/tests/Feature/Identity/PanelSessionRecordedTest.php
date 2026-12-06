@@ -178,3 +178,83 @@ it('ends the device row when the operator signs out of the panel', function (): 
     expect($session->status)->toBe(AuthSession::STATUS_ENDED)
         ->and($session->ended_reason)->toBe(SessionEndReason::Logout);
 });
+
+/*
+| ⛔ الخروجُ من اللوحةِ كانَ يتركُ الموقعَ مفتوحاً بجانبِها: رمزُ Sanctum الذي
+| طلبَ التذكرةَ لم يكن مربوطاً بجلسةِ اللوحة. الآن تحفظُه الجلسةُ ويُنهيه الخروج
+| — هو وحدَه، لا رموزَ الحسابِ على أجهزتِه الأخرى.
+*/
+it('signs the site out too when the panel was entered from it, and only that sign-in', function (): void {
+    $admin = User::factory()->create(['is_super_admin' => true]);
+
+    $siteToken = $admin->createToken('site');
+    $site = AuthSession::factory()->create(['user_id' => $admin->getKey(), 'token_id' => $siteToken->accessToken->getKey()]);
+    $phoneToken = $admin->createToken('phone');
+    $phone = AuthSession::factory()->create(['user_id' => $admin->getKey(), 'token_id' => $phoneToken->accessToken->getKey()]);
+
+    $url = $this->withToken($siteToken->plainTextToken)->postJson('/api/v1/auth/panel-ticket')->assertOk()->json('url');
+
+    app('auth')->forgetGuards();
+    $this->flushHeaders();
+    $this->get($url)->assertRedirect(config('filament.path', 'admin'));
+
+    $panel = AuthSession::query()->whereNotNull('session_id')->latest('id')->first();
+    expect($panel)->not->toBeNull();
+
+    /** @var AuthSession $panel */
+    panelRequest($panel, 'post', '/admin/logout');
+
+    expect($site->fresh()?->status)->toBe(AuthSession::STATUS_ENDED)
+        ->and($siteToken->accessToken->fresh())->toBeNull()
+        ->and($phone->fresh()?->status)->toBe(AuthSession::STATUS_ACTIVE)
+        ->and($phoneToken->accessToken->fresh())->not->toBeNull();
+});
+
+/*
+| والعكس: الخروجُ من الموقعِ يُخرِجُ من اللوحة. في الإنتاجِ هما على أصلٍ واحد،
+| فطلبُ الخروجِ يحملُ كوكيَّ اللوحةِ ويبدأُ `statefulApi()` جلستَها — و`Origin`
+| هنا هو ما يجعلُ Sanctum يعاملُه كذلك.
+*/
+function siteLogout(User $user, AuthSession $panel): void
+{
+    $token = $user->createToken('site');
+    AuthSession::factory()->create(['user_id' => $user->getKey(), 'token_id' => $token->accessToken->getKey()]);
+
+    app('auth')->forgetGuards();
+
+    test()->withToken($token->plainTextToken)
+        ->withCredentials()
+        ->withHeader('Origin', 'http://localhost:3000')
+        ->withCookie((string) config('session.cookie'), (string) $panel->session_id)
+        ->postJson('/api/v1/auth/logout')
+        ->assertNoContent();
+}
+
+it('signs the panel out when the same person signs out of the site', function (): void {
+    $admin = User::factory()->create(['is_super_admin' => true]);
+    $panel = panelSignIn($admin);
+    expect(Session::getHandler()->read((string) $panel->session_id))->not->toBe('');
+
+    siteLogout($admin, $panel);
+
+    expect(Session::getHandler()->read((string) $panel->session_id))->toBe('')
+        ->and($panel->fresh()?->status)->toBe(AuthSession::STATUS_ENDED);
+});
+
+it('leaves somebody else\'s panel alone when the site signs out', function (): void {
+    $admin = User::factory()->create(['is_super_admin' => true]);
+    $panel = panelSignIn($admin);
+
+    siteLogout(User::factory()->create(), $panel);
+
+    expect(Session::getHandler()->read((string) $panel->session_id))->not->toBe('')
+        ->and($panel->fresh()?->status)->toBe(AuthSession::STATUS_ACTIVE);
+});
+
+it('sends the panel\'s sign-out to the site, which ends the token held there', function (): void {
+    $admin = User::factory()->create(['is_super_admin' => true]);
+    $panel = panelSignIn($admin);
+
+    panelRequest($panel, 'post', '/admin/logout')
+        ->assertRedirect(config('cms.site_url').'/login?signout=1&ended=logout');
+});

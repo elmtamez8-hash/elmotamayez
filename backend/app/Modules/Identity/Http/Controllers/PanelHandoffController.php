@@ -48,6 +48,13 @@ class PanelHandoffController extends Controller
     private const TTL = 60;
 
     /**
+     * The site token that asked for the ticket, kept in the panel session so
+     * that signing out of `/admin` ends it too (`EndPanelSessionOnLogout`).
+     * Only THAT token: the account's other devices stay signed in.
+     */
+    public const ORIGIN_TOKEN = 'panel_origin_token_id';
+
+    /**
      * التذكرة — تُطلَبُ بالمفتاحِ القائمِ (رمزُ Sanctum) ولا شيءَ غيرِه.
      *
      * ⚠️ **المستخدِمُ من الطلبِ المُصادَقِ عليه، ولا يُقرَأُ معرَّفٌ من المتنِ
@@ -79,6 +86,7 @@ class PanelHandoffController extends Controller
 
         Cache::put(self::PREFIX.$ticket, [
             'user' => $user->getKey(),
+            'token' => $user->currentTokenId(),
             'to' => $this->destination($request->input('to')),
         ], self::TTL);
 
@@ -123,6 +131,7 @@ class PanelHandoffController extends Controller
         $held = Cache::pull(self::PREFIX.$ticket);
         $userId = is_array($held) ? ($held['user'] ?? null) : null;
         $to = is_array($held) && is_string($held['to'] ?? null) ? $held['to'] : null;
+        $token = is_array($held) && is_int($held['token'] ?? null) ? $held['token'] : null;
 
         /*
         | `whereKey(...)->first()` لا `find()`: الثانيةُ تقبلُ مصفوفةً فيتّسعُ
@@ -151,6 +160,10 @@ class PanelHandoffController extends Controller
         | و`PanelSessionRecordedTest` يرسبُ إن عادَ السطر.
         */
         Auth::guard('web')->login($user);
+
+        if ($token !== null) {
+            $request->session()->put(self::ORIGIN_TOKEN, $token);
+        }
 
         activity()
             ->causedBy($user)
