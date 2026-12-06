@@ -1258,8 +1258,9 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       />
       {api && <PageCover api={api} background={background} template={template} />}
       {showPages && !presenting && (
+        // z 3: over the canvas but UNDER Excalidraw's UI layer (z 4), so its ☰ menu opens above this panel.
         // Over the canvas, on the side the toolbar is not, and hidden for «عرض»: the class sees the whole tab.
-        <div data-panel="pages" className="absolute bottom-16 start-2 top-16" style={{ zIndex: 5 }}>
+        <div data-panel="pages" className="absolute bottom-16 start-2 top-16" style={{ zIndex: 3 }}>
           <PagesSidebar
             pages={board.pages.map((page, index) => ({
               uuid: page.uuid,
@@ -1286,7 +1287,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
         </div>
       )}
       {!showPages && !presenting && (
-        <div data-panel="pages-tab" className="absolute start-2 top-1/2 -translate-y-1/2" style={{ zIndex: 5 }}>
+        <div data-panel="pages-tab" className="absolute start-2 top-1/2 -translate-y-1/2" style={{ zIndex: 3 }}>
           <PagesTab current={pageIndex} count={board.pages.length} onOpen={() => setShowPages(() => true)} />
         </div>
       )}
