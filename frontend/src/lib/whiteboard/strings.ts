@@ -190,6 +190,7 @@ export const WB = {
   importing: {
     open: "فتح PDF",
     choose: "اختر ملف PDF أو صورة",
+    menu: "فتح ملف PDF أو صورة",
     hint: "تُضاف بعد الصفحة الحالية: كل صفحة من الـ PDF صفحة، والصورة صفحة.",
     reading: "جارٍ فتح الملف…",
     converting: (n: number, total: number) => `جارٍ إضافة الصفحة ${arabicNumber(n)} من ${arabicNumber(total)}…`,

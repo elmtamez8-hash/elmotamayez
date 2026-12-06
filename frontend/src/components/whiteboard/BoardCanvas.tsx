@@ -77,6 +77,7 @@ import { createPictureCache } from "@/lib/whiteboard/picture-cache";
 import { WB } from "@/lib/whiteboard/strings";
 import { Modal } from "@/components/ui/Modal";
 import { BoardLoading } from "@/components/whiteboard/BoardLoading";
+import { BoardMainMenu } from "@/components/whiteboard/BoardMainMenu";
 import { BoardToolbar } from "@/components/whiteboard/BoardToolbar";
 import { ConflictDialog } from "@/components/whiteboard/ConflictDialog";
 import { EffectsBar } from "@/components/whiteboard/EffectsBar";
@@ -185,7 +186,7 @@ const STUNT_SOUNDS: Record<StuntKind, () => void> = {
  * Excalidraw's own background picker would paint over it. A constant, so the
  * prop is the same object every render.
  */
-const UI_OPTIONS = { canvasActions: { changeViewBackgroundColor: false } };
+const UI_OPTIONS = { canvasActions: { changeViewBackgroundColor: false, loadScene: false, clearCanvas: false } };
 /** Pictures handed to the canvas: the page shown and this many either side. */
 const PICTURE_REACH = 2;
 /**
@@ -1236,6 +1237,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
           />
         )}
       >
+        <BoardMainMenu onOpenPdf={session.held ? openPicker : undefined} />
         <AcademyLibrary api={api} canEdit={session.held} />
       </Excalidraw>
       <input
