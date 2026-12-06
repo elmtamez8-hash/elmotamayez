@@ -128,7 +128,8 @@ it('completes a PDF upload and serves it to the editor', function (): void {
         ->assertOk()->assertJsonPath('status', 'ready');
 
     $response = $this->get('/api/v1/boards/'.$this->board->uuid.'/files/'.$asset->uuid)->assertOk();
-    expect($response->headers->get('Content-Type'))->toBe('application/pdf');
+    expect($response->headers->get('Content-Type'))->toBe('application/pdf')
+        ->and($response->headers->get('X-Content-Type-Options'))->toBe('nosniff');
 });
 
 it('refuses a PDF as a picture in the scene', function (): void {
