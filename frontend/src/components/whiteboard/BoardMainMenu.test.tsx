@@ -13,7 +13,7 @@ vi.mock("@excalidraw/excalidraw", () => {
       {children}
     </div>
   );
-  const names = ["SaveAsImage", "SearchMenu", "Help", "ToggleTheme", "LoadScene", "ClearCanvas", "Socials", "Export", "ChangeCanvasBackground"];
+  const names = ["SaveAsImage", "Help", "ToggleTheme", "LoadScene", "ClearCanvas", "Socials", "Export", "ChangeCanvasBackground"];
   const MainMenu = Object.assign(box("MainMenu"), {
     Item,
     DefaultItems: Object.fromEntries(names.map((name) => [name, box(name)])),
@@ -38,8 +38,8 @@ describe("BoardMainMenu", () => {
   it("keeps the stock items in order and none of the destructive ones", () => {
     const { container } = render(<BoardMainMenu onOpenPdf={() => {}} />);
     const names = order(container);
-    expect(names.filter((name) => name !== "MainMenu" && name !== "Item")).toEqual(["SaveAsImage", "SearchMenu", "Help", "ToggleTheme"]);
-    for (const banned of ["LoadScene", "ClearCanvas", "Socials", "Export", "ChangeCanvasBackground"]) expect(names).not.toContain(banned);
+    expect(names.filter((name) => name !== "MainMenu" && name !== "Item")).toEqual(["SaveAsImage", "Help", "ToggleTheme"]);
+    for (const banned of ["SearchMenu", "LoadScene", "ClearCanvas", "Socials", "Export", "ChangeCanvasBackground"]) expect(names).not.toContain(banned);
   });
 
   it("hides the PDF item without a handler", () => {

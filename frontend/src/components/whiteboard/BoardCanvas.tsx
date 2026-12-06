@@ -944,6 +944,11 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
   const openPicker = () => {
     if (session.held && !importBusy) picker.current?.click();
   };
+  // The ☰ menu reaches Excalidraw through a tunnel and keeps the closure it was
+  // first given, so it calls THIS ref (always the current render's logic).
+  const openPickerRef = useRef(openPicker);
+  openPickerRef.current = openPicker;
+  const openPickerNow = useCallback(() => openPickerRef.current(), []);
 
   /**
    * A table or an equation saved (story 6): its picture is drawn and uploaded
@@ -1237,7 +1242,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
           />
         )}
       >
-        <BoardMainMenu onOpenPdf={session.held ? openPicker : undefined} />
+        <BoardMainMenu onOpenPdf={session.held ? openPickerNow : undefined} />
         <AcademyLibrary api={api} canEdit={session.held} />
       </Excalidraw>
       <input

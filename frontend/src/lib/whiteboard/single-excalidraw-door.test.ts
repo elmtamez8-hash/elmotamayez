@@ -59,7 +59,7 @@ describe("the whiteboard's one door to Excalidraw", () => {
     expect(files.some((file) => file.path === "lib/whiteboard/excalidraw-api.ts")).toBe(true);
   });
 
-  it("lets only excalidraw-api.ts call the library, and BoardCanvas mount the component", () => {
+  it("lets only excalidraw-api.ts call the library, BoardCanvas mount the component and BoardMainMenu use MainMenu", () => {
     const offenders: string[] = [];
 
     for (const file of files) {

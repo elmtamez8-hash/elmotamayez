@@ -16,12 +16,15 @@ import { WB } from "@/lib/whiteboard/strings";
 | ⚠️ This is the second file allowed to value-import the library
 | (single-excalidraw-door.test.ts): `<MainMenu>` must be a child of `<Excalidraw>`.
 */
+/*
+| «بحث» is left out too: Excalidraw's Arabic pack has no text for it, so it showed
+| English (Ctrl+F still works from the keyboard).
+*/
 export function BoardMainMenu({ onOpenPdf }: { onOpenPdf?: () => void }) {
   return (
     <MainMenu>
       {onOpenPdf && <MainMenu.Item onSelect={onOpenPdf}>{WB.importing.menu}</MainMenu.Item>}
       <MainMenu.DefaultItems.SaveAsImage />
-      <MainMenu.DefaultItems.SearchMenu />
       <MainMenu.DefaultItems.Help />
       <MainMenu.DefaultItems.ToggleTheme />
     </MainMenu>
