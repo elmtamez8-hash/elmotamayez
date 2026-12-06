@@ -13,6 +13,7 @@ use App\Modules\Whiteboard\Jobs\DuplicateBoardJob;
 use App\Modules\Whiteboard\Jobs\SweepWhiteboardJob;
 use App\Modules\Whiteboard\Models\Board;
 use App\Modules\Whiteboard\Models\BoardPage;
+use App\Modules\Whiteboard\Support\BoardScene;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
@@ -89,6 +90,32 @@ it('copies every page and picture, and the copy shares no file with the original
     expect(Board::query()->withoutWorkspaceScope()->find($this->board->id))->toBeNull()
         ->and(Storage::disk((string) config('media.disk'))->exists((string) $copiedPicture->provider_asset_id))->toBeTrue()
         ->and(Storage::disk((string) config('media.disk'))->exists((string) $this->picture->provider_asset_id))->toBeFalse();
+});
+
+it('copies a PDF page with its file, and the frame of the copy names the copied file', function (): void {
+    $path = 'media/'.Str::uuid();
+    Storage::disk((string) config('media.disk'))->put($path, '%PDF-1.7');
+    $pdf = MediaAsset::factory()->create([
+        'workspace_id' => $this->workspace->getKey(), 'owner_type' => Board::class, 'owner_id' => $this->board->getKey(),
+        'kind' => MediaKind::Document, 'mime_type' => 'application/pdf', 'original_filename' => 'a.pdf', 'provider_asset_id' => $path,
+    ]);
+    $page = BoardPage::query()->withoutWorkspaceScope()->where('board_id', $this->board->id)->orderByDesc('position')->firstOrFail();
+    $scene = BoardScene::pdfPage((string) $page->uuid, 'white', (string) $pdf->uuid, 4, 'a.pdf', 2);
+    $page->forceFill(['scene' => $scene, 'scene_bytes' => strlen($scene)])->save();
+
+    $this->postJson('/api/v1/boards/'.$this->board->uuid.'/duplicate')->assertStatus(202);
+
+    $copy = wbCopyOf($this->board);
+    $copiedPdf = MediaAsset::query()->withoutWorkspaceScope()
+        ->where('owner_type', Board::class)->where('owner_id', $copy->id)->where('mime_type', 'application/pdf')->sole();
+    $copiedPage = BoardPage::query()->withoutWorkspaceScope()->where('board_id', $copy->id)->orderByDesc('position')->firstOrFail();
+    $frame = json_decode($copiedPage->scene, true)['elements'][0];
+
+    expect($copiedPdf->uuid)->not->toBe($pdf->uuid)
+        ->and($frame['id'])->toBe('frame:'.$copiedPage->uuid)
+        ->and($frame['height'])->toBe(2 * BoardScene::PAGE_HEIGHT)
+        ->and($frame['customData']['pdf'])->toBe(['asset' => (string) $copiedPdf->uuid, 'page' => 4, 'name' => 'a.pdf'])
+        ->and($copiedPage->scene)->not->toContain((string) $pdf->uuid);
 });
 
 it('answers a second copy while the first is running with 409, even in the gap', function (): void {

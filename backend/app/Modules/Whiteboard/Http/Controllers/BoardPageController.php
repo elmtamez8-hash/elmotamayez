@@ -6,11 +6,14 @@ namespace App\Modules\Whiteboard\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Whiteboard\Actions\AddBoardPage;
+use App\Modules\Whiteboard\Actions\AddPdfPages;
+use App\Modules\Whiteboard\Actions\CompleteBoardFile;
 use App\Modules\Whiteboard\Actions\DeleteBoardPage;
 use App\Modules\Whiteboard\Actions\ReorderBoardPages;
 use App\Modules\Whiteboard\Actions\SaveBoardScene;
 use App\Modules\Whiteboard\Data\SceneData;
 use App\Modules\Whiteboard\Http\Requests\AddPageRequest;
+use App\Modules\Whiteboard\Http\Requests\AddPdfPagesRequest;
 use App\Modules\Whiteboard\Http\Requests\LockRequest;
 use App\Modules\Whiteboard\Http\Requests\ReorderPagesRequest;
 use App\Modules\Whiteboard\Http\Requests\SaveSceneRequest;
@@ -56,6 +59,30 @@ class BoardPageController extends Controller
         );
 
         return (new PageResource($page))->response()->setStatusCode(201);
+    }
+
+    /** File mode: one page per page of a PDF of THIS board, all in one request. */
+    public function pdf(AddPdfPagesRequest $request, Board $board, AddPdfPages $add): JsonResponse
+    {
+        $this->authorize('update', $board);
+
+        $after = $request->validated('after');
+        // Found through the board: another board's file answers 404, as on every file door.
+        $file = CompleteBoardFile::find($board, (string) $request->validated('file'));
+        abort_if($file === null, 404);
+
+        $pages = $add->handle(
+            $board,
+            $this->currentUser($request),
+            $request->tab(),
+            is_string($after) ? $this->pageOf($board, $after) : null,
+            $file,
+            (string) $request->validated('name'),
+            $request->screens(),
+        );
+
+        // Wrapped by hand: JsonResource::withoutWrapping() is on globally.
+        return response()->json(['data' => PageResource::collection($pages)], 201);
     }
 
     public function order(ReorderPagesRequest $request, Board $board, ReorderBoardPages $reorder): JsonResponse
