@@ -1,0 +1,94 @@
+import { openPdf } from "@/lib/whiteboard/pdf-pages";
+import { PAGE_HEIGHT, PAGE_WIDTH } from "@/lib/whiteboard/page-model";
+
+/**
+ * A PDF kept whole on the server and drawn IN THE BROWSER, one page at a time
+ * (file mode). Pure helpers here; the picture of a page goes in at export time
+ * only (`withPdfImages` in `excalidraw-api.ts`) — the id below is never saved
+ * in a page's `fileIds`.
+ */
+
+/** The most pixels one drawn page may have. */
+const MAX_PIXELS = 16_000_000;
+
+/** The id a PDF page's picture goes by in the picture cache: `pdfpage:<asset>:<page>:v1`. */
+export function pdfPageId(ref: { asset: string; page: number }): string {
+  return `pdfpage:${ref.asset}:${ref.page}:v1`;
+}
+
+export function pdfPageOf(id: string): { asset: string; page: number } | null {
+  const match = /^pdfpage:([^:]+):(\d+):v1$/.exec(id);
+  return match ? { asset: match[1], page: Number(match[2]) } : null;
+}
+
+/**
+ * How wide a page is drawn: twice the board's page width, but never so many
+ * pixels that the page passes 16 million (a tall A4 is narrower than a wide slide).
+ */
+export function renderWidth(width: number, height: number): number {
+  return Math.floor(Math.min(2 * PAGE_WIDTH, Math.sqrt((MAX_PIXELS * width) / height)));
+}
+
+/** The screens a page of this shape needs at the board's width — as `withPagePicture` counts them. */
+export function pdfFrameScreens(width: number, height: number): number {
+  const scaled = Math.round((height * PAGE_WIDTH) / Math.max(1, width));
+  return Math.max(1, Math.ceil(scaled / PAGE_HEIGHT));
+}
+
+/**
+ * Open once per file, on the worker `pdf-pages.ts` already builds. `bytes`
+ * answers the file's bytes (null when they are gone) and runs on first use.
+ */
+export function loadPdf(bytes: () => Promise<Blob | null>) {
+  let opened: ReturnType<typeof openPdf> | null = null;
+  const open = () => {
+    opened ??= (async () => {
+      const blob = await bytes();
+      if (!blob) throw new Error("The PDF file is not available.");
+      return openPdf(new Uint8Array(await blob.arrayBuffer()));
+    })();
+    // A failed open is tried again by the next ask.
+    opened.catch(() => (opened = null));
+    return opened;
+  };
+
+  return {
+    async pages(): Promise<number> {
+      return (await open()).pdf.numPages;
+    },
+
+    async size(n: number): Promise<{ width: number; height: number }> {
+      const page = await (await open()).pdf.getPage(n);
+      const { width, height } = page.getViewport({ scale: 1 });
+      page.cleanup();
+      return { width, height };
+    },
+
+    /** Page `n` as a JPEG (quality 0.85) `width` pixels wide. */
+    async page(n: number, width: number): Promise<Blob> {
+      const page = await (await open()).pdf.getPage(n);
+      const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      // "print": the "display" intent waits for animation frames a hidden tab never gives.
+      await page.render({ canvas, viewport, intent: "print" }).promise;
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+      page.cleanup();
+      canvas.width = 0;
+      if (!blob) throw new Error("A PDF page could not be drawn.");
+      return blob;
+    },
+  };
+}
+
+/** The first `max` pages of a PDF as a file of their own; a file no longer than that comes back as it is. */
+export async function trimPdf(file: File, max: number): Promise<File> {
+  const { PDFDocument } = await import("pdf-lib");
+  const source = await PDFDocument.load(await file.arrayBuffer());
+  if (source.getPageCount() <= max) return file;
+  const kept = await PDFDocument.create();
+  const pages = await kept.copyPages(source, Array.from({ length: max }, (_, i) => i));
+  for (const page of pages) kept.addPage(page);
+  return new File([(await kept.save()) as BlobPart], file.name, { type: "application/pdf" });
+}

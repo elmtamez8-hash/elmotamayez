@@ -19,6 +19,7 @@ import type { ExcalidrawElement, ExcalidrawFrameElement } from "@excalidraw/exca
 import type { AppState, BinaryFileData, DataURL, ExcalidrawImperativeAPI, LibraryItem, NormalizedZoomValue } from "@excalidraw/excalidraw/types";
 
 import { injectFontsIntoSvg } from "@/lib/whiteboard/arabic-font";
+import { pdfPageId } from "@/lib/whiteboard/pdf-file";
 import { paintTemplate, templateFileId, type TemplateName } from "@/lib/whiteboard/templates";
 import type { Pen } from "@/lib/whiteboard/pens";
 import { recognise } from "@/lib/whiteboard/magic-pen";
@@ -31,6 +32,7 @@ import {
   STREAM_DEFAULTS,
   fitViewport,
   migrateTemplatePictures,
+  pdfOnFrame,
   templateOnFrame,
   recolorForBackground,
   screenAt,
@@ -168,7 +170,7 @@ export type ExportKind = "png" | "jpg" | "svg";
  * (the template goes in AS pictures, `withTemplateImages`).
  */
 export function pagePictureIds(elements: readonly BoardElement[]): string[] {
-  return pictureIds(withTemplateImages(elements.filter((element) => !element.isDeleted)));
+  return pictureIds(withPdfImages(withTemplateImages(elements.filter((element) => !element.isDeleted))));
 }
 
 /**
@@ -177,7 +179,7 @@ export function pagePictureIds(elements: readonly BoardElement[]): string[] {
  * JPEG at 1920 wide: a 100-page board stays a file a phone opens.
  */
 export function pageImage(elements: readonly BoardElement[], pictures: PictureData[], background: BoardBackground): Promise<Blob> {
-  const live = withTemplateImages(elements.filter((element) => !element.isDeleted));
+  const live = withPdfImages(withTemplateImages(elements.filter((element) => !element.isDeleted)));
   return exportToBlob({
     elements: live,
     files: Object.fromEntries(binaryFiles(pictures).map((file) => [file.id, file])),
@@ -190,7 +192,7 @@ export function pageImage(elements: readonly BoardElement[], pictures: PictureDa
 
 export async function exportPage(api: BoardApi, kind: ExportKind, background: BoardBackground): Promise<Blob> {
   // The template's picture must already be in the canvas's files (the caller adds it).
-  const elements = withTemplateImages(api.getSceneElements());
+  const elements = withPdfImages(withTemplateImages(api.getSceneElements()));
   const appState = { exportBackground: true, viewBackgroundColor: BACKGROUNDS[background].canvas };
   const files = api.getFiles();
   const exportingFrame = pageFrame(elements);
@@ -244,7 +246,7 @@ export function pageDocument(elements: readonly BoardElement[], background: Boar
  * canvas: scrolling the pages of a 100-page PDF used to load all 100 into it.
  */
 export async function pageThumbnail(elements: readonly BoardElement[], pictures: PictureData[], background: BoardBackground): Promise<string> {
-  const live = elements.filter((element) => !element.isDeleted);
+  const live = withPdfImages(elements.filter((element) => !element.isDeleted));
   const drawing = await exportToCanvas({
     elements: live,
     files: Object.fromEntries(binaryFiles(pictures).map((file) => [file.id, file])),
@@ -575,6 +577,32 @@ function withTemplateImages(elements: readonly BoardElement[]): readonly BoardEl
   return [...Array.from({ length: screensIn(frame.height) }, (_, screen) => templateImage(frame, name, screen)), ...elements];
 }
 
+
+/**
+ * The page of a PDF as a picture under everything, for an export or a thumbnail:
+ * where the frame is and as wide. `size` is the PDF page's own shape (its
+ * height follows from it); without it the picture takes the frame's height.
+ * Never saved — `pageDocument` reads the live scene, which has no such picture.
+ */
+export function withPdfImages(elements: readonly BoardElement[], size?: { width: number; height: number }): readonly BoardElement[] {
+  const frame = pageFrame(elements);
+  const pdf = pdfOnFrame(elements);
+  if (!frame || !pdf) return elements;
+  const [image] = convertToExcalidrawElements([
+    {
+      type: "image",
+      fileId: pdfPageId(pdf) as BinaryFileData["id"],
+      x: frame.x,
+      y: frame.y,
+      width: frame.width,
+      height: size ? Math.round((size.height * frame.width) / Math.max(1, size.width)) : frame.height,
+      status: "saved",
+      locked: true,
+      frameId: frame.id,
+    },
+  ]);
+  return [image as BoardElement, ...elements];
+}
 
 /** How many screens the page shown holds. */
 export function pageScreens(api: BoardApi): number {

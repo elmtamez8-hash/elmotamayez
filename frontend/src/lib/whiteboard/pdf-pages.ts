@@ -7,12 +7,9 @@ export const IMPORT_MAX_PAGES = 100;
 export type PdfPage = { number: number; total: number; inFile: number; file: File; width: number; height: number };
 
 /**
- * A PDF read IN THE BROWSER (PDF.js, Apache-2.0), page by page: each drawn
- * 1920 px wide — the board's page width — as a JPEG the board uploads like
- * any picture. The server stores pictures and converts nothing (owner,
- * 2026-10-02). PDF.js is loaded only when a PDF is chosen.
+ * Open a PDF in PDF.js on the tab's one worker. `task` is for `destroy()`.
  */
-export async function* pdfPages(file: File): AsyncGenerator<PdfPage> {
+export async function openPdf(data: Uint8Array) {
   const pdfjs = await import("pdfjs-dist");
   // One worker for the tab; `destroy()` below leaves a port it was given alive.
   // PDF.js skips its own handshake for a port it is given, so a worker that
@@ -28,11 +25,22 @@ export async function* pdfPages(file: File): AsyncGenerator<PdfPage> {
       reject(new Error("The PDF worker did not load."));
     }),
   );
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+  const task = pdfjs.getDocument({ data });
   const pdf = await Promise.race([task.promise, failed]).catch(async (error: unknown) => {
     await task.destroy();
     throw error;
   });
+  return { pdf, task };
+}
+
+/**
+ * A PDF read IN THE BROWSER (PDF.js, Apache-2.0), page by page: each drawn
+ * 1920 px wide — the board's page width — as a JPEG the board uploads like
+ * any picture. The server stores pictures and converts nothing (owner,
+ * 2026-10-02). PDF.js is loaded only when a PDF is chosen.
+ */
+export async function* pdfPages(file: File): AsyncGenerator<PdfPage> {
+  const { pdf, task } = await openPdf(new Uint8Array(await file.arrayBuffer()));
   const name = file.name.replace(/\.pdf$/i, "");
   try {
     const total = Math.min(pdf.numPages, IMPORT_MAX_PAGES);

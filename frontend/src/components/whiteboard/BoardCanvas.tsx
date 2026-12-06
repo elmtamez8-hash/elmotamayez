@@ -41,6 +41,7 @@ import {
   reframe,
   restorePage,
   withPagePicture,
+  withPdfImages,
   sceneVersion,
   setPageTemplate,
   showScreen,
@@ -73,6 +74,7 @@ import { renderTemplate, templateFileId, templateOf, type TemplateName } from "@
 import { ImageRefused, uploadBoardImage } from "@/lib/whiteboard/image-insert";
 import { swallowsClearShortcut } from "@/lib/whiteboard/clear-shortcut";
 import { boardPdf } from "@/lib/whiteboard/pdf-export";
+import { loadPdf, pdfPageOf } from "@/lib/whiteboard/pdf-file";
 import { pdfPages } from "@/lib/whiteboard/pdf-pages";
 import { createPictureCache } from "@/lib/whiteboard/picture-cache";
 import { WB } from "@/lib/whiteboard/strings";
@@ -452,6 +454,18 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       // A private window: the choice lasts this visit only.
     }
   };
+  const pdfFiles = useRef(new Map<string, ReturnType<typeof loadPdf>>());
+  const pdfFile = useCallback(
+    (asset: string) => {
+      let file = pdfFiles.current.get(asset);
+      if (!file) {
+        file = loadPdf(() => boards.fileBytes(boardUuid, asset));
+        pdfFiles.current.set(asset, file);
+      }
+      return file;
+    },
+    [boardUuid],
+  );
   const pictures = useMemo(
     () =>
       createPictureCache((id) => {
@@ -459,9 +473,13 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
         const sticker = stickerOf(id);
         if (sticker) return renderSticker(sticker);
         const template = templateOf(id);
-        return template ? renderTemplate(template) : boards.fileBytes(boardUuid, id);
+        if (template) return renderTemplate(template);
+        // A page of a whole PDF is drawn from the file, which is opened once per asset.
+        const pdfPage = pdfPageOf(id);
+        if (pdfPage) return pdfFile(pdfPage.asset).page(pdfPage.page, PAGE_WIDTH);
+        return boards.fileBytes(boardUuid, id);
       }),
-    [boardUuid],
+    [boardUuid, pdfFile],
   );
 
   /*
@@ -1049,7 +1067,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       if (pages.current.isPending(uuid)) await whenArrived();
       const shownUuid = board?.pages[pageIndex]?.uuid;
       const elements = api && uuid === shownUuid ? api.getSceneElements() : (pages.current.get(uuid) ?? []);
-      return pageThumbnail(elements, await pictures.peek(pictureIds(elements)), backgroundRef.current);
+      return pageThumbnail(elements, await pictures.peek(pictureIds(withPdfImages(elements))), backgroundRef.current);
     },
     [api, board, pageIndex, pictures, whenArrived],
   );
