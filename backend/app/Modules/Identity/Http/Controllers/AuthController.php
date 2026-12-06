@@ -149,6 +149,17 @@ class AuthController extends Controller
                 $token->delete();
             }
 
+            /*
+            | Leaving the site leaves `/admin` too. In production the two share an
+            | origin, so this request carries the panel's cookie and `statefulApi()`
+            | has started its session; it is ended only when it is the SAME person's.
+            | (Locally the panel sits on another host, its cookie never rides here,
+            | and this is a no-op.)
+            */
+            if ($request->hasSession() && Auth::guard('web')->id() === $token->tokenable_id) {
+                $this->endWebSession($request);
+            }
+
             return response()->json(null, 204);
         }
 
@@ -163,14 +174,19 @@ class AuthController extends Controller
         | no session at all — which is the branch above, but a future caller
         | reaching here without one must not trade a 500 for a 500.
         */
+        $this->endWebSession($request);
+
+        return response()->json(null, 204);
+    }
+
+    private function endWebSession(Request $request): void
+    {
         Auth::guard('web')->logout();
 
         if ($request->hasSession()) {
             $request->session()->invalidate();
             $request->session()->regenerateToken();
         }
-
-        return response()->json(null, 204);
     }
 
     public function me(Request $request): JsonResponse

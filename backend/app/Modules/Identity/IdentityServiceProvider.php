@@ -6,6 +6,7 @@ namespace App\Modules\Identity;
 
 use App\Models\User;
 use App\Modules\Compliance\Events\TeacherOffboardingCompleted;
+use App\Modules\Identity\Http\Responses\PanelLogoutResponse;
 use App\Modules\Identity\Listeners\ActivateOnProcessingConsent;
 use App\Modules\Identity\Listeners\CompleteReferral;
 use App\Modules\Identity\Listeners\EndPanelSessionOnLogout;
@@ -27,6 +28,7 @@ use App\Modules\Payments\Events\ProcessingConsentGranted;
 use App\Modules\Payments\Events\RefundIssued;
 use App\Shared\Contracts\GuardianDirectory;
 use App\Shared\Modules\Module;
+use Filament\Auth\Http\Responses\Contracts\LogoutResponse;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\Events\Verified;
@@ -67,6 +69,10 @@ class IdentityServiceProvider extends Module
     public function boot(): void
     {
         parent::boot();
+
+        // In boot, not register: Filament binds its own default in register, and
+        // module providers are not guaranteed to come after it.
+        $this->app->bind(LogoutResponse::class, PanelLogoutResponse::class);
 
         Gate::policy(AuthSession::class, AuthSessionPolicy::class);
 

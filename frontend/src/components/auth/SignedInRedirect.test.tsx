@@ -1,11 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SignedInRedirect } from "./SignedInRedirect";
 
 const replace = vi.fn();
 let params = new URLSearchParams();
-let auth: { user: unknown; loading: boolean } = { user: null, loading: false };
+const logout = vi.fn(() => Promise.resolve());
+let auth: { user: unknown; loading: boolean; logout: typeof logout } = { user: null, loading: false, logout };
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace }),
@@ -13,6 +14,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("sonner", () => ({ toast: { info: vi.fn() } }));
+
+const panelSignOut = vi.fn((code: string) => (code === "good" ? Promise.resolve() : Promise.reject(new Error("422"))));
+vi.mock("@/lib/api", () => ({ auth: { panelSignOut: (code: string) => panelSignOut(code) } }));
 
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => auth,
@@ -30,7 +34,8 @@ function draw() {
 beforeEach(() => {
   replace.mockClear();
   params = new URLSearchParams();
-  auth = { user: null, loading: false };
+  logout.mockClear();
+  auth = { user: null, loading: false, logout };
 });
 
 describe("SignedInRedirect", () => {
@@ -42,7 +47,7 @@ describe("SignedInRedirect", () => {
   });
 
   it("sends somebody who arrives signed in home, without drawing the form", () => {
-    auth = { user: { uuid: "u-1" }, loading: false };
+    auth = { user: { uuid: "u-1" }, loading: false, logout };
 
     draw();
 
@@ -51,7 +56,7 @@ describe("SignedInRedirect", () => {
   });
 
   it("honours a safe next, and an invitation before it", () => {
-    auth = { user: { uuid: "u-1" }, loading: false };
+    auth = { user: { uuid: "u-1" }, loading: false, logout };
     params = new URLSearchParams("next=/teachers/abc");
 
     draw();
@@ -65,7 +70,7 @@ describe("SignedInRedirect", () => {
   });
 
   it("refuses an off-site next", () => {
-    auth = { user: { uuid: "u-1" }, loading: false };
+    auth = { user: { uuid: "u-1" }, loading: false, logout };
     params = new URLSearchParams("next=https://evil.example.com/");
 
     draw();
@@ -77,7 +82,7 @@ describe("SignedInRedirect", () => {
     const { rerender } = draw();
 
     // A guest signs in here: `user` appears after the first settled answer.
-    auth = { user: { uuid: "u-1" }, loading: false };
+    auth = { user: { uuid: "u-1" }, loading: false, logout };
     rerender(
       <SignedInRedirect>
         <p>النموذج</p>
@@ -85,5 +90,27 @@ describe("SignedInRedirect", () => {
     );
 
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("signs the site out when the panel's one-time code is accepted, and sends nobody home", async () => {
+    auth = { user: { uuid: "u-1" }, loading: false, logout };
+    params = new URLSearchParams("ended=logout&signout=good");
+
+    draw();
+
+    expect(await screen.findByText("النموذج")).toBeTruthy();
+    expect(panelSignOut).toHaveBeenCalledWith("good");
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("signs nobody out on a code the server refuses — a shared link does nothing", async () => {
+    auth = { user: { uuid: "u-1" }, loading: false, logout };
+    params = new URLSearchParams("signout=1");
+
+    draw();
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/dashboard"));
+    expect(logout).not.toHaveBeenCalled();
   });
 });
