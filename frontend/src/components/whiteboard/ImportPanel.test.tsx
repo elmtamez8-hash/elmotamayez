@@ -3,32 +3,51 @@ import { describe, expect, it, vi } from "vitest";
 
 import { WB } from "@/lib/whiteboard/strings";
 
-import { ImportPanel } from "./ImportPanel";
+import { ImportPanel, ImportStatus } from "./ImportPanel";
 
 describe("ImportPanel", () => {
-  it("hands over the file chosen, and shows each stage of the import (US4-3)", () => {
-    const onFile = vi.fn();
-    const { rerender } = render(<ImportPanel view={{ phase: "idle" }} onFile={onFile} />);
+  it("asks the board to open the file chooser, and has no English file input (US4-3)", () => {
+    const onChoose = vi.fn();
+    const { container } = render(<ImportPanel view={{ phase: "idle" }} onChoose={onChoose} />);
 
-    const input = screen.getByLabelText(WB.importing.choose) as HTMLInputElement;
-    const pdf = new File(["%PDF"], "lesson.pdf", { type: "application/pdf" });
-    fireEvent.change(input, { target: { files: [pdf] } });
-    expect(onFile).toHaveBeenCalledWith(pdf);
+    expect(container.querySelector('input[type="file"]')).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: WB.importing.choose }));
+    expect(onChoose).toHaveBeenCalledTimes(1);
+  });
 
-    rerender(<ImportPanel view={{ phase: "converting", page: 3, total: 12 }} onFile={onFile} />);
+  it("shows no status of its own: the board's status strip owns it", () => {
+    render(<ImportPanel view={{ phase: "failed", message: WB.errors.corrupt }} onChoose={vi.fn()} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("is disabled while an import runs, and free again once done", () => {
+    const onChoose = vi.fn();
+    const { rerender } = render(
+      <ImportPanel view={{ phase: "converting", page: 3, total: 12 }} onChoose={onChoose} />,
+    );
+    const button = screen.getByRole("button", { name: WB.importing.choose }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true); // one import at a time
+
+    rerender(<ImportPanel view={{ phase: "done", pages: 5 }} onChoose={onChoose} />);
+    expect(button.disabled).toBe(false);
+  });
+});
+
+describe("ImportStatus", () => {
+  it("shows each stage of the import (US4-3)", () => {
+    const { rerender } = render(<ImportStatus view={{ phase: "converting", page: 3, total: 12 }} />);
     expect(screen.getByRole("status").textContent).toBe(WB.importing.converting(3, 12));
-    expect(input.disabled).toBe(true); // one import at a time
 
-    rerender(<ImportPanel view={{ phase: "done", pages: 5 }} onFile={onFile} />);
+    rerender(<ImportStatus view={{ phase: "done", pages: 5 }} />);
     expect(screen.getByRole("status").textContent).toBe(WB.importing.done(5));
-    expect(input.disabled).toBe(false);
 
-    rerender(<ImportPanel view={{ phase: "done", pages: 100, capped: 100 }} onFile={onFile} />);
+    rerender(<ImportStatus view={{ phase: "done", pages: 100, capped: 100 }} />);
     expect(screen.getByRole("status").textContent).toContain(WB.importing.capped(100));
   });
 
   it("says why it failed, in Arabic (US4-4)", () => {
-    render(<ImportPanel view={{ phase: "failed", message: WB.errors.corrupt }} onFile={vi.fn()} />);
+    render(<ImportStatus view={{ phase: "failed", message: WB.errors.corrupt }} />);
     expect(screen.getByRole("alert").textContent).toBe(WB.errors.corrupt);
   });
 });

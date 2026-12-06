@@ -71,12 +71,14 @@ import { renderSticker, stickerFileId, stickerOf, type StickerName } from "@/lib
 import { readPanelModes, writePanelModes, type PanelId, type PanelMode } from "@/lib/whiteboard/panels";
 import { renderTemplate, templateFileId, templateOf, type TemplateName } from "@/lib/whiteboard/templates";
 import { ImageRefused, uploadBoardImage } from "@/lib/whiteboard/image-insert";
+import { swallowsClearShortcut } from "@/lib/whiteboard/clear-shortcut";
 import { boardPdf } from "@/lib/whiteboard/pdf-export";
 import { pdfPages } from "@/lib/whiteboard/pdf-pages";
 import { createPictureCache } from "@/lib/whiteboard/picture-cache";
 import { WB } from "@/lib/whiteboard/strings";
 import { Modal } from "@/components/ui/Modal";
 import { BoardLoading } from "@/components/whiteboard/BoardLoading";
+import { BoardMainMenu } from "@/components/whiteboard/BoardMainMenu";
 import { BoardToolbar } from "@/components/whiteboard/BoardToolbar";
 import { ConflictDialog } from "@/components/whiteboard/ConflictDialog";
 import { EffectsBar } from "@/components/whiteboard/EffectsBar";
@@ -107,6 +109,7 @@ import { useBoardSession, type PageAccess } from "@/components/whiteboard/useBoa
 // Excalidraw drops every picture while hidden.
 const lazyWindow = <P extends object>(load: () => Promise<ComponentType<P>>) => dynamic(load, { loading: () => null });
 const ImportPanel = lazyWindow(() => import("@/components/whiteboard/ImportPanel").then((m) => m.ImportPanel));
+const ImportStatus = lazyWindow(() => import("@/components/whiteboard/ImportPanel").then((m) => m.ImportStatus));
 const LessonExportPanel = lazyWindow(() => import("@/components/whiteboard/LessonExportPanel").then((m) => m.LessonExportPanel));
 const GraphEditor = lazyWindow(() => import("@/components/whiteboard/rich/GraphEditor").then((m) => m.GraphEditor));
 const MathEditor = lazyWindow(() => import("@/components/whiteboard/rich/MathEditor").then((m) => m.MathEditor));
@@ -188,7 +191,7 @@ const STUNT_SOUNDS: Record<StuntKind, () => void> = {
  * Excalidraw's own background picker would paint over it. A constant, so the
  * prop is the same object every render.
  */
-const UI_OPTIONS = { canvasActions: { changeViewBackgroundColor: false } };
+const UI_OPTIONS = { canvasActions: { changeViewBackgroundColor: false, loadScene: false, clearCanvas: false } };
 /** Pictures handed to the canvas: the page shown and this many either side. */
 const PICTURE_REACH = 2;
 /**
@@ -319,6 +322,8 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
   }, []);
   // Story 4: the import the teacher started, followed here so closing the menu never stops it.
   const [importView, setImportView] = useState<ImportView>({ phase: "idle" });
+  /** The one file input a board has — the toolbar button and the panel both open it. */
+  const picker = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // Effects (US10, US12): a display layer, never the page.
   const [celebration, setCelebration] = useState<{ kind: Celebration; id: number } | null>(null);
@@ -940,6 +945,16 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       }
     });
 
+  const importBusy = importView.phase === "reading" || importView.phase === "converting";
+  const openPicker = () => {
+    if (session.held && !importBusy) picker.current?.click();
+  };
+  // The ☰ menu reaches Excalidraw through a tunnel and keeps the closure it was
+  // first given, so it calls THIS ref (always the current render's logic).
+  const openPickerRef = useRef(openPicker);
+  openPickerRef.current = openPicker;
+  const openPickerNow = useCallback(() => openPickerRef.current(), []);
+
   /**
    * A table or an equation saved (story 6): its picture is drawn and uploaded
    * FIRST — a refused upload changes nothing on the page — then put in place, or
@@ -993,6 +1008,21 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
     };
     root.addEventListener("paste", onPaste, true);
     return () => root.removeEventListener("paste", onPaste, true);
+  });
+
+  // No control wipes the page: Excalidraw opens its «مسح اللوحة» dialog on
+  // Ctrl/Cmd+Backspace and Ctrl/Cmd+Delete whatever `canvasActions` says, so the
+  // shortcut is swallowed here, before it, except inside a text field.
+  useEffect(() => {
+    const root = containerRef.current;
+    if (!root) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!swallowsClearShortcut(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    root.addEventListener("keydown", onKey, true);
+    return () => root.removeEventListener("keydown", onKey, true);
   });
 
   /** Story 5: every page, drawn off the canvas from the page map, into one PDF. */
@@ -1145,6 +1175,8 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
             onBackground={changeBackground}
             onExport={exportCurrent}
             onTogglePresenting={() => setPresenting((value) => !value)}
+            onOpenPdf={session.held ? openPicker : undefined}
+            openPdfDisabled={importBusy}
             menus={[
               {
                 id: "tools",
@@ -1195,7 +1227,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
                 ),
               },
               { id: "layout", label: WB.menus.layout, content: <PanelModesMenu modes={panelModes} onMode={changePanelMode} /> },
-              ...(session.held ? [{ id: "import", label: WB.menus.import, content: <ImportPanel view={importView} onFile={importFile} /> }] : []),
+              ...(session.held ? [{ id: "import", label: WB.menus.import, content: <ImportPanel view={importView} onChoose={openPicker} /> }] : []),
               ...(board.can.export
                 ? [{ id: "lesson", label: WB.menus.lesson, content: <LessonExportPanel board={board} pageCount={board.pages.length} renderPdf={renderBoardPdf} /> }]
                 : []),
@@ -1215,6 +1247,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
                     onTake={session.take}
                   />
                 )}
+                <ImportStatus view={importView} />
                 {notice && (
                   <p role="alert" className="text-xs text-danger-ink">
                     {notice}
@@ -1230,12 +1263,25 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
           />
         )}
       >
+        <BoardMainMenu onOpenPdf={session.held ? openPickerNow : undefined} />
         <AcademyLibrary api={api} canEdit={session.held} />
       </Excalidraw>
+      <input
+        ref={picker}
+        type="file"
+        hidden
+        accept="application/pdf,.pdf,image/png,image/jpeg"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = ""; // the same file may be chosen twice in a row
+          if (file) void importFile(file);
+        }}
+      />
       {api && <PageCover api={api} background={background} template={template} />}
       {showPages && !presenting && (
+        // z 3: over the canvas but UNDER Excalidraw's UI layer (z 4), so its ☰ menu opens above this panel.
         // Over the canvas, on the side the toolbar is not, and hidden for «عرض»: the class sees the whole tab.
-        <div data-panel="pages" className="absolute bottom-16 start-2 top-16" style={{ zIndex: 5 }}>
+        <div data-panel="pages" className="absolute bottom-16 start-2 top-16" style={{ zIndex: 3 }}>
           <PagesSidebar
             pages={board.pages.map((page, index) => ({
               uuid: page.uuid,
@@ -1262,7 +1308,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
         </div>
       )}
       {!showPages && !presenting && (
-        <div data-panel="pages-tab" className="absolute start-2 top-1/2 -translate-y-1/2" style={{ zIndex: 5 }}>
+        <div data-panel="pages-tab" className="absolute start-2 top-1/2 -translate-y-1/2" style={{ zIndex: 3 }}>
           <PagesTab current={pageIndex} count={board.pages.length} onOpen={() => setShowPages(() => true)} />
         </div>
       )}
