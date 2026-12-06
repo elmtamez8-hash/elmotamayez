@@ -12,6 +12,8 @@ export interface SidebarPage {
   uuid: string;
   /** Changes whenever the page's drawing does — the thumbnail cache key. */
   version: number;
+  /** A page of a PDF: the file's name and the page's number in it, written under the picture. */
+  pdf?: { name: string; page: number };
 }
 
 export interface PagesSidebarProps {
@@ -171,6 +173,11 @@ export function PagesSidebar(props: PagesSidebarProps) {
           >
             <button type="button" onClick={() => props.onSelect(index)} aria-current={index === current ? "page" : undefined} className="text-start">
               <Thumb page={page} index={index} thumbnail={props.thumbnail} />
+              {page.pdf && (
+                <span data-pdf-label className="mt-0.5 block truncate text-[0.7rem] text-ink-muted" title={WB.pdf.pageOf(page.pdf.name, page.pdf.page)}>
+                  {WB.pdf.pageOf(page.pdf.name, page.pdf.page)}
+                </span>
+              )}
             </button>
             {canEdit && (
               <div className="flex flex-wrap items-center gap-1">

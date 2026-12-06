@@ -191,6 +191,13 @@ export const WB = {
   pdf: {
     failed: "تعذّر تحميل ملف PDF.",
     retry: "إعادة المحاولة",
+    /** A file past file mode's limit: its pages are added as pictures instead (the old import). */
+    tooBig: "الملف كبير، فاتفتح كصور.",
+    /** The board cannot take every page of the file: nothing is added. */
+    noRoom: (left: number) =>
+      left <= 0 ? "السبورة مليانة، ما فيش مكان لصفحات جديدة." : `فاضل في السبورة ${counted(left, NOUNS.pages)} بس.`,
+    /** Under a PDF page's thumbnail: the file's name and the page's number in it. */
+    pageOf: (name: string, page: number) => `${name} · ${arabicNumber(page)}`,
   },
   importing: {
     open: "فتح PDF",

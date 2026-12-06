@@ -5,6 +5,17 @@ import { PageStore } from "@/lib/whiteboard/page-store";
 const page = (uuid: string, elements: unknown[]) => ({ uuid, position: 0, version: 3, scene: JSON.stringify({ v: 1, elements }), background_file: null });
 
 describe("PageStore", () => {
+  it("names a page's PDF page without restoring it", () => {
+    const restore = vi.fn((elements: readonly unknown[]) => elements);
+    const pdf = { asset: "a-1", page: 2, name: "book" };
+    const store = PageStore.of([page("a", [{ type: "frame", customData: { kind: "frame", v: 1, pdf } }]), page("b", [{ type: "frame" }])], restore);
+
+    expect(store.pdfOf("a")).toEqual(pdf);
+    expect(store.pdfOf("b")).toBeNull();
+    expect(store.pdfOf("gone")).toBeNull();
+    expect(restore).not.toHaveBeenCalled();
+  });
+
   it("restores a page the first time it is read, and only that page", () => {
     const restore = vi.fn((elements: readonly unknown[]) => elements.map((e) => ({ ...(e as object), restored: true })));
     const store = PageStore.of([page("a", [{ id: "1" }]), page("b", [{ id: "2" }])], restore);

@@ -75,6 +75,7 @@ import { ImageRefused, uploadBoardImage } from "@/lib/whiteboard/image-insert";
 import { swallowsClearShortcut } from "@/lib/whiteboard/clear-shortcut";
 import { boardPdf } from "@/lib/whiteboard/pdf-export";
 import { loadPdf, PDF_SHOWN_WIDTH, pdfPageId, pdfPageOf, pdfRenders } from "@/lib/whiteboard/pdf-file";
+import { importPdfFile, PdfImportRefused, uploadBoardPdf } from "@/lib/whiteboard/pdf-import";
 import { pdfPages } from "@/lib/whiteboard/pdf-pages";
 import { createPictureCache } from "@/lib/whiteboard/picture-cache";
 import { WB } from "@/lib/whiteboard/strings";
@@ -967,6 +968,8 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       const at = pageIndex + 1;
       let added = 0;
       let capped: number | undefined;
+      // Why a PDF is going in as pictures, kept on every step of that import.
+      let note: string | undefined;
       const addPage = async (picture: File, width: number, height: number) => {
         if (!mounted.current) throw new Error("The board was closed.");
         const id = await uploadBoardImage(board.uuid, session.tab(), picture);
@@ -981,9 +984,33 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       };
       setImportView({ phase: "reading" });
       try {
-        if (isPdf) {
+        // File mode first: the PDF uploaded once, whole, its pages added in one request.
+        const whole = isPdf
+          ? await importPdfFile(file, {
+              roomLeft: board.max_pages - list.length,
+              upload: (pdf) => uploadBoardPdf(board.uuid, session.tab(), pdf),
+              addPages: (asset, name, screens) =>
+                boards.addPdfPages(board.uuid, { tab: session.tab(), after: list[at - 1].uuid, file: asset, name, screens }),
+              onProgress: (view) => {
+                if ("note" in view) note = view.note;
+                setImportView(view);
+              },
+            })
+          : null;
+        if (whole && "pages" in whole) {
+          if (!mounted.current) throw new Error("The board was closed.");
+          // Saved by the server as they are: tracked like any page `addPage` makes, never adopted.
+          for (const page of whole.pages) {
+            const elements = restorePage(parseScene(page).elements);
+            pages.current.set(page.uuid, elements);
+            session.track(page.uuid, page.version, elements);
+            list.splice(at + added, 0, page);
+            added++;
+          }
+          capped = whole.capped;
+        } else if (isPdf) {
           for await (const page of pdfPages(file)) {
-            setImportView({ phase: "converting", page: page.number, total: page.total });
+            setImportView({ phase: "converting", page: page.number, total: page.total, note });
             await addPage(page.file, page.width, page.height);
             if (page.inFile > page.total) capped = page.total;
           }
@@ -993,16 +1020,18 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
           bitmap.close();
           await addPage(file, size.width, size.height);
         }
-        setImportView({ phase: "done", pages: added, capped });
+        setImportView({ phase: "done", pages: added, capped, note });
       } catch (error) {
         const message =
           error instanceof ApiError
             ? (WB.errors[(error.body as { code?: string } | null)?.code as keyof typeof WB.errors] ?? WB.pagesFailed)
-            : error instanceof ImageRefused
-              ? WB.imageFailed
-              : isPdf
-                ? WB.errors.corrupt
-                : WB.errors.unsupported;
+            : error instanceof PdfImportRefused
+              ? error.message
+              : error instanceof ImageRefused
+                ? WB.imageFailed
+                : isPdf
+                  ? WB.errors.corrupt
+                  : WB.errors.unsupported;
         setImportView({ phase: "failed", message });
         // A server refusal also goes to the page notice (and reloads on `pages_changed`).
         if (error instanceof ApiError) throw error;
@@ -1364,6 +1393,8 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
                   : pages.current.isRestored(page.uuid)
                     ? versionOf(pages.current.get(page.uuid) ?? [])
                     : page.version,
+              // Read without restoring the page (a 300-page board walks this on every render).
+              pdf: pages.current.pdfOf(page.uuid) ?? undefined,
             }))}
             current={pageIndex}
             canEdit={session.held}
