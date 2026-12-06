@@ -31,7 +31,7 @@
 
 ---
 
-### المهمة 1: `ImportPanel` بزرار عربي بدل خانة الملف
+### Task 1: `ImportPanel` بزرار عربي بدل خانة الملف
 
 **الملفات:**
 - تعديل: `frontend/src/components/whiteboard/ImportPanel.tsx`
@@ -52,7 +52,7 @@
   - نسيب التلميح `WB.importing.hint` زي ما هو.
 - [ ] **الخطوة 4:** نشغّل نفس الأمر. المتوقَّع: ينجح.
 
-### المهمة 2: خانة واحدة مخفية في `BoardCanvas`، وزرار «فتح PDF» في الشريط
+### Task 2: خانة واحدة مخفية في `BoardCanvas`، وزرار «فتح PDF» في الشريط
 
 **الملفات:**
 - تعديل: `frontend/src/components/whiteboard/BoardToolbar.tsx`، ونضيف prop اسمه `onOpenPdf?: () => void`.
@@ -80,7 +80,7 @@
     - `busy` معناها: `importView.phase` بتساوي `"reading"` أو `"converting"`.
 - [ ] **الخطوة 4:** نشغّل نفس الأمر، وبعده `npx tsc --noEmit`. المتوقَّع: الاتنين ينجحوا.
 
-### المهمة 3: قايمة ☰ بتاعتنا
+### Task 3: قايمة ☰ بتاعتنا
 
 **الملفات:**
 - إنشاء: `frontend/src/components/whiteboard/BoardMainMenu.tsx`
@@ -104,7 +104,7 @@
   - `UI_OPTIONS = { canvasActions: { changeViewBackgroundColor: false, loadScene: false, clearCanvas: false } }`.
 - [ ] **الخطوة 4:** نشغّل نفس الأمر، وبعده `npx tsc --noEmit`. المتوقَّع: الاتنين ينجحوا.
 
-### المهمة 4: التحقّق في المتصفّح، والدمج
+### Task 4: التحقّق في المتصفّح، والدمج
 
 - [ ] نعمل تحديث كامل للصفحة (Ctrl+Shift+R) ونفتح سبورة بحساب `wb-pdf-teacher@example.test`، ونتأكّد من الحاجات دي:
   - زرار «فتح PDF» بيفتح نافذة اختيار الملف، والملف بيتضاف، والتقدّم بيظهر واللوحة مطويّة.

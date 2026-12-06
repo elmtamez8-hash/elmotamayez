@@ -40,7 +40,7 @@
 
 ---
 
-### المهمة 1: السيرفر يقبل ملف PDF في ملفات السبورة
+### Task 1: السيرفر يقبل ملف PDF في ملفات السبورة
 
 **الملفات:**
 - تعديل: `backend/app/Modules/Whiteboard/Actions/CompleteBoardFile.php`
@@ -61,7 +61,7 @@
 - [ ] **الخطوة 3:** ننفّذ.
 - [ ] **الخطوة 4:** نفس الأمر. المتوقَّع: الكل ينجح.
 
-### المهمة 2: `SceneValidator` يفحص `customData.pdf` على الإطار
+### Task 2: `SceneValidator` يفحص `customData.pdf` على الإطار
 
 **الملفات:**
 - تعديل: `backend/app/Modules/Whiteboard/Support/SceneValidator.php`
@@ -85,7 +85,7 @@
   - نعمل استعلام واحد شبه استعلام `$owned`، بس شرطه `mime_type = application/pdf`.
 - [ ] **الخطوة 4:** نفس الأمر. المتوقَّع: ينجح.
 
-### المهمة 3: إضافة كل صفحات الملف في طلب واحد
+### Task 3: إضافة كل صفحات الملف في طلب واحد
 
 **الملفات:**
 - إنشاء: `backend/app/Modules/Whiteboard/Actions/AddPdfPages.php`
@@ -123,7 +123,7 @@
 - [ ] **الخطوة 4:** نفس الأمر، وبعده `./vendor/bin/pint` و `./vendor/bin/phpstan analyse`. المتوقَّع: كله ينجح وما يطلعش أيّ خطأ.
 - [ ] **الخطوة 5:** commit للمهام 1 و 2 و 3.
 
-### المهمة 4: الواجهة تقرا الملف وترسمه
+### Task 4: الواجهة تقرا الملف وترسمه
 
 **الملفات:**
 - إنشاء: `frontend/src/lib/whiteboard/pdf-file.ts`
@@ -159,7 +159,7 @@
   - `pageThumbnail` بيلفّ بـ `withPdfImages` بس.
 - [ ] **الخطوة 4:** نفس الأمر، وبعده `npx tsc --noEmit`. المتوقَّع: الاتنين ينجحوا.
 
-### المهمة 5: `PageCover` بيرسم صفحة الملف ورا الكتابة
+### Task 5: `PageCover` بيرسم صفحة الملف ورا الكتابة
 
 **الملفات:**
 - تعديل: `frontend/src/components/whiteboard/PageCover.tsx`. بياخد prop جديد `pdf: { ref: PdfRef; source: PdfSource } | null`، والقالب بيتجاهَل لو فيه `pdf`.
@@ -182,7 +182,7 @@
   - `background-size` للـ PDF: `var(--wb-w) auto`، و `background-repeat: no-repeat`.
 - [ ] **الخطوة 4:** نفس الأمر، وبعده `npx tsc --noEmit`. المتوقَّع: الاتنين ينجحوا.
 
-### المهمة 6: الاستيراد الجديد، والرجوع للطريقة القديمة، وقايمة الصفحات
+### Task 6: الاستيراد الجديد، والرجوع للطريقة القديمة، وقايمة الصفحات
 
 **الملفات:**
 - تعديل: `frontend/src/components/whiteboard/BoardCanvas.tsx`، وفيه `importFile`: فرع جديد للـ PDF.
@@ -211,7 +211,7 @@
 - [ ] **الخطوة 4:** `npx vitest run src/lib/whiteboard src/components/whiteboard`، وبعده `npx tsc --noEmit`. المتوقَّع: الاتنين ينجحوا.
 - [ ] **الخطوة 5:** commit للمهام 4 و 5 و 6.
 
-### المهمة 7: التجربة في المتصفّح، والدمج
+### Task 7: التجربة في المتصفّح، والدمج
 
 - [ ] نعمل تحديث كامل للصفحة (Ctrl+Shift+R) ونفتح السبورة بحساب `wb-pdf-teacher@example.test`، ونتأكّد من الحاجات دي:
   - **ملف 20 صفحة:** بيترفع مرّة واحدة. في شبكة المتصفّح يبان طلب `files` واحد وطلب `pages/pdf` واحد.
