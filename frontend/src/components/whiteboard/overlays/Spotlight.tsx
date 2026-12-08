@@ -15,21 +15,30 @@ import { WB } from "@/lib/whiteboard/strings";
  */
 export function Spotlight({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const hole = useRef<HTMLDivElement>(null);
   const [radius, setRadius] = useState(SPOTLIGHT.initial);
   const at = useRef({ x: -1000, y: -1000 });
 
   // Position is written straight to the style: a re-render per pointer move would
   // be the one thing here that could slow the pen.
+  // ⚠️ A TRANSFORM, NEVER A NEW BACKGROUND: a `radial-gradient` rewritten per move
+  // repainted a board-sized layer each time. The dark is the hole's own shadow, so
+  // moving it is a compositor move, with no repaint.
   const paint = (r: number) => {
-    const node = ref.current;
+    const node = hole.current;
     if (!node) return;
     const { x, y } = at.current;
-    node.style.background = `radial-gradient(circle ${r}px at ${x}px ${y}px, transparent 0, transparent ${r - 2}px, rgba(0,0,0,0.82) ${r}px)`;
+    node.style.width = node.style.height = `${r * 2}px`;
+    node.style.transform = `translate3d(${x - r}px, ${y - r}px, 0)`;
   };
 
   useEffect(() => {
+    // The layer's place, measured once (and on resize), not on every move.
+    let box = ref.current?.getBoundingClientRect();
+    const onResize = () => {
+      box = ref.current?.getBoundingClientRect();
+    };
     const onMove = (event: PointerEvent) => {
-      const box = ref.current?.getBoundingClientRect();
       if (!box) return;
       at.current = { x: event.clientX - box.left, y: event.clientY - box.top };
       paint(radius);
@@ -44,7 +53,9 @@ export function Spotlight({ onClose }: { onClose: () => void }) {
     paint(radius);
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onResize);
     return () => {
+      window.removeEventListener("resize", onResize);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("keydown", onKey);
     };
@@ -55,10 +66,16 @@ export function Spotlight({ onClose }: { onClose: () => void }) {
       ref={ref}
       role="presentation"
       aria-label={WB.presenter.spotlightOn}
-      className="pointer-events-none absolute inset-0"
+      className="pointer-events-none absolute inset-0 overflow-hidden"
       style={{ zIndex: 5 }}
       data-effect="spotlight"
       data-radius={radius}
-    />
+    >
+      <div
+        ref={hole}
+        className="absolute left-0 top-0 rounded-full will-change-transform"
+        style={{ boxShadow: "0 0 0 200vmax rgba(0,0,0,0.82)" }}
+      />
+    </div>
   );
 }
