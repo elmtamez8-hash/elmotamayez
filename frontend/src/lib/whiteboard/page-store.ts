@@ -19,9 +19,15 @@ import { parseScene, type BoardPagePayload } from "@/lib/whiteboard/api";
  * arrive behind it (`fill`). A pending page reads as absent (`get` → undefined),
  * and walking the store while any is pending THROWS — the same blank-PDF bug,
  * one level down. Wait for `pending() === 0` first.
+ *
+ * ⚠️ A page that ARRIVES is kept as its JSON text and parsed when first read:
+ * parsing all of them in `fill` was one 0.85 s freeze on a 4× slowed CPU (27
+ * pages, 7.8 MB, measured 2026-12-08). Their pictures are read with
+ * `pictureIdsSoon`, one page per task.
  */
 export class PageStore<E> extends Map<string, readonly E[]> {
-  private parsed = new Map<string, readonly unknown[]>();
+  /** Pages not restored yet: their elements, or their scene text not parsed yet. */
+  private parsed = new Map<string, readonly unknown[] | string>();
   private waiting = new Set<string>();
   private restore: (elements: readonly unknown[]) => readonly E[] = () => [];
 
@@ -40,7 +46,7 @@ export class PageStore<E> extends Map<string, readonly E[]> {
     const filled = pages.filter((page) => this.waiting.has(page.uuid) && page.scene !== null);
     for (const page of filled) {
       this.waiting.delete(page.uuid);
-      this.parsed.set(page.uuid, parseScene(page).elements);
+      this.parsed.set(page.uuid, page.scene!);
     }
     return filled;
   }
@@ -54,8 +60,17 @@ export class PageStore<E> extends Map<string, readonly E[]> {
     return this.waiting.has(uuid);
   }
 
+  /** A page's parsed elements, not restored (parsing its text on first ask). */
+  private elementsOf(uuid: string): readonly unknown[] | undefined {
+    const held = this.parsed.get(uuid);
+    if (typeof held !== "string") return held;
+    const elements = parseScene({ uuid, position: 0, version: 0, scene: held, background_file: null }).elements;
+    this.parsed.set(uuid, elements);
+    return elements;
+  }
+
   override get(uuid: string): readonly E[] | undefined {
-    const waiting = this.parsed.get(uuid);
+    const waiting = this.elementsOf(uuid);
     if (waiting !== undefined) {
       this.parsed.delete(uuid);
       super.set(uuid, this.restore(waiting));
@@ -123,7 +138,17 @@ export class PageStore<E> extends Map<string, readonly E[]> {
       (elements as { type?: string; fileId?: string | null; isDeleted?: boolean }[]).flatMap((e) =>
         e.type === "image" && !e.isDeleted && e.fileId && !e.fileId.startsWith("template:") ? [e.fileId] : [],
       );
-    if (only) return only.flatMap((uuid) => ids(this.parsed.get(uuid) ?? super.get(uuid) ?? [])); // super: no restore
-    return [...[...this.parsed.values()].flatMap(ids), ...[...super.values()].flatMap((elements) => ids(elements))]; // super: no restore
+    if (only) return only.flatMap((uuid) => ids(this.elementsOf(uuid) ?? super.get(uuid) ?? [])); // super: no restore
+    return [...[...this.parsed.keys()].flatMap((uuid) => ids(this.elementsOf(uuid)!)), ...[...super.values()].flatMap((elements) => ids(elements))]; // super: no restore
+  }
+
+  /** `pictureIds(only)`, parsing one page per task so the screen keeps drawing between them. */
+  async pictureIdsSoon(only: readonly string[]): Promise<string[]> {
+    const found: string[] = [];
+    for (const uuid of only) {
+      found.push(...this.pictureIds([uuid]));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    return found;
   }
 }
