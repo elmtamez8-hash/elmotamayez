@@ -309,6 +309,22 @@ export function createAutosave(deps: AutosaveDeps) {
       report();
     },
 
+    /**
+     * The board is leaving the screen while the tab stays (navigating inside the
+     * app — no `pagehide`). What waits is sent now; what cannot go (a newer scene
+     * behind a PUT in flight, a held page) is written to the device draft; then
+     * saving ends. A plain `stop()` here dropped the last 1.5 s of strokes.
+     */
+    leave(): void {
+      for (const [page, slot] of pages) {
+        if (slot.debounce) clearTimeout(slot.debounce);
+        slot.debounce = null;
+        send(page);
+        if (slot.dirty && (!slot.inFlight || slot.sentHash !== slot.hash)) void writeDraft(page, slot);
+      }
+      stopAll();
+    },
+
     /** Resolves once no PUT is in flight — the handover waits on it before releasing. */
     drain(): Promise<void> {
       return new Promise<void>((resolve) => {
@@ -326,6 +342,7 @@ export function createAutosave(deps: AutosaveDeps) {
      */
     flush(): { unsaved: boolean } {
       let unsaved = false;
+      let budget = KEEPALIVE_LIMIT; // the cap is on ALL keepalive bodies in flight, not each one
       for (const [page, slot] of pages) {
         if (slot.inFlight) {
           unsaved = true;
@@ -339,7 +356,9 @@ export function createAutosave(deps: AutosaveDeps) {
         slot.retry = payload;
         // The cap is on the whole body; the envelope (tab, version, rev, JSON escaping of
         // quotes) is well under a kilobyte.
-        if (new TextEncoder().encode(payload.scene).length > KEEPALIVE_LIMIT - 1024) continue;
+        const bytes = new TextEncoder().encode(payload.scene).length + 1024;
+        if (bytes > budget) continue;
+        budget -= bytes;
         deps.putKeepalive(page, { tab: deps.tab, version: slot.version, client_rev: payload.rev, scene: payload.scene });
       }
       return { unsaved };

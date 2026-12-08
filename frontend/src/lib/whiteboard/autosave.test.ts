@@ -219,6 +219,32 @@ describe("autosave", () => {
     expect(clean.save.flush().unsaved).toBe(false);
   });
 
+  it("keeps the keepalive bodies of all pages under one 64 KB budget", () => {
+    const { save, deps } = harness();
+    save.track("p2", 1, 0);
+    save.change("p1", 1, () => "x".repeat(40 * 1024));
+    save.change("p2", 1, () => "y".repeat(40 * 1024)); // each fits alone, not both
+    expect(save.flush().unsaved).toBe(true);
+    expect(deps.putKeepalive).toHaveBeenCalledTimes(1);
+  });
+
+  it("on leaving the board sends what waits and drafts what cannot go, instead of dropping it", async () => {
+    const { save, calls, drafts } = harness();
+    save.track("p2", 1, 0);
+    save.change("p1", 1, () => "a");
+    await vi.advanceTimersByTimeAsync(SERVER_DEBOUNCE_MS);
+    save.change("p1", 2, () => "behind the PUT"); // waits for calls[0]
+    save.change("p2", 1, () => "p2 within 1.5 s");
+
+    save.leave();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls.map((c) => c.body.scene)).toEqual(["a", "p2 within 1.5 s"]);
+    expect(drafts.get("board:b:page:p1:user:u")).toMatchObject({ scene: "behind the PUT", dirty: true });
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(calls).toHaveLength(2); // saving has ended
+  });
+
   it("writes no draft and sends nothing from a read-only tab", async () => {
     const { save, calls, drafts } = harness();
     save.setHolding(false);

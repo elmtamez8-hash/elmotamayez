@@ -1117,7 +1117,7 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
         excalidrawAPI={setApi}
         UIOptions={UI_OPTIONS}
         langCode="ar-SA"
-        viewModeEnabled={!session.held}
+        viewModeEnabled={!session.held || session.handoverRequested}
         // Every way a picture arrives (tool, paste, drop) asks for its id here: it
         // is uploaded first, and the page names OUR file (T073).
         generateIdForFile={async (file: File) => {
