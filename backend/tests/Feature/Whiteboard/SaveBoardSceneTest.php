@@ -193,6 +193,57 @@ it('accepts a template id and a ready picture of this board, and refuses any oth
     wbSave($this->tab, 2, 3, wbScene([], [(string) $foreign->uuid]))->assertStatus(422)->assertJsonPath('code', 'unknown_file');
 });
 
+function wbPdfFrame(string $asset, mixed $page = 3, mixed $name = 'lesson.pdf'): array
+{
+    return [['id' => 'f', 'type' => 'frame', 'customData' => ['pdf' => ['asset' => $asset, 'page' => $page, 'name' => $name]]]];
+}
+
+it('accepts a frame naming a page of a ready PDF of this board', function (): void {
+    $pdf = MediaAsset::factory()->create([
+        'workspace_id' => $this->workspace->getKey(), 'owner_type' => Board::class, 'owner_id' => $this->board->getKey(),
+        'kind' => MediaKind::Document, 'mime_type' => 'application/pdf', 'original_filename' => 'a.pdf', 'status' => MediaAssetStatus::Ready,
+    ]);
+
+    wbSaveAs($this->teacher, $this->workspace);
+    wbHold($this->tab);
+
+    wbSave($this->tab, 1, 1, wbScene(wbPdfFrame((string) $pdf->uuid)))->assertOk();
+});
+
+it('refuses a frame whose PDF is not a ready PDF of this board', function (): void {
+    $asset = fn (array $state) => MediaAsset::factory()->create([
+        'workspace_id' => $this->workspace->getKey(), 'owner_type' => Board::class, 'owner_id' => $this->board->getKey(),
+        'kind' => MediaKind::Document, 'mime_type' => 'application/pdf', 'original_filename' => 'a.pdf', ...$state,
+    ]);
+    $pending = $asset(['status' => MediaAssetStatus::Processing, 'ready_at' => null]);
+    $picture = $asset(['mime_type' => 'image/png', 'original_filename' => 'a.png']);
+    $foreign = $asset(['owner_id' => Board::factory()->withPages(1)->create([
+        'workspace_id' => $this->workspace->getKey(), 'owner_user_id' => $this->teacher->getKey(),
+    ])->getKey()]);
+
+    wbSaveAs($this->teacher, $this->workspace);
+    wbHold($this->tab);
+
+    foreach ([$foreign, $pending, $picture] as $bad) {
+        wbSave($this->tab, 1, 1, wbScene(wbPdfFrame((string) $bad->uuid)))->assertStatus(422)->assertJsonPath('code', 'unknown_file');
+    }
+    wbSave($this->tab, 1, 1, wbScene(wbPdfFrame((string) Str::uuid())))->assertStatus(422)->assertJsonPath('code', 'unknown_file');
+});
+
+it('refuses a malformed pdf frame as bad_element', function (mixed $page, mixed $name): void {
+    wbSaveAs($this->teacher, $this->workspace);
+    wbHold($this->tab);
+
+    wbSave($this->tab, 1, 1, wbScene(wbPdfFrame((string) Str::uuid(), $page, $name)))->assertStatus(422)->assertJsonPath('code', 'bad_element');
+})->with([
+    'page 0' => [0, 'a.pdf'],
+    'page 101' => [101, 'a.pdf'],
+    'page as text' => ['three', 'a.pdf'],
+    'page as numeric text' => ['3', 'a.pdf'],
+    'name too long' => [1, str_repeat('a', 256)],
+    'name not a string' => [1, 5],
+]);
+
 it('refuses a page that would take the board past its total', function (): void {
     PlatformSettings::set('whiteboard.max_board_bytes', 400);
     BoardPage::query()->where('id', $this->page->getKey())->update(['scene_bytes' => 10]);

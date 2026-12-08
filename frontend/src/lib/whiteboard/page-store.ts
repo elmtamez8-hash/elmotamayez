@@ -1,4 +1,6 @@
 import { parseScene, type BoardPagePayload } from "@/lib/whiteboard/api";
+import type { PdfRef } from "@/lib/whiteboard/custom-data";
+import { pdfOnFrame } from "@/lib/whiteboard/page-model";
 
 /**
  * The board's pages, restored for the canvas only when first READ.
@@ -130,6 +132,25 @@ export class PageStore<E> extends Map<string, readonly E[]> {
   /** Whether the page was restored already — a thumbnail key may read it only then. */
   isRestored(uuid: string): boolean {
     return super.has(uuid);
+  }
+
+  /** The PDF page a page is (its frame's `customData.pdf`), read without restoring it; null for any other page. */
+  pdfOf(uuid: string): PdfRef | null {
+    const held = this.parsed.get(uuid);
+    // ponytail: a text that never says "pdf" names no PDF — skipped unparsed, so the page list never parses every page.
+    if (typeof held === "string" && !held.includes('"pdf"')) return null;
+    const elements = this.elementsOf(uuid) ?? super.get(uuid); // super: no restore
+    return elements ? pdfOnFrame(elements as Parameters<typeof pdfOnFrame>[0]) : null;
+  }
+
+  /**
+   * Every PDF the pages are pages of (all of them, or those named), each once,
+   * read without restoring a page. A page not arrived yet names none: the caller
+   * asks again for the pages `fill` brings.
+   */
+  pdfAssets(only?: readonly string[]): string[] {
+    const uuids = only ?? [...this.parsed.keys(), ...super.keys()]; // super: no restore
+    return [...new Set(uuids.flatMap((uuid) => this.pdfOf(uuid)?.asset ?? []))];
   }
 
   /** Every picture the pages use (all of them, or those named, in that order), restored or not. */

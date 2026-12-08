@@ -7,6 +7,7 @@ namespace App\Modules\Whiteboard\Support;
 use App\Modules\Media\Enums\MediaAssetStatus;
 use App\Modules\Media\Models\MediaAsset;
 use App\Modules\Whiteboard\Models\Board;
+use Illuminate\Support\Str;
 
 /**
  * What a page document may contain before it is stored (contracts/api.md, FR-028).
@@ -32,6 +33,11 @@ final class SceneValidator
     // can eat it).
     private const LINK = '#^(?:https?://\S+|/(?![/\x5c])[^\s\x5c]*)\z#iD';
 
+    // A frame may name one page of a PDF this board owns: `customData.pdf = {asset, page, name}`.
+    private const PDF_MAX_PAGE = 100;
+
+    private const PDF_MAX_NAME = 255;
+
     private const REFUSED_TYPES = ['embeddable', 'iframe'];
 
     private const FILE_MIMES = ['image/png', 'image/jpeg'];
@@ -55,6 +61,7 @@ final class SceneValidator
 
         $fileIds = array_values(array_filter($document['fileIds'] ?? [], 'is_string'));
         $referenced = [];
+        $pdfAssets = [];
 
         foreach ($document['elements'] as $element) {
             if (! is_array($element) || ! is_string($element['type'] ?? null)) {
@@ -73,6 +80,10 @@ final class SceneValidator
             if ($element['type'] === 'image' && is_string($element['fileId'] ?? null)) {
                 $referenced[] = $element['fileId'];
             }
+
+            if ($element['type'] === 'frame' && is_array($element['customData'] ?? null) && array_key_exists('pdf', $element['customData'])) {
+                $pdfAssets[] = $this->pdfAssetOf($element['customData']['pdf']);
+            }
         }
 
         // Every image names a file the document declares …
@@ -82,6 +93,25 @@ final class SceneValidator
 
         // … and every declared file is a template or a ready picture of this board.
         $assetIds = array_values(array_filter($fileIds, fn (string $id): bool => preg_match(self::TEMPLATE, $id) !== 1));
+
+        // … and every PDF a frame names is a ready PDF of this board too. The lookup is
+        // scoped by the board here: a raw query would not be scoped by anything else.
+        $pdfAssets = array_values(array_unique($pdfAssets));
+
+        if ($pdfAssets !== []) {
+            $pdfs = MediaAsset::query()
+                ->withoutWorkspaceScope()
+                ->where('owner_type', Board::class)
+                ->where('owner_id', $board->getKey())
+                ->where('status', MediaAssetStatus::Ready)
+                ->where('mime_type', 'application/pdf')
+                ->whereIn('uuid', $pdfAssets)
+                ->count();
+
+            if ($pdfs !== count($pdfAssets)) {
+                throw new WhiteboardRefusal('unknown_file');
+            }
+        }
 
         if ($assetIds === []) {
             return;
@@ -99,6 +129,24 @@ final class SceneValidator
         if ($owned !== count(array_unique($assetIds))) {
             throw new WhiteboardRefusal('unknown_file');
         }
+    }
+
+    /**
+     * The asset uuid of a frame's `pdf` marker, or a refusal when the marker is not
+     * exactly `{asset: uuid string, page: int 1..100, name: string ≤ 255}`.
+     *
+     * @throws WhiteboardRefusal
+     */
+    private function pdfAssetOf(mixed $pdf): string
+    {
+        if (! is_array($pdf)
+            || ! is_string($pdf['asset'] ?? null) || ! Str::isUuid($pdf['asset'])
+            || ! is_int($pdf['page'] ?? null) || $pdf['page'] < 1 || $pdf['page'] > self::PDF_MAX_PAGE
+            || ! is_string($pdf['name'] ?? null) || mb_strlen($pdf['name']) > self::PDF_MAX_NAME) {
+            throw new WhiteboardRefusal('bad_element');
+        }
+
+        return $pdf['asset'];
     }
 
     /**
@@ -137,6 +185,11 @@ final class SceneValidator
             // No picture at all: an uploaded one belongs to its board, and a template's picture is
             // drawn by the board that placed it — a colleague's board showed an empty box.
             if ($element['type'] === 'image') {
+                throw new WhiteboardRefusal('unknown_file');
+            }
+
+            // A PDF page names an asset of ONE board; placed on another board it would refuse every later save there.
+            if (is_array($element['customData'] ?? null) && array_key_exists('pdf', $element['customData'])) {
                 throw new WhiteboardRefusal('unknown_file');
             }
         }

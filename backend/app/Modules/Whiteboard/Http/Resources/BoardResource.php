@@ -9,6 +9,7 @@ use App\Modules\Courses\Models\Course;
 use App\Modules\Whiteboard\Models\Board;
 use App\Modules\Whiteboard\Support\BoardLock;
 use App\Modules\Whiteboard\Support\BoardOwnership;
+use App\Modules\Whiteboard\Support\WhiteboardSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -41,6 +42,8 @@ class BoardResource extends JsonResource
             'title' => $board->title,
             'background' => $board->background->value,
             'pages_count' => $board->pages_count,
+            // The screen checks a PDF fits before uploading it; the server still decides.
+            'max_pages' => WhiteboardSettings::maxPagesPerBoard(),
             'course' => $course instanceof Course ? [
                 'uuid' => $course->uuid,
                 'title' => $course->title,

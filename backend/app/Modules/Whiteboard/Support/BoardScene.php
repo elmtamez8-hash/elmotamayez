@@ -38,6 +38,29 @@ final class BoardScene
     }
 
     /**
+     * A page of a PDF this board owns (file mode): a blank page whose frame is
+     * `$screens` pages tall and names its PDF page — `customData.pdf = {asset, page,
+     * name}`, the shape `SceneValidator` accepts (an INT page, never "3").
+     */
+    public static function pdfPage(string $pageUuid, string $background, string $asset, int $page, string $name, int $screens): string
+    {
+        $frame = self::frame($pageUuid);
+        $frame['height'] = $screens * self::PAGE_HEIGHT;
+        $frame['customData'] = [
+            'kind' => 'frame',
+            'v' => 1,
+            'pdf' => ['asset' => $asset, 'page' => $page, 'name' => $name],
+        ];
+
+        return (string) json_encode([
+            'v' => self::VERSION,
+            'elements' => [$frame],
+            'appState' => ['viewBackgroundColor' => self::CANVAS[$background] ?? self::CANVAS['white']],
+            'fileIds' => [],
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    }
+
+    /**
      * A locked frame element as Excalidraw 0.18 writes one. Excalidraw's
      * `restoreElements` fills any field it does not find, so only what the page
      * model depends on is spelled out.

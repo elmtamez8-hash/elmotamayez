@@ -50,8 +50,11 @@ export interface AutosaveDeps {
   onState(state: SaveState): void;
   onConflict(page: string, server: { version: number; scene: string }): void;
   onLockLost(): void;
-  /** A refusal no retry can fix: a 422 code, or `workspace_changed`. */
-  onRefused(code: string): void;
+  /**
+   * A refusal: a page's 422 code (that page is held until its scene changes), or a
+   * board-wide one (`workspace_changed`, 403). `null` once the held page saves again.
+   */
+  onRefused(code: string | null): void;
 }
 
 interface PageSlot {
@@ -65,7 +68,15 @@ interface PageSlot {
   sentHash: number | null;
   inFlight: boolean;
   retry: { rev: number; scene: string; hash: number } | null;
+  /** The page is gone (404): nothing more is saved or drafted for it. */
   stopped: boolean;
+  /** A version conflict waits on the teacher: no PUT, but the device draft keeps every stroke. */
+  conflict: boolean;
+  /**
+   * The server refused this scene's content (422): no PUT until the scene changes —
+   * and, for `scene_too_large`, until it is smaller than the refused one. Drafts go on.
+   */
+  refused: { hash: number; size: number } | null;
   debounce: ReturnType<typeof setTimeout> | null;
   cancelIdle: (() => void) | null;
 }
@@ -100,7 +111,7 @@ export function createAutosave(deps: AutosaveDeps) {
 
   function report(): void {
     const all = [...pages.values()];
-    if (failed) return deps.onState("failed");
+    if (failed || all.some((p) => p.conflict || p.refused)) return deps.onState("failed");
     if (all.some((p) => p.retry !== null)) return deps.onState("offline");
     if (all.some((p) => p.dirty || p.inFlight)) return deps.onState("saving");
     deps.onState(unprotected ? "unprotected" : "saved");
@@ -146,7 +157,8 @@ export function createAutosave(deps: AutosaveDeps) {
   function send(page: string): void {
     const slot = pages.get(page);
     if (!slot || ended || slot.stopped || !holding || slot.inFlight) return;
-    if (!slot.retry && (!slot.dirty || !slot.build)) return;
+    if (slot.conflict || (!slot.retry && (!slot.dirty || !slot.build))) return;
+    if (!slot.retry && slot.refused && (slot.hash === slot.refused.hash || slot.build!().length >= slot.refused.size)) return;
 
     const payload = slot.retry ?? { rev: ++rev, scene: slot.build!(), hash: slot.hash };
     slot.inFlight = true;
@@ -160,6 +172,10 @@ export function createAutosave(deps: AutosaveDeps) {
         slot.retry = null;
         slot.version = answer.version;
         backoff = 1000;
+        if (slot.refused) {
+          slot.refused = null;
+          if (![...pages.values()].some((p) => p.refused)) deps.onRefused(null);
+        }
         if (slot.hash === payload.hash) {
           slot.dirty = false;
           slot.build = null; // saved: let go of the scene (and the page's elements)
@@ -176,8 +192,11 @@ export function createAutosave(deps: AutosaveDeps) {
         const status = error instanceof ApiError ? error.status : 0;
 
         if (code === "version_conflict") {
-          slot.stopped = true;
+          // Paused, never dropped: «إلغاء» in the dialog leaves this page on screen, and
+          // the draft is then the only copy of what the teacher keeps drawing on it.
+          slot.conflict = true;
           slot.retry = null;
+          void writeDraft(page, slot);
           const body = (error as ApiError).body as { version: number; scene: string };
           deps.onConflict(page, { version: body.version, scene: body.scene });
         } else if (code === "lock_lost") {
@@ -194,7 +213,15 @@ export function createAutosave(deps: AutosaveDeps) {
           slot.stopped = true;
           slot.retry = null;
           slot.dirty = false;
-        } else if (code === "workspace_changed" || status === 422 || status === 403) {
+        } else if (status === 422) {
+          // THIS page's content was refused — the rest of the board saves on. A
+          // board-wide stop here once left a teacher drawing for the rest of a lesson
+          // on a board that saved nothing, not even on the device.
+          slot.retry = null;
+          slot.refused = { hash: payload.hash, size: code === "scene_too_large" ? payload.scene.length : Infinity };
+          void writeDraft(page, slot);
+          deps.onRefused(code ?? "422");
+        } else if (code === "workspace_changed" || status === 403) {
           failed = true;
           stopAll();
           deps.onRefused(code ?? String(status));
@@ -223,7 +250,7 @@ export function createAutosave(deps: AutosaveDeps) {
       pages.set(page, {
         version, hash: typeof hash === "number" ? hash : Number.NaN, lazyHash: typeof hash === "number" ? undefined : hash,
         build: null, dirty: false, sentHash: null, inFlight: false,
-        retry: null, stopped: false, debounce: null, cancelIdle: null,
+        retry: null, stopped: false, conflict: false, refused: null, debounce: null, cancelIdle: null,
       });
     },
 
@@ -300,6 +327,7 @@ export function createAutosave(deps: AutosaveDeps) {
       const slot = pages.get(page);
       if (!slot) return;
       slot.stopped = false;
+      slot.conflict = false;
       slot.version = version;
       slot.hash = hash;
       slot.build = build && once(build);
@@ -331,7 +359,7 @@ export function createAutosave(deps: AutosaveDeps) {
           unsaved = true;
           continue;
         }
-        if (!holding || slot.stopped || (!slot.dirty && !slot.retry) || !slot.build) continue;
+        if (!holding || slot.stopped || slot.conflict || slot.refused || (!slot.dirty && !slot.retry) || !slot.build) continue;
         unsaved = true;
         const payload = slot.retry ?? { rev: ++rev, scene: slot.build(), hash: slot.hash };
         // If the page comes back from the back/forward cache, `resume()` resends this

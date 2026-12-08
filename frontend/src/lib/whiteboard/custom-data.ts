@@ -10,8 +10,11 @@
 
 export type TemplateName = "lined" | "grid" | "dotted" | "isometric" | "graph" | "arabic-lines" | "music";
 
+/** A page of a PDF the board holds (`asset` is the file's uuid), for a page that IS that page. */
+export type PdfRef = { asset: string; page: number; name: string };
+
 export type WbCustomData =
-  | { kind: "frame"; v: 1; template?: TemplateName }
+  | { kind: "frame"; v: 1; template?: TemplateName; pdf?: PdfRef }
   | { kind: "doc-background"; v: 1; importUuid: string; page: number }
   | { kind: "template"; v: 1; name: TemplateName }
   | {

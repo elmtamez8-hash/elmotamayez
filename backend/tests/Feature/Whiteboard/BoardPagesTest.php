@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Modules\Media\Enums\MediaAssetStatus;
+use App\Modules\Media\Enums\MediaKind;
+use App\Modules\Media\Models\MediaAsset;
 use App\Modules\Tenancy\Support\PlatformSettings;
 use App\Modules\Tenancy\Support\Roles;
 use App\Modules\Whiteboard\Models\Board;
@@ -11,6 +14,7 @@ use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -201,4 +205,123 @@ it('opens on its first screen with `?scenes=first`: every page and version, the 
         ->and(array_slice(array_column($first, 'scene'), 0, 3))->toBe(array_slice(array_column($whole, 'scene'), 0, 3))
         ->and(array_slice(array_column($first, 'scene'), 3))->toBe([null, null])
         ->and(array_filter(array_column($whole, 'scene'), 'is_null'))->toBe([]);
+});
+
+/*
+| File mode — every page of a PDF in ONE request, each a frame naming its PDF page.
+*/
+
+/** A READY file of a board (this test's board by default). */
+function wbBoardFile(string $mime = 'application/pdf', ?Board $board = null): MediaAsset
+{
+    $board ??= test()->board;
+
+    return MediaAsset::factory()->create([
+        'workspace_id' => $board->workspace_id, 'owner_type' => Board::class, 'owner_id' => $board->getKey(),
+        'kind' => MediaKind::Document, 'mime_type' => $mime, 'original_filename' => 'lesson.pdf', 'status' => MediaAssetStatus::Ready,
+    ]);
+}
+
+/** @param list<int> $screens */
+function wbAddPdf(MediaAsset $file, array $screens, ?string $after = null, ?string $tab = null): TestResponse
+{
+    return test()->postJson(wbUrl('/pdf'), [
+        'tab' => $tab ?? test()->tab, 'after' => $after, 'file' => (string) $file->uuid, 'name' => 'الدرس الأول.pdf', 'screens' => $screens,
+    ]);
+}
+
+it('adds one page per PDF page in one request, in order, after the page named', function (): void {
+    [$a, $b, $c] = wbOrder();
+    $pdf = wbBoardFile();
+
+    $response = wbAddPdf($pdf, [1, 2, 1], $a)->assertCreated();
+    $added = array_column($response->json('data'), 'uuid');
+    $frames = array_map(fn (array $page): array => json_decode((string) $page['scene'], true)['elements'][0], $response->json('data'));
+
+    expect($added)->toHaveCount(3)
+        ->and(wbOrder())->toBe([$a, ...$added, $b, $c])
+        ->and(array_column($response->json('data'), 'position'))->toBe([2, 3, 4])
+        ->and(array_column($frames, 'height'))->toBe([1080, 2160, 1080])
+        ->and(array_column($frames, 'id'))->toBe(array_map(fn (string $u): string => 'frame:'.$u, $added))
+        ->and(array_map(fn (array $f): array => $f['customData']['pdf'], $frames))->toBe([
+            ['asset' => (string) $pdf->uuid, 'page' => 1, 'name' => 'الدرس الأول.pdf'],
+            ['asset' => (string) $pdf->uuid, 'page' => 2, 'name' => 'الدرس الأول.pdf'],
+            ['asset' => (string) $pdf->uuid, 'page' => 3, 'name' => 'الدرس الأول.pdf'],
+        ])
+        ->and($frames[0]['customData']['kind'])->toBe('frame')
+        ->and(DB::table('boards')->where('id', $this->board->id)->value('pages_count'))->toBe(6);
+
+    // The scene the server wrote is one the save accepts back.
+    $this->putJson(wbUrl('/'.$added[1].'/scene'), [
+        'tab' => $this->tab, 'version' => 1, 'client_rev' => 1, 'scene' => (string) $response->json('data.1.scene'),
+    ])->assertOk();
+});
+
+it('refuses the whole file when the board has no room', function (): void {
+    DB::table('boards')->where('id', $this->board->id)->update(['pages_count' => 299]);
+
+    wbAddPdf(wbBoardFile(), [1, 1])->assertStatus(422)->assertJsonPath('code', 'too_many_pages');
+
+    expect(BoardPage::query()->where('board_id', $this->board->id)->count())->toBe(3)
+        ->and(DB::table('boards')->where('id', $this->board->id)->value('pages_count'))->toBe(299);
+});
+
+it('refuses a PDF without the lock, another board\'s PDF, and a picture', function (): void {
+    $other = Board::factory()->withPages(1)->create([
+        'workspace_id' => $this->workspace->getKey(), 'owner_user_id' => $this->teacher->getKey(),
+    ]);
+
+    wbAddPdf(wbBoardFile(), [1], null, (string) Str::uuid())->assertStatus(409)->assertJsonPath('code', 'lock_lost');
+    expect(wbAddPdf(wbBoardFile('application/pdf', $other), [1])->status())->toBeIn([404, 422]);
+    wbAddPdf(wbBoardFile('image/png'), [1])->assertStatus(422)->assertJsonPath('code', 'unknown_file');
+
+    expect(BoardPage::query()->where('board_id', $this->board->id)->count())->toBe(3)
+        ->and(DB::table('boards')->where('id', $this->board->id)->value('pages_count'))->toBe(3);
+});
+
+it('refuses a file of no page, of more than a hundred, or a page of more than twenty screens', function (array $screens, string $key): void {
+    wbAddPdf(wbBoardFile(), $screens)->assertStatus(422)->assertJsonValidationErrors($key);
+    expect(BoardPage::query()->where('board_id', $this->board->id)->count())->toBe(3);
+})->with([
+    'none' => [[], 'screens'],
+    'a hundred and one' => [array_fill(0, 101, 1), 'screens'],
+    'twenty-one screens' => [[1, 21], 'screens.1'],
+    'zero screens' => [[0], 'screens.0'],
+]);
+
+it('opens the PDF transaction with the gate', function (): void {
+    $pdf = wbBoardFile();
+    $firsts = [];
+    $armed = false;
+    Event::listen(TransactionBeginning::class, function () use (&$armed): void {
+        $armed = true;
+    });
+    DB::listen(function (QueryExecuted $query) use (&$armed, &$firsts): void {
+        if ($armed) {
+            $firsts[] = $query->sql;
+            $armed = false;
+        }
+    });
+
+    wbAddPdf($pdf, [1, 1])->assertCreated();
+
+    expect($firsts)->toHaveCount(1)->and($firsts[0])->toStartWith('UPDATE boards SET pages_count');
+});
+
+it('copies a PDF page pointing at the same file and page', function (): void {
+    $pdf = wbBoardFile();
+    $source = wbAddPdf($pdf, [1, 1])->assertCreated()->json('data.1');
+
+    $copy = $this->postJson(wbUrl(), ['tab' => $this->tab, 'duplicate_of' => $source['uuid']])->assertCreated();
+    $frame = json_decode((string) $copy->json('scene'), true)['elements'][0];
+
+    expect($frame['id'])->toBe('frame:'.$copy->json('uuid'))
+        ->and($frame['customData']['pdf'])->toBe(['asset' => (string) $pdf->uuid, 'page' => 2, 'name' => 'الدرس الأول.pdf']);
+});
+
+it('tells the screen the board\'s page ceiling', function (): void {
+    PlatformSettings::set('whiteboard.max_pages_per_board', 40);
+
+    $this->getJson('/api/v1/boards/'.$this->board->uuid)->assertOk()->assertJsonPath('max_pages', 40);
+    expect(collect($this->getJson('/api/v1/boards')->json('data'))->firstWhere('uuid', (string) $this->board->uuid)['max_pages'])->toBe(40);
 });

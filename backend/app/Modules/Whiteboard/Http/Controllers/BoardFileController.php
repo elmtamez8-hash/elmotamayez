@@ -53,8 +53,8 @@ class BoardFileController extends Controller
     }
 
     /**
-     * The bytes of a READY picture only — an imported original (a PDF) or an
-     * upload still pending reads as missing, exactly like another board's file.
+     * The bytes of a READY picture or PDF only — an upload still pending or any
+     * other type reads as missing, exactly like another board's file.
      */
     public function show(Board $board, string $file, MediaProviderResolver $providers): StreamedResponse
     {
@@ -65,7 +65,7 @@ class BoardFileController extends Controller
         abort_if(
             $asset === null || $path === null
             || $asset->status !== MediaAssetStatus::Ready
-            || ! in_array($asset->mime_type, CompleteBoardFile::MIMES, true),
+            || ! in_array($asset->mime_type, CompleteBoardFile::DOCUMENT_MIMES, true),
             404,
         );
 
