@@ -42,9 +42,11 @@ vi.mock("@/lib/cohorts", () => ({
   manageCohorts: { list: (uuid: string) => cohortList(uuid) },
 }));
 
+const apiGet = vi.fn();
+
 vi.mock("@/lib/api", () => ({
   api: {
-    get: () => Promise.resolve({ data: [{ uuid: "c-1", title: "رياضيات ٣ث" }] }),
+    get: (path: string) => apiGet(path),
   },
   fieldErrors: () => ({}),
 }));
@@ -68,6 +70,7 @@ beforeEach(() => {
   list.mockResolvedValue({ data: [] });
   create.mockResolvedValue({});
   cohortList.mockResolvedValue({ data: [] });
+  apiGet.mockResolvedValue({ data: [{ uuid: "c-1", title: "رياضيات ٣ث" }] });
 });
 
 /** Fill the one-off form far enough that only the group is missing. */
@@ -374,6 +377,50 @@ describe("a press before the form is complete says what is missing", () => {
     expect(screen.getAllByText(/اختر الكورس من الحقل أعلى الصفحة/).length).toBeGreaterThan(0);
     expect(screen.getAllByText("اكتب عنوان الحصة.").length).toBeGreaterThan(0);
     expect(screen.getAllByText("اختر موعد البدء.").length).toBeGreaterThan(0);
+  });
+});
+
+describe("a teacher with no course yet", () => {
+  it("is told before filling the forms, and the press names the cause", async () => {
+    apiGet.mockResolvedValue({ data: [] });
+    mockUser = { uuid: "u-1", teacher_profile_uuid: "p-1", permissions: ["courses.create"] };
+
+    render(<ManageSessionsPage />);
+
+    expect(await screen.findByText("لا كورس لديك بعد")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "أنشئ كورساً" }).getAttribute("href")).toBe("/manage/courses/new");
+
+    await userEvent.click(screen.getByRole("button", { name: "إنشاء الحصة" }));
+
+    expect(create).not.toHaveBeenCalled();
+    expect(screen.queryByText(/اختر الكورس من الحقل أعلى الصفحة/)).toBeNull();
+    expect(screen.getAllByText(/أنشئ كورساً أولاً/).length).toBeGreaterThan(0);
+  });
+
+  it("says nothing about courses while the list is still loading", async () => {
+    apiGet.mockReturnValue(new Promise(() => {}));
+
+    render(<ManageSessionsPage />);
+    await waitFor(() => expect(list).toHaveBeenCalled());
+
+    expect(screen.queryByText("لا كورس لديك بعد")).toBeNull();
+  });
+});
+
+describe("a created session is confirmed and shown", () => {
+  it("says so and switches the list to the upcoming range", async () => {
+    await fillOneOff("1");
+    await userEvent.click(screen.getByRole("button", { name: "إنشاء الحصة" }));
+
+    expect(await screen.findByText("تمّ إنشاء الحصة")).toBeTruthy();
+
+    // The default view is today only, where a session for tomorrow is invisible.
+    await waitFor(() => {
+      const last = list.mock.calls.at(-1)?.[0] as { from?: string; to?: string };
+
+      expect(last.from).toBeDefined();
+      expect(last.to).toBeUndefined();
+    });
   });
 });
 
