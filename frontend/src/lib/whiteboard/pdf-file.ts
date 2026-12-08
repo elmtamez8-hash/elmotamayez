@@ -141,43 +141,67 @@ export function renderQueue() {
       waiting = [];
       for (const job of refused) job.reject(new Error("The PDF was closed."));
     },
+    /** Refuses the jobs still waiting whose key matches; one drawing is left alone. */
+    drop(match: (key: string) => boolean): void {
+      const refused = waiting.filter((job) => match(job.key));
+      waiting = waiting.filter((job) => !match(job.key));
+      for (const job of refused) job.reject(new Error("The drawing is no longer wanted."));
+    },
     waiting: () => waiting.length,
   };
 }
+
+/**
+ * ⚠️ ONE QUEUE FOR EVERY PDF OF THE TAB, not one per file: a board with three PDFs
+ * drew three pages at once — the ~320 MB of canvases `renderQueue` exists to avoid.
+ */
+const drawings = renderQueue();
+let opened = 0;
 
 /**
  * Open once per file, on the worker `pdf-pages.ts` already builds. `bytes`
  * answers the file's bytes (null when they are gone) and runs on first use.
  */
 export function loadPdf(bytes: () => Promise<Blob | null>) {
-  let opened: ReturnType<typeof openPdf> | null = null;
+  const id = `${++opened}:`; // this file's jobs in the shared queue
+  let doc: ReturnType<typeof openPdf> | null = null;
+  // The bytes, kept only until the file opens: a failed OPEN tries again without
+  // downloading 20 MB again; a failed download is asked again.
+  let download: Promise<Blob> | null = null;
   let destroyed = false;
-  const drawings = renderQueue();
+  const fetchBytes = () => {
+    download ??= bytes().then((blob) => {
+      if (!blob) throw new Error("The PDF file is not available.");
+      return blob;
+    });
+    download.catch(() => (download = null));
+    return download;
+  };
   const open = () => {
     // Closed: nothing reopens it (a queued thumbnail must not download the file again).
     if (destroyed) return Promise.reject(new Error("The PDF was closed."));
-    if (!opened) {
-      const attempt = (async () => {
-        const blob = await bytes();
-        if (!blob) throw new Error("The PDF file is not available.");
-        return openPdf(new Uint8Array(await blob.arrayBuffer()));
-      })();
-      opened = attempt;
-      // A failed open is tried again by the next ask.
-      attempt.catch(() => {
-        if (opened === attempt) opened = null;
-      });
+    if (!doc) {
+      const attempt = (async () => openPdf(new Uint8Array(await (await fetchBytes()).arrayBuffer())))();
+      doc = attempt;
+      attempt.then(
+        () => (download = null),
+        // A failed open is tried again by the next ask.
+        () => {
+          if (doc === attempt) doc = null;
+        },
+      );
     }
-    return opened;
+    return doc;
   };
 
   return {
     /** Frees the document (the worker stays: it is the tab's). */
     async destroy(): Promise<void> {
       destroyed = true;
-      drawings.close();
-      const current = opened;
-      opened = null;
+      drawings.drop((key) => key.startsWith(id));
+      download = null;
+      const current = doc;
+      doc = null;
       if (current) await current.then(({ task }) => task.destroy(), () => undefined);
     },
 
@@ -197,12 +221,26 @@ export function loadPdf(bytes: () => Promise<Blob | null>) {
      * `renderWidth`'s pixel cap. Drawn through the file's one queue (`renderQueue`).
      */
     page(n: number, width: number, first = false): Promise<Blob> {
-      return drawings.add(`${n}:${width}`, () => draw(n, width), first);
+      if (destroyed) return Promise.reject(new Error("The PDF was closed."));
+      return drawings.add(`${id}${n}:${width}`, () => draw(n, width), first);
     },
 
     /** The drawing of page `n` at `width`, if still waiting, goes next. */
     promote(n: number, width: number): void {
-      drawings.promote(`${n}:${width}`);
+      drawings.promote(`${id}${n}:${width}`);
+    },
+
+    /**
+     * Drawings at `width` still waiting for a page not in `pages` are dropped: a
+     * teacher turning pages fast queued five 16-megapixel drawings per turn, and
+     * the queue drew every one of them before the page now shown.
+     */
+    keepOnly(width: number, pages: ReadonlySet<number>): void {
+      drawings.drop((key) => {
+        if (!key.startsWith(id)) return false;
+        const [n, w] = key.slice(id.length).split(":").map(Number);
+        return w === width && !pages.has(n);
+      });
     },
   };
 

@@ -746,9 +746,14 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
     const near = board.pages
       .slice(Math.max(0, pageIndex - PICTURE_REACH), pageIndex + PICTURE_REACH + 1)
       .filter((page) => page.uuid !== shown);
-    if (shownPdf) pdfShown.page(shownPdf.asset, shownPdf.page, PDF_SHOWN_WIDTH, true).catch(() => undefined);
     // `pdfOf`, never `get`: reading a neighbour's PDF must not restore the page.
-    for (const ref of near.map((page) => pages.current.pdfOf(page.uuid))) if (ref) pdfShown.page(ref.asset, ref.page, PDF_SHOWN_WIDTH).catch(() => undefined);
+    const refs = near.map((page) => pages.current.pdfOf(page.uuid)).filter((ref) => ref !== null);
+    // What the last page wanted and this one does not is dropped before it is drawn.
+    const wanted = new Map<string, Set<number>>();
+    for (const ref of shownPdf ? [shownPdf, ...refs] : refs) wanted.set(ref.asset, (wanted.get(ref.asset) ?? new Set()).add(ref.page));
+    for (const [asset, file] of pdfFiles.current.files) file.keepOnly(PDF_SHOWN_WIDTH, wanted.get(asset) ?? new Set());
+    if (shownPdf) pdfShown.page(shownPdf.asset, shownPdf.page, PDF_SHOWN_WIDTH, true).catch(() => undefined);
+    for (const ref of refs) pdfShown.page(ref.asset, ref.page, PDF_SHOWN_WIDTH).catch(() => undefined);
   }, [board, pageIndex, shownPdf, pdfShown]);
 
   /** Keep what is on screen in the page map before anything replaces it. */

@@ -280,6 +280,22 @@ describe("renderQueue — one drawing at a time per PDF", () => {
     await flush();
     expect(queue.waiting()).toBe(0);
   });
+
+  it("drops only the waiting drawings asked for, never the one drawing", async () => {
+    const queue = renderQueue();
+    const hold = gate();
+    const running = queue.add("a:1", async () => {
+      await hold.shut;
+      return new Blob(["1"]);
+    });
+    const stale = queue.add("a:2", vi.fn(async () => new Blob(["2"])));
+    const kept = queue.add("b:2", async () => new Blob(["b"]));
+    queue.drop((key) => key.startsWith("a:"));
+    await expect(stale).rejects.toThrow();
+    hold.open();
+    await expect(running).resolves.toBeInstanceOf(Blob);
+    await expect(kept).resolves.toBeInstanceOf(Blob);
+  });
 });
 
 describe("a PDF page carries no template", () => {
