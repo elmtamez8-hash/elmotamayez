@@ -14,6 +14,7 @@ use App\Modules\Whiteboard\Support\WhiteboardRefusal;
 use App\Modules\Whiteboard\Support\WhiteboardSettings;
 use App\Shared\Actions\Action;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -84,8 +85,13 @@ final class SaveBoardScene extends Action
         // Zero rows: work out which of the three it was, from what is stored NOW.
         $stored = DB::table('board_pages')->where('id', $page->getKey())->first(['version', 'scene', 'client_tab', 'client_rev']);
 
-        if ($stored !== null
-            && $stored->client_tab === $data->tab
+        // The page was deleted (another tab, or a delete racing this save): a 404, which
+        // the autosave reads as «stop saving this page» — never a conflict with an empty copy.
+        if ($stored === null) {
+            throw (new ModelNotFoundException)->setModel(BoardPage::class, [$page->getKey()]);
+        }
+
+        if ($stored->client_tab === $data->tab
             && (int) $stored->client_rev === $data->clientRev
             && (int) $stored->version === $data->version + 1) {
             return ['version' => (int) $stored->version, 'client_rev' => $data->clientRev];
@@ -103,8 +109,8 @@ final class SaveBoardScene extends Action
         }
 
         throw new WhiteboardRefusal('version_conflict', [
-            'version' => (int) ($stored->version ?? 0),
-            'scene' => (string) ($stored->scene ?? ''),
+            'version' => (int) $stored->version,
+            'scene' => (string) $stored->scene,
         ]);
     }
 }

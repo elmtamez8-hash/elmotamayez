@@ -10,6 +10,7 @@ use App\Modules\Whiteboard\Models\BoardPage;
 use App\Modules\Whiteboard\Support\BoardLock;
 use App\Modules\Whiteboard\Support\BoardPageGate;
 use App\Shared\Actions\Action;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -30,7 +31,12 @@ final class DeleteBoardPage extends Action
             $this->gate->close($board, 1);
             $this->lock->assertHeldBy($board, (int) $actor->getKey(), $tab);
 
-            $page->delete();
+            // ⚠️ COUNTED: two deletes of one page both pass the route's lookup, and the
+            // second one's `close()` above must be undone, or `pages_count` drops below
+            // the real count. The throw rolls the transaction back.
+            if (BoardPage::query()->withoutWorkspaceScope()->whereKey($page->getKey())->delete() === 0) {
+                throw (new ModelNotFoundException)->setModel(BoardPage::class, [$page->getKey()]);
+            }
 
             $this->gate->place($board, array_values(array_map('intval',
                 BoardPage::query()->where('board_id', $board->getKey())->orderBy('position')->pluck('id')->all(),
