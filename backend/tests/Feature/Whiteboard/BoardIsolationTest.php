@@ -43,6 +43,7 @@ function wbDoors(): array
         ['POST', '/api/v1/boards/{board}/pages', ['tab' => WB_TAB]],
         ['PUT', '/api/v1/boards/{board}/pages/order', ['tab' => WB_TAB, 'pages' => ['{page}']]],
         ['DELETE', '/api/v1/boards/{board}/pages/{page}', ['tab' => WB_TAB]],
+        ['POST', '/api/v1/boards/{board}/pages/pdf', ['tab' => WB_TAB, 'file' => '{file}', 'name' => 'a.pdf', 'screens' => [1]]],
         ['POST', '/api/v1/boards/{board}/files', ['tab' => WB_TAB, 'filename' => 'a.png', 'size' => 10]],
         ['POST', '/api/v1/boards/{board}/files/{file}/complete', []],
         ['GET', '/api/v1/boards/{board}/files/{file}', []],
@@ -91,7 +92,7 @@ function wbCall(string $method, string $uri, array $body, User $as, ?Workspace $
     // Past the workspace scope: the caller here is often from another workspace.
     $page = (string) DB::table('board_pages')->where('board_id', test()->board->id)->value('uuid');
 
-    $body = json_decode(str_replace('{page}', $page, (string) json_encode($body)), true);
+    $body = json_decode(str_replace(['{page}', '{file}'], [$page, (string) test()->file->uuid], (string) json_encode($body)), true);
     $uri = str_replace('{file}', (string) test()->file->uuid, $uri);
 
     return test()->json($method, str_replace(['{board}', '{page}'], [(string) test()->board->uuid, $page], $uri), $body)->status();

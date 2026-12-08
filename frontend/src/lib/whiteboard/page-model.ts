@@ -1,4 +1,4 @@
-import type { TemplateName } from "@/lib/whiteboard/custom-data";
+import type { PdfRef, TemplateName } from "@/lib/whiteboard/custom-data";
 /**
  * The board's page: a fixed 16:9 frame, fitted to the window, with streaming defaults.
  *
@@ -157,7 +157,17 @@ type Element = { type: string; isDeleted?: boolean; customData?: Record<string, 
 /** The template a page uses: a name on its frame (`customData.template`). */
 export function templateOnFrame(elements: readonly Element[]): TemplateName | null {
   const frame = elements.find((e) => e.type === "frame" && !e.isDeleted);
+  // A PDF page carries no template: one stored by an older build is not read
+  // (not shown chosen, not carried to a new page, not exported).
+  if (frame?.customData?.pdf) return null;
   return ((frame?.customData?.template as TemplateName | undefined) ?? null);
+}
+
+/** The PDF page a page is, named on its frame (`customData.pdf`); null for any other page. */
+export function pdfOnFrame(elements: readonly Element[]): PdfRef | null {
+  const frame = elements.find((e) => e.type === "frame" && !e.isDeleted);
+  const pdf = frame?.customData?.pdf as Partial<PdfRef> | undefined;
+  return pdf && typeof pdf.asset === "string" && typeof pdf.page === "number" && Number.isInteger(pdf.page) && pdf.page >= 1 && pdf.page <= 100 && typeof pdf.name === "string" ? (pdf as PdfRef) : null;
 }
 
 /**

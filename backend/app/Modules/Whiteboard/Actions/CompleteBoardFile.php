@@ -11,13 +11,17 @@ use App\Shared\Actions\Action;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
- * Settle a board picture's upload: PNG or JPEG, nothing else — decided by
+ * Settle a board file's upload: PNG, JPEG or PDF, nothing else — decided by
  * `CompleteMediaUpload` from the bytes, not the name. Only THIS board's asset
  * answers; any other reads as missing.
  */
 final class CompleteBoardFile extends Action
 {
+    /** What may be placed on a page as a picture. */
     public const MIMES = ['image/png', 'image/jpeg'];
+
+    /** What a board's file may be: a picture, or a whole PDF for file mode (a PDF is never a picture). */
+    public const DOCUMENT_MIMES = ['image/png', 'image/jpeg', 'application/pdf'];
 
     public function __construct(private readonly CompleteMediaUpload $complete) {}
 
@@ -29,7 +33,7 @@ final class CompleteBoardFile extends Action
             throw new ModelNotFoundException('لم نجد الملف. أعد رفعه.');
         }
 
-        return $this->complete->handle($asset, self::MIMES);
+        return $this->complete->handle($asset, self::DOCUMENT_MIMES);
     }
 
     public static function find(Board $board, string $assetUuid): ?MediaAsset

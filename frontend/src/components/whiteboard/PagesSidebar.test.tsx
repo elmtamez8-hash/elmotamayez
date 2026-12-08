@@ -93,6 +93,13 @@ describe("PagesSidebar", () => {
     expect(p.onAdd).toHaveBeenCalledWith("b");
   });
 
+  it("names a PDF page under its picture by the file and the page, in Latin digits", () => {
+    render(<PagesSidebar {...props({ pages: [{ uuid: "a", version: 1, pdf: { name: "book", page: 12 } }, { uuid: "b", version: 1 }] })} />);
+
+    expect(screen.getByText("book · 12")).toBeTruthy();
+    expect(document.querySelectorAll("[data-pdf-label]")).toHaveLength(1);
+  });
+
   it("offers no change to a reader, and no delete for the last page", () => {
     const { rerender } = render(<PagesSidebar {...props({ canEdit: false })} />);
     expect(screen.queryByRole("button", { name: "صفحة جديدة" })).toBeNull();

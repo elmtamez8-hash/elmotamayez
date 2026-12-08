@@ -19,6 +19,7 @@ import type { ExcalidrawElement, ExcalidrawFrameElement } from "@excalidraw/exca
 import type { AppState, BinaryFileData, DataURL, ExcalidrawImperativeAPI, LibraryItem, NormalizedZoomValue } from "@excalidraw/excalidraw/types";
 
 import { injectFontsIntoSvg } from "@/lib/whiteboard/arabic-font";
+import { pdfPageId, pdfPageOf } from "@/lib/whiteboard/pdf-file";
 import { paintTemplate, templateFileId, type TemplateName } from "@/lib/whiteboard/templates";
 import type { Pen } from "@/lib/whiteboard/pens";
 import { recognise } from "@/lib/whiteboard/magic-pen";
@@ -31,6 +32,7 @@ import {
   STREAM_DEFAULTS,
   fitViewport,
   migrateTemplatePictures,
+  pdfOnFrame,
   templateOnFrame,
   recolorForBackground,
   screenAt,
@@ -165,7 +167,8 @@ export type ExportKind = "png" | "jpg" | "svg";
 
 /**
  * Every picture a page needs drawn on its own: its pictures and its template's
- * (the template goes in AS pictures, `withTemplateImages`).
+ * (the template goes in AS pictures, `withTemplateImages`). Not a PDF page's:
+ * that one is drawn from the file for each export and never kept (BoardCanvas).
  */
 export function pagePictureIds(elements: readonly BoardElement[]): string[] {
   return pictureIds(withTemplateImages(elements.filter((element) => !element.isDeleted)));
@@ -176,8 +179,8 @@ export function pagePictureIds(elements: readonly BoardElement[]): string[] {
  * the canvas is not touched, so any page is drawn, not only the one shown.
  * JPEG at 1920 wide: a 100-page board stays a file a phone opens.
  */
-export function pageImage(elements: readonly BoardElement[], pictures: PictureData[], background: BoardBackground): Promise<Blob> {
-  const live = withTemplateImages(elements.filter((element) => !element.isDeleted));
+export function pageImage(elements: readonly BoardElement[], pictures: PictureData[], background: BoardBackground, pdfSize: PdfSize | null = null): Promise<Blob> {
+  const live = withPdfImages(withTemplateImages(elements.filter((element) => !element.isDeleted)), pdfSize);
   return exportToBlob({
     elements: live,
     files: Object.fromEntries(binaryFiles(pictures).map((file) => [file.id, file])),
@@ -188,11 +191,18 @@ export function pageImage(elements: readonly BoardElement[], pictures: PictureDa
   });
 }
 
-export async function exportPage(api: BoardApi, kind: ExportKind, background: BoardBackground): Promise<Blob> {
+export async function exportPage(
+  api: BoardApi,
+  kind: ExportKind,
+  background: BoardBackground,
+  pdfSize: PdfSize | null = null,
+  extra: PictureData[] = [],
+): Promise<Blob> {
   // The template's picture must already be in the canvas's files (the caller adds it).
-  const elements = withTemplateImages(api.getSceneElements());
+  const elements = withPdfImages(withTemplateImages(api.getSceneElements()), pdfSize);
   const appState = { exportBackground: true, viewBackgroundColor: BACKGROUNDS[background].canvas };
-  const files = api.getFiles();
+  // `extra` (a PDF page's picture) is for this file only: never added to the canvas, which keeps what it is given.
+  const files = { ...api.getFiles(), ...Object.fromEntries(binaryFiles(extra).map((file) => [file.id, file])) };
   const exportingFrame = pageFrame(elements);
 
   if (kind === "png") {
@@ -232,7 +242,8 @@ export function sceneVersion(elements: readonly BoardElement[]): number {
  * — the files they reference by id, and the one app-state field a page carries.
  */
 export function pageDocument(elements: readonly BoardElement[], background: BoardBackground): string {
-  const live = elements.filter((element) => !element.isDeleted);
+  // A PDF page's picture is drawn at export time only; it is never stored.
+  const live = elements.filter((element) => !element.isDeleted && !(element.type === "image" && element.fileId && pdfPageOf(element.fileId)));
   const fileIds = [...new Set(live.flatMap((element) => (element.type === "image" && element.fileId ? [element.fileId] : [])))];
 
   return JSON.stringify({ v: 1, elements: live, appState: { viewBackgroundColor: BACKGROUNDS[background].canvas }, fileIds });
@@ -243,8 +254,8 @@ export function pageDocument(elements: readonly BoardElement[], background: Boar
  * in memory — no request, no stored thumbnail (R-07). Its pictures are passed IN, never added to the
  * canvas: scrolling the pages of a 100-page PDF used to load all 100 into it.
  */
-export async function pageThumbnail(elements: readonly BoardElement[], pictures: PictureData[], background: BoardBackground): Promise<string> {
-  const live = elements.filter((element) => !element.isDeleted);
+export async function pageThumbnail(elements: readonly BoardElement[], pictures: PictureData[], background: BoardBackground, pdfSize: PdfSize | null = null): Promise<string> {
+  const live = withPdfImages(elements.filter((element) => !element.isDeleted), pdfSize);
   const drawing = await exportToCanvas({
     elements: live,
     files: Object.fromEntries(binaryFiles(pictures).map((file) => [file.id, file])),
@@ -537,7 +548,8 @@ export function setPageTemplate(
 ): void {
   const elements = api.getSceneElementsIncludingDeleted();
   const frame = pageFrame(elements);
-  if (!frame || frameTemplate(elements) === name) return;
+  // A page that IS a PDF page takes no template: choosing one does nothing.
+  if (!frame || frame.customData?.pdf || frameTemplate(elements) === name) return;
   const customData = { ...(frame.customData ?? { kind: "frame", v: 1 }) } as Record<string, unknown>;
   if (name === null) delete customData.template;
   else customData.template = name;
@@ -575,6 +587,36 @@ function withTemplateImages(elements: readonly BoardElement[]): readonly BoardEl
   return [...Array.from({ length: screensIn(frame.height) }, (_, screen) => templateImage(frame, name, screen)), ...elements];
 }
 
+
+/** A PDF page's own shape (any unit: only the ratio is used). */
+export type PdfSize = { width: number; height: number };
+
+/**
+ * The page of a PDF as a picture under everything, for an export or a thumbnail:
+ * top-aligned in the frame, as wide as it, and as tall as the PDF page's own
+ * shape makes it at that width (never stretched to the frame, which is whole
+ * screens). Without the page's `size` nothing is added. Never saved —
+ * `pageDocument` skips it.
+ */
+export function withPdfImages(elements: readonly BoardElement[], size: PdfSize | null): readonly BoardElement[] {
+  const frame = pageFrame(elements);
+  const pdf = pdfOnFrame(elements);
+  if (!frame || !pdf || !size) return elements;
+  const [image] = convertToExcalidrawElements([
+    {
+      type: "image",
+      fileId: pdfPageId(pdf) as BinaryFileData["id"],
+      x: frame.x,
+      y: frame.y,
+      width: frame.width,
+      height: Math.round((size.height * frame.width) / Math.max(1, size.width)),
+      status: "saved",
+      locked: true,
+      frameId: frame.id,
+    },
+  ]);
+  return [image as BoardElement, ...elements];
+}
 
 /** How many screens the page shown holds. */
 export function pageScreens(api: BoardApi): number {

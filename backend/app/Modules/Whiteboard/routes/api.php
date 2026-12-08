@@ -40,6 +40,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::put('/boards/{board}/pages/{page}/scene', [BoardPageController::class, 'scene']);
         // Before the {page} routes: `order` is not a page uuid.
         Route::post('/boards/{board}/pages', [BoardPageController::class, 'store']);
+        Route::post('/boards/{board}/pages/pdf', [BoardPageController::class, 'pdf']);
         Route::put('/boards/{board}/pages/order', [BoardPageController::class, 'order']);
         Route::delete('/boards/{board}/pages/{page}', [BoardPageController::class, 'destroy']);
     });

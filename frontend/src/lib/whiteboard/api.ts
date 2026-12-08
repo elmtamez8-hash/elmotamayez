@@ -20,6 +20,8 @@ export interface BoardSummary {
   title: string;
   background: BoardBackground;
   pages_count: number;
+  /** The most pages the board may hold. */
+  max_pages: number;
   course: { uuid: string; title: string; deleted: boolean } | null;
   lesson: { uuid: string; title: string } | null;
   /** Story 7: the live class it is opened from. */
@@ -128,6 +130,10 @@ export const boards = {
 
   addPage: (uuid: string, body: { tab: string; after?: string; duplicate_of?: string }) =>
     api.post<BoardPagePayload>(`/boards/${uuid}/pages`, body),
+
+  /** Every page of a PDF already stored for this board, in one request (`file` is its asset uuid). */
+  addPdfPages: (uuid: string, body: { tab: string; after?: string; file: string; name: string; screens: number[] }) =>
+    api.post<{ data: BoardPagePayload[] }>(`/boards/${uuid}/pages/pdf`, body).then((answer) => answer.data),
 
   reorderPages: (uuid: string, tab: string, pages: string[]) =>
     api.put<{ pages: { uuid: string; position: number }[] }>(`/boards/${uuid}/pages/order`, { tab, pages }),

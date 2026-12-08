@@ -6,9 +6,9 @@ import { WB } from "@/lib/whiteboard/strings";
 /** Where an import the teacher started stands, as the panel shows it. */
 export type ImportView =
   | { phase: "idle" }
-  | { phase: "reading" }
-  | { phase: "converting"; page: number; total: number }
-  | { phase: "done"; pages: number; capped?: number }
+  | { phase: "reading"; note?: string }
+  | { phase: "converting"; page: number; total: number; note?: string }
+  | { phase: "done"; pages: number; capped?: number; note?: string }
   | { phase: "failed"; message: string };
 
 /**
@@ -41,6 +41,8 @@ export function ImportStatus({ view }: { view: ImportView }) {
   }
   return (
     <p role="status" className="text-xs">
+      {/* Why a PDF is being added as pictures: kept beside every step of that import. */}
+      {view.note && `${view.note} `}
       {view.phase === "reading" && WB.importing.reading}
       {view.phase === "converting" && WB.importing.converting(view.page, view.total)}
       {view.phase === "done" && WB.importing.done(view.pages)}
