@@ -28,6 +28,7 @@ import { manageCohorts, type CohortOption } from "@/lib/cohorts";
 import { userMessage } from "@/lib/errors";
 import { useAuth } from "@/lib/auth-context";
 import { can, P } from "@/lib/permissions";
+import { formatSessionTime } from "@/lib/session-format";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 
 /** The local date, as `YYYY-MM-DD`. */
@@ -219,6 +220,9 @@ export default function ManageSessionsPage() {
    */
   const [courseUuid, setCourseUuid] = useState("");
   const [courseList, setCourseList] = useState<Course[]>([]);
+  // «No courses» is said only once the list has answered — not on the first paint.
+  const [coursesLoaded, setCoursesLoaded] = useState(false);
+  const noCourses = coursesLoaded && courseList.length === 0;
   const [generating, setGenerating] = useState(false);
   const [result, setResult] = useState<GenerateResult | null>(null);
   const [error, setError] = useState("");
@@ -243,6 +247,9 @@ export default function ManageSessionsPage() {
   const [creating, setCreating] = useState(false);
   const [oneOffError, setOneOffError] = useState("");
   const [oneOffErrors, setOneOffErrors] = useState<Record<string, string>>({});
+  // The start of the session just created — the list below may be filtered to a
+  // day it is not on, so without this a 201 looked exactly like nothing happening.
+  const [createdAt, setCreatedAt] = useState("");
 
   // Loaded once. A failure here leaves the pickers empty and the buttons
   // disabled, which is the honest state — it must not blank the calendar below.
@@ -254,7 +261,10 @@ export default function ManageSessionsPage() {
 
     api
       .get<{ data: Course[] }>("/courses?per_page=200")
-      .then((response) => setCourseList(response.data))
+      .then((response) => {
+        setCourseList(response.data);
+        setCoursesLoaded(true);
+      })
       .catch(() => setCourseList([]));
   }, []);
 
@@ -311,6 +321,7 @@ export default function ManageSessionsPage() {
   const createOne = async () => {
     setOneOffError("");
     setOneOffErrors({});
+    setCreatedAt("");
 
     /*
       ⛔ THE BUTTON USED TO BE GREY UNTIL EVERY FIELD WAS FULL, AND SAID NOTHING
@@ -322,7 +333,11 @@ export default function ManageSessionsPage() {
     */
     const missing: Record<string, string> = {};
 
-    if (courseUuid === "") missing.course_uuid = "اختر الكورس من الحقل أعلى الصفحة.";
+    if (courseUuid === "") {
+      missing.course_uuid = noCourses
+        ? "لا كورس لديك بعد — أنشئ كورساً أولاً، فالحصة تتبع كورساً."
+        : "اختر الكورس من الحقل أعلى الصفحة.";
+    }
     if (oneOff.title.trim() === "") missing.title = "اكتب عنوان الحصة.";
     if (oneOff.startsAt === "") missing.starts_at = "اختر موعد البدء.";
     if (Number(oneOff.seats) > 1 && oneOff.cohortUuid === "") {
@@ -345,6 +360,7 @@ export default function ManageSessionsPage() {
     setCreating(true);
 
     const seats = Number(oneOff.seats);
+    const startsAt = localDateTimeToIso(oneOff.startsAt, zone);
 
     try {
       await classSessions.create({
@@ -360,13 +376,16 @@ export default function ManageSessionsPage() {
         // ⚠️ CONVERTED, NEVER SENT RAW. The input's value is a naive wall clock
         // and the API runs on UTC, so the string alone moved a lesson by the
         // operator's own offset — three hours, on the screen that schedules it.
-        starts_at: localDateTimeToIso(oneOff.startsAt, zone),
+        starts_at: startsAt,
         duration_minutes: Number(oneOff.duration),
         seats_total: seats,
       });
 
       setOneOff({ title: "", startsAt: "", duration: "60", seats: "1", cohortUuid: "" });
-      load();
+      setCreatedAt(startsAt);
+      // Show the upcoming range so the new session is in the list; the filter
+      // change reloads it. ponytail: a session created in the past is not shown.
+      setFilters((current) => SHORTCUTS.upcoming.apply(current));
     } catch (err: unknown) {
       setOneOffErrors(fieldErrors(err));
       setOneOffError(userMessage(err));
@@ -405,6 +424,21 @@ export default function ManageSessionsPage() {
           الحقل — وهذا هو سببُ الشبكتَينِ بدلَ `md:col-span-2`.
         */}
         <div className="space-y-4">
+          {/* Every session belongs to a course (its price lives there), so with
+              none the two forms below can only fail — say so before they are filled. */}
+          {noCourses && (
+            <Alert tone="warning" title="لا كورس لديك بعد">
+              الحصة تتبع كورساً، فأنشئ كورسك الأول ثم عُد إلى هنا.{" "}
+              {can(user, P.coursesCreate) && (
+                <Link
+                  href="/manage/courses/new"
+                  className="rounded font-semibold underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  أنشئ كورساً
+                </Link>
+              )}
+            </Alert>
+          )}
           <SelectField
             id="course_uuid"
             label="الكورس"
@@ -611,6 +645,14 @@ export default function ManageSessionsPage() {
             إنشاء الحصة
           </Button>
         </div>
+
+        {createdAt !== "" && (
+          <div className="mt-4">
+            <Alert tone="success" title="تمّ إنشاء الحصة">
+              موعدها {formatSessionTime(createdAt, zone)}، وتظهر الآن في «القادمة» أسفله.
+            </Alert>
+          </div>
+        )}
 
         {oneOffError !== "" && (
           <div className="mt-4">
