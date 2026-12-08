@@ -144,6 +144,44 @@ describe("autosave", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("keeps drafting a conflicted page on this device, and says it is not saved", async () => {
+    const { save, calls, deps, drafts } = harness();
+    save.change("p1", 1, () => "a");
+    await vi.advanceTimersByTimeAsync(SERVER_DEBOUNCE_MS);
+    calls[0].reject(conflict(5, "server"));
+    await vi.advanceTimersByTimeAsync(0);
+
+    // «إلغاء»: the dialog closes, the teacher draws on.
+    save.change("p1", 2, () => "after cancel");
+    await vi.advanceTimersByTimeAsync(SERVER_DEBOUNCE_MS);
+    expect(calls).toHaveLength(1);
+    expect(drafts.get("board:b:page:p1:user:u")).toMatchObject({ scene: "after cancel", dirty: true });
+    expect(lastState(deps)).toBe("failed");
+  });
+
+  it("holds only the page too large to save, and saves it again once it is smaller", async () => {
+    const { save, calls, deps, drafts } = harness();
+    save.track("p2", 1, 0);
+    save.change("p1", 1, () => "x".repeat(100));
+    await vi.advanceTimersByTimeAsync(SERVER_DEBOUNCE_MS);
+    calls[0].reject(new ApiError("x", 422, { code: "scene_too_large" }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deps.onRefused).toHaveBeenCalledWith("scene_too_large");
+
+    save.change("p2", 1, () => "other page");
+    save.change("p1", 2, () => "x".repeat(150)); // bigger still: not sent, but drafted
+    await vi.advanceTimersByTimeAsync(SERVER_DEBOUNCE_MS);
+    expect(calls.map((c) => c.body.scene)).toEqual(["x".repeat(100), "other page"]);
+    expect(drafts.get("board:b:page:p1:user:u")).toMatchObject({ scene: "x".repeat(150) });
+
+    save.change("p1", 3, () => "x".repeat(40)); // split onto another page
+    await vi.advanceTimersByTimeAsync(SERVER_DEBOUNCE_MS);
+    expect(calls[2].body.scene).toBe("x".repeat(40));
+    calls[2].resolve({ version: 2, client_rev: calls[2].body.client_rev });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deps.onRefused).toHaveBeenLastCalledWith(null);
+  });
+
   it("on lock_lost writes the draft and stops everything", async () => {
     const { save, calls, deps, drafts } = harness();
     save.change("p1", 1, () => "a");
