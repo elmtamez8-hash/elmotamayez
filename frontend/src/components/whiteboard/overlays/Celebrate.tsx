@@ -49,6 +49,33 @@ export function Celebrate({ kind, onDone }: { kind: Celebration; onDone: () => v
   return <canvas ref={ref} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" style={{ zIndex: 6 }} data-celebration={kind} />;
 }
 
+/**
+ * ⚠️ A COLOUR EMOJI IS RASTERISED AFRESH BY EVERY `fillText`, and at a new size and
+ * angle the glyph cache never hits: 22 hearts cost ~600 ms a frame on a 4× slowed
+ * CPU (measured 2026-12-08, «قلوب»/«تصفيق» at 2–3 fps). Each glyph is drawn ONCE
+ * onto a small canvas and stamped with `drawImage` — ~60 fps.
+ */
+const GLYPH_PX = 128; // ≥ the largest glyph (46 px) on a 2× screen, so it is never scaled up
+const GLYPH_FILL = 0.8; // the font's share of the sprite, so a glyph keeps its old on-screen size
+const sprites = new Map<string, HTMLCanvasElement>();
+
+function sprite(glyph: string): HTMLCanvasElement {
+  let canvas = sprites.get(glyph);
+  if (!canvas) {
+    canvas = document.createElement("canvas");
+    canvas.width = canvas.height = GLYPH_PX;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.font = `${GLYPH_PX * GLYPH_FILL}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(glyph, GLYPH_PX / 2, GLYPH_PX / 2);
+    }
+    sprites.set(glyph, canvas);
+  }
+  return canvas;
+}
+
 function paint(ctx: CanvasRenderingContext2D, p: Particle) {
   ctx.save();
   ctx.globalAlpha = opacity(p);
@@ -70,12 +97,11 @@ function paint(ctx: CanvasRenderingContext2D, p: Particle) {
       ctx.closePath();
       ctx.fill();
       break;
-    case "glyph":
-      ctx.font = `${p.size}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(p.glyph ?? "", 0, 0);
+    case "glyph": {
+      const d = p.size / GLYPH_FILL;
+      ctx.drawImage(sprite(p.glyph ?? ""), -d / 2, -d / 2, d, d);
       break;
+    }
     case "bubble":
       // A thin coloured ring with a white glint — reads as a bubble on any board.
       ctx.strokeStyle = p.colour;
