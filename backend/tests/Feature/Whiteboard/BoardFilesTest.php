@@ -6,6 +6,7 @@ use App\Modules\Media\Enums\MediaAssetStatus;
 use App\Modules\Media\Enums\MediaKind;
 use App\Modules\Media\Models\MediaAsset;
 use App\Modules\Tenancy\Support\Roles;
+use App\Modules\Whiteboard\Actions\CompleteBoardFile;
 use App\Modules\Whiteboard\Models\Board;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -129,7 +130,19 @@ it('completes a PDF upload and serves it to the editor', function (): void {
 
     $response = $this->get('/api/v1/boards/'.$this->board->uuid.'/files/'.$asset->uuid)->assertOk();
     expect($response->headers->get('Content-Type'))->toBe('application/pdf')
-        ->and($response->headers->get('X-Content-Type-Options'))->toBe('nosniff');
+        ->and($response->headers->get('X-Content-Type-Options'))->toBe('nosniff')
+        ->and((string) $response->headers->get('Content-Security-Policy'))->toContain('sandbox');
+});
+
+it('refuses a PDF past 20 MB on the bytes that arrived, and keeps none of them', function (): void {
+    $bytes = WB_PDF_BYTES.str_repeat(' ', CompleteBoardFile::PDF_MAX_BYTES);
+    $asset = wbUploadBytes($this->tab, 'big.pdf', $bytes);
+
+    $this->postJson('/api/v1/boards/'.$this->board->uuid.'/files/'.$asset->uuid.'/complete')
+        ->assertOk()->assertJsonPath('status', 'failed');
+
+    expect(Storage::disk((string) config('media.disk'))->exists((string) $asset->fresh()?->provider_asset_id))->toBeFalse();
+    $this->get('/api/v1/boards/'.$this->board->uuid.'/files/'.$asset->uuid)->assertNotFound();
 });
 
 it('refuses a PDF as a picture in the scene', function (): void {
