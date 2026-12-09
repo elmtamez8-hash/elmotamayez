@@ -19,7 +19,9 @@ export function PointerTrail({ style }: { style: Exclude<TrailStyle, "off"> }) {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
 
-    const ratio = window.devicePixelRatio || 1;
+    // ponytail: one pixel per CSS pixel — a soft glow loses nothing, and a 2× screen
+    // drew (and blurred, for «neon») four times the pixels every frame.
+    const ratio = 1;
     const resize = () => {
       const box = canvas.getBoundingClientRect();
       canvas.width = box.width * ratio;

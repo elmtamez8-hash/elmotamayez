@@ -47,6 +47,18 @@ export function PanelVisibility({
 
   useEffect(() => {
     if (auto.length === 0) return;
+    // At most once a frame: every move measured each auto panel (a querySelector and
+    // a layout read), up to hundreds of times a second while the pen moves.
+    let frame = 0;
+    let last: PointerEvent | null = null;
+    const onEvent = (event: PointerEvent) => {
+      last = event;
+      if (event.type === "pointerdown") return onMove(event); // a tap answers at once
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        if (last) onMove(last);
+      });
+    };
     const onMove = (event: PointerEvent) => {
       // A mouse or pen with a button down is drawing: no panel pops up over it. A
       // finger has no hover — it only moves while down — so a touch always counts.
@@ -64,11 +76,12 @@ export function PanelVisibility({
         .map(({ id }) => id);
       setNear((prev) => (prev.join() === next.join() ? prev : next));
     };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerdown", onMove); // a tap near a hidden panel brings it back
+    window.addEventListener("pointermove", onEvent);
+    window.addEventListener("pointerdown", onEvent); // a tap near a hidden panel brings it back
     return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerdown", onMove);
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", onEvent);
+      window.removeEventListener("pointerdown", onEvent);
     };
   }, [autoKey, root]);
 
