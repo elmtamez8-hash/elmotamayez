@@ -42,6 +42,18 @@ final class SceneValidator
 
     private const FILE_MIMES = ['image/png', 'image/jpeg'];
 
+    /** @param  array<mixed>  $node */
+    private static function hasKey(array $node, string $key): bool
+    {
+        foreach ($node as $name => $value) {
+            if ($name === $key || (is_array($value) && self::hasKey($value, $key))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** @throws WhiteboardRefusal */
     public function validate(Board $board, string $scene): void
     {
@@ -57,6 +69,12 @@ final class SceneValidator
 
         if (! is_array($document) || ! is_array($document['elements'] ?? null) || ! is_array($document['fileIds'] ?? [])) {
             throw new WhiteboardRefusal('bad_element');
+        }
+
+        // The text check above misses a key written with a JSON escape (one letter written as a `\u` escape),
+        // which every client reads back as `dataURL`: the decoded keys are what count.
+        if (self::hasKey($document, 'dataURL')) {
+            throw new WhiteboardRefusal('inline_file');
         }
 
         $fileIds = array_values(array_filter($document['fileIds'] ?? [], 'is_string'));

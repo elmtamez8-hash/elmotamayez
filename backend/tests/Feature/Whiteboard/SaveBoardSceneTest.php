@@ -12,6 +12,7 @@ use App\Modules\Tenancy\Support\PlatformSettings;
 use App\Modules\Tenancy\Support\Roles;
 use App\Modules\Whiteboard\Models\Board;
 use App\Modules\Whiteboard\Models\BoardPage;
+use App\Modules\Whiteboard\Support\WhiteboardSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -188,6 +189,32 @@ it('refuses what a page document may not contain', function (array $elements, ar
     'an undeclared image' => [[['id' => 'i', 'type' => 'image', 'fileId' => 'x']], [], 'unknown_file'],
     'a bad template id' => [[], ['template:Grid:v1'], 'unknown_file'],
 ]);
+
+it('refuses inline file bytes whose key is written with a JSON escape', function (): void {
+    wbSaveAs($this->teacher, $this->workspace);
+    wbHold($this->tab);
+
+    $scene = str_replace('"dataX"', '"data\u0055RL"', wbScene([['id' => 'i', 'type' => 'rectangle', 'customData' => ['dataX' => 'data:image/png;base64,AA']]], []));
+
+    wbSave($this->tab, 1, 1, $scene)->assertStatus(422)->assertJsonPath('code', 'inline_file');
+    expect($this->page->fresh()->version)->toBe(1);
+});
+
+it('refuses an oversized body that carries no Content-Length, as a chunked request does', function (): void {
+    wbSaveAs($this->teacher, $this->workspace);
+    wbHold($this->tab);
+
+    $body = (string) json_encode([
+        'tab' => $this->tab, 'version' => 1, 'client_rev' => 1,
+        'scene' => wbScene(),
+        // A small scene in a large body: only the body check can refuse it.
+        'padding' => str_repeat('x', WhiteboardSettings::maxSceneBytes() * 2 + 128 * 1024),
+    ]);
+
+    $this->call('PUT', '/api/v1/boards/'.$this->board->uuid.'/pages/'.$this->page->uuid.'/scene', [], [], [], [
+        'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+    ], $body)->assertStatus(422)->assertJsonPath('code', 'scene_too_large');
+});
 
 it('accepts a template id and a ready picture of this board, and refuses any other file', function (): void {
     $asset = fn (array $state) => MediaAsset::factory()->create([
