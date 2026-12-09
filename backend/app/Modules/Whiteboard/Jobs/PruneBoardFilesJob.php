@@ -40,8 +40,6 @@ class PruneBoardFilesJob implements ShouldQueue
 
     public const IDLE_DAYS = 2;
 
-    public int $timeout = 600;
-
     public function handle(DeleteMediaAsset $delete): void
     {
         MediaAsset::query()->withoutWorkspaceScope()
