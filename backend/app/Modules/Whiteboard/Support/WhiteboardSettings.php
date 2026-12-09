@@ -22,6 +22,11 @@ final class WhiteboardSettings
         return max(1, (int) PlatformSettings::get('whiteboard.max_board_bytes', config('whiteboard.max_board_bytes')));
     }
 
+    public static function maxBoardFileBytes(): int
+    {
+        return max(1, (int) PlatformSettings::get('whiteboard.max_board_file_bytes', config('whiteboard.max_board_file_bytes')));
+    }
+
     public static function maxPagesPerBoard(): int
     {
         return max(1, (int) PlatformSettings::get('whiteboard.max_pages_per_board', config('whiteboard.max_pages_per_board')));

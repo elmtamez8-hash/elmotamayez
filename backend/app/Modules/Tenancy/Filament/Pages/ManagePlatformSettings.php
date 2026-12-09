@@ -110,6 +110,7 @@ class ManagePlatformSettings extends Page
             'whiteboard_max_scene_mb' => round(WhiteboardSettings::maxSceneBytes() / self::BYTES_PER_MEGABYTE, 2),
             'whiteboard_max_board_mb' => round(WhiteboardSettings::maxBoardBytes() / self::BYTES_PER_MEGABYTE, 2),
             'whiteboard_max_pages_per_board' => WhiteboardSettings::maxPagesPerBoard(),
+            'whiteboard_max_board_file_mb' => round(WhiteboardSettings::maxBoardFileBytes() / self::BYTES_PER_MEGABYTE, 2),
             'max_size_bytes' => PlatformSettings::get('media.max_size_bytes'),
             'max_duration_seconds' => PlatformSettings::get('media.max_duration_seconds'),
             'grant_ttl_seconds' => PlatformSettings::get('media.grant_ttl_seconds'),
@@ -291,6 +292,11 @@ class ManagePlatformSettings extends Page
                             TextInput::make('whiteboard_max_pages_per_board')
                                 ->label('أقصى عدد صفحات في السبّورة الواحدة')
                                 ->integer()->minValue(1)->maxValue(1000)->required(),
+                            TextInput::make('whiteboard_max_board_file_mb')
+                                ->label('أقصى حجم لملفات السبّورة الواحدة (صور وPDF)')
+                                ->helperText('الملفّ الذي لم تعد أيّ صفحة تستخدمه يُحذَف ليلاً، فلا يُحسَب بعدها.')
+                                ->suffix('ميغابايت')
+                                ->numeric()->minValue(1)->step(1)->required(),
                         ]),
                     Section::make('الفيديو')
                         ->description('هذه هي الحدودُ المعلَنةُ للمزوّد والمفروضةُ عند الرفع معاً؛ رقمان مختلفان يعني وعداً يخالف ما يُقبَل.')
@@ -461,6 +467,7 @@ class ManagePlatformSettings extends Page
         PlatformSettings::set('whiteboard.max_scene_bytes', (int) round((float) $data['whiteboard_max_scene_mb'] * self::BYTES_PER_MEGABYTE), $userId);
         PlatformSettings::set('whiteboard.max_board_bytes', (int) round((float) $data['whiteboard_max_board_mb'] * self::BYTES_PER_MEGABYTE), $userId);
         PlatformSettings::set('whiteboard.max_pages_per_board', (int) $data['whiteboard_max_pages_per_board'], $userId);
+        PlatformSettings::set('whiteboard.max_board_file_bytes', (int) round((float) $data['whiteboard_max_board_file_mb'] * self::BYTES_PER_MEGABYTE), $userId);
         PlatformSettings::set('media.max_size_bytes', (int) $data['max_size_bytes'], $userId);
         PlatformSettings::set('media.max_duration_seconds', (int) $data['max_duration_seconds'], $userId);
         PlatformSettings::set('media.grant_ttl_seconds', (int) $data['grant_ttl_seconds'], $userId);

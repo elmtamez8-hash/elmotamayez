@@ -2,12 +2,17 @@
 
 declare(strict_types=1);
 
+use App\Modules\Media\Actions\DeleteMediaAsset;
 use App\Modules\Media\Enums\MediaAssetStatus;
 use App\Modules\Media\Enums\MediaKind;
 use App\Modules\Media\Models\MediaAsset;
+use App\Modules\Tenancy\Support\PlatformSettings;
 use App\Modules\Tenancy\Support\Roles;
 use App\Modules\Whiteboard\Actions\CompleteBoardFile;
+use App\Modules\Whiteboard\Jobs\PruneBoardFilesJob;
 use App\Modules\Whiteboard\Models\Board;
+use App\Modules\Whiteboard\Models\BoardPage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -169,4 +174,51 @@ it('never serves the PDF to a student', function (): void {
     Sanctum::actingAs($student);
 
     expect($this->getJson('/api/v1/boards/'.$this->board->uuid.'/files/'.$asset->uuid)->status())->toBeIn([403, 404]);
+});
+
+it('refuses an upload past the board\'s file allowance, by the size declared and by the bytes that arrived', function (): void {
+    PlatformSettings::set('whiteboard.max_board_file_bytes', 1000);
+    wbPicture($this->board, ['size_bytes' => 900]);
+    wbPicture($this->board, ['size_bytes' => 5000, 'status' => MediaAssetStatus::Failed]); // a failed one takes nothing
+
+    $this->postJson('/api/v1/boards/'.$this->board->uuid.'/lock', ['tab' => $this->tab])->assertOk();
+    $this->postJson('/api/v1/boards/'.$this->board->uuid.'/files', ['tab' => $this->tab, 'filename' => 'b.pdf', 'size' => 200])
+        ->assertStatus(409)->assertJsonPath('code', 'board_files_full');
+
+    // Room when asked, none when the bytes arrive (the allowance moved, as a size declared too small
+    // would): refused on the bytes, and none of them kept.
+    PlatformSettings::set('whiteboard.max_board_file_bytes', 1200);
+    $asset = wbUploadBytes($this->tab, 'c.pdf', WB_PDF_BYTES);
+    PlatformSettings::set('whiteboard.max_board_file_bytes', 1000);
+    $this->postJson('/api/v1/boards/'.$this->board->uuid.'/files/'.$asset->uuid.'/complete')
+        ->assertOk()->assertJsonPath('status', 'failed');
+    expect(Storage::disk((string) config('media.disk'))->exists((string) $asset->provider_asset_id))->toBeFalse();
+});
+
+it('sweeps a board\'s files no page names once the board has been idle, and nothing else', function (): void {
+    $old = now()->subDays(PruneBoardFilesJob::IDLE_DAYS + 1);
+    $page = BoardPage::query()->withoutWorkspaceScope()->where('board_id', $this->board->id)->firstOrFail();
+
+    $named = wbPicture($this->board, ['created_at' => $old]);
+    $background = wbPicture($this->board, ['created_at' => $old]);
+    $unused = wbPicture($this->board, ['created_at' => $old]);
+    $fresh = wbPicture($this->board); // uploaded just now, not placed yet
+    $stuck = wbPicture($this->board, ['created_at' => now()->subDays(2), 'status' => MediaAssetStatus::Pending, 'ready_at' => null]);
+    DB::table('board_pages')->where('id', $page->id)->update([
+        'scene' => json_encode(['v' => 1, 'elements' => [], 'appState' => [], 'fileIds' => [(string) $named->uuid]]),
+        'background_asset_id' => $background->id,
+    ]);
+
+    $busy = Board::factory()->withPages(1)->create(['workspace_id' => $this->workspace->getKey(), 'owner_user_id' => $this->teacher->getKey()]);
+    $busyUnused = wbPicture($busy, ['created_at' => $old]);
+
+    DB::table('boards')->where('id', $this->board->id)->update(['updated_at' => $old]);
+    DB::table('boards')->where('id', $busy->id)->update(['updated_at' => now()]);
+
+    (new PruneBoardFilesJob)->handle(app(DeleteMediaAsset::class));
+
+    $left = MediaAsset::query()->withoutWorkspaceScope()->pluck('id')->all();
+    expect($left)->toContain($named->id, $background->id, $fresh->id, $busyUnused->id)
+        ->not->toContain($unused->id)
+        ->not->toContain($stuck->id);
 });

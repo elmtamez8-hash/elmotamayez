@@ -227,6 +227,7 @@ final class PlatformSettings
         'whiteboard.max_scene_bytes' => 'whiteboard.max_scene_bytes',
         'whiteboard.max_board_bytes' => 'whiteboard.max_board_bytes',
         'whiteboard.max_pages_per_board' => 'whiteboard.max_pages_per_board',
+        'whiteboard.max_board_file_bytes' => 'whiteboard.max_board_file_bytes',
         /*
         | Subscriptions (spec 011 · FR-027 — «مع إبلاغ الطالب قبله بمهلة
         | معلنة»). The notice period is the «معلنة» half: a number an operator
