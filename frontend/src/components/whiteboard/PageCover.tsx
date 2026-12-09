@@ -36,12 +36,10 @@ function usePdfPictures(source: PdfSource | null, page: number | null, prev: boo
 
   useEffect(() => {
     const store = held.current;
-    const wanted = new Set<number>();
-    if (source && page !== null) {
-      wanted.add(page);
-      if (prev && page > 1) wanted.add(page - 1);
-      if (next) wanted.add(page + 1);
-    }
+    // Kept: the page shown and the one on each side, whatever `prev`/`next` say
+    // this render — a turn may change the page and the flags a render apart, and
+    // dropping the page after then would draw it again (a blank in front of the class).
+    const wanted = new Set<number>(source && page !== null ? [page - 1, page, page + 1] : []);
     // Another file's page 3 is not this one's: a new file starts empty.
     if (store.source !== source) wanted.clear();
     for (const [n, picture] of store.pictures) {

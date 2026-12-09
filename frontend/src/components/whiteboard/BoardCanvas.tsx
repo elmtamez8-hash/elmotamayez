@@ -867,7 +867,8 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
     return api.onScrollChange(() => {
       const box = containerRef.current?.getBoundingClientRect();
       const state = api.getAppState();
-      if (!box || state.cursorButton === "down" || flowView.current) return;
+      // A pan (hand, space, two fingers) turns as it goes; a stroke being drawn never does.
+      if (!box || state.newElement || flowView.current) return;
       const zoom = state.zoom.value;
       const frame = pageScreens(api) * PAGE_HEIGHT;
       const turn = flowTurn(box.height / (2 * zoom) - state.scrollY, frame, flow.prev, flow.next);
@@ -879,7 +880,8 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
         const shift = turn === 1 ? frame + PDF_FLOW_GAP : -(pageScreens(turned) * PAGE_HEIGHT + PDF_FLOW_GAP);
         placeView(turned, { scrollX, scrollY: scrollY + shift, zoom });
         // A page turn picks the selection tool; reading through keeps the pen in hand.
-        if (activeTool.type !== "selection" && activeTool.type !== "custom") turned.setActiveTool({ type: activeTool.type });
+        if (activeTool.type === "custom") turned.setActiveTool({ type: "custom", customType: activeTool.customType });
+        else if (activeTool.type !== "selection") turned.setActiveTool({ type: activeTool.type });
       };
       goTo(pageIndex + turn);
       flowView.current = null; // not turned (a page on its way, a fresh canvas): the view stays

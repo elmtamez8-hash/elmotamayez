@@ -93,6 +93,8 @@ describe("importPdfFile", () => {
     expect(d.addPages.mock.calls[0][2]).toHaveLength(300);
     expect(await importPdfFile(await pdf(320, "long.pdf", [1920, 1080]), deps())).toMatchObject({ capped: 300 });
     expect(await importPdfFile(await pdf(3), deps())).not.toHaveProperty("capped");
+    // A board already holding a page: the long file fills the room left instead of being refused.
+    expect(await importPdfFile(await pdf(320, "long.pdf", [1920, 1080]), deps({ roomLeft: 299 }))).toMatchObject({ capped: 299 });
   });
 
   it("uploads nothing when the board has no room for the file", async () => {

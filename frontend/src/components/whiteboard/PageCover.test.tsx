@@ -108,7 +108,8 @@ describe("PageCover draws a page's PDF page behind the ink", () => {
     await vi.waitFor(() => expect(made.size).toBe(1));
     const first = [...made.keys()][0];
 
-    rerender(<PageCover api={api} background="white" template={null} pdf={{ ref: ref(2), source }} />);
+    // Beyond the page on each side (those are kept for a straight-through turn).
+    rerender(<PageCover api={api} background="white" template={null} pdf={{ ref: ref(3), source }} />);
     await vi.waitFor(() => expect(made.size).toBe(2));
     expect(revoked).toEqual([first]);
 
