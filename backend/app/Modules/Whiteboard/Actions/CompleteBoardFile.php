@@ -9,6 +9,7 @@ use App\Modules\Media\Enums\MediaAssetStatus;
 use App\Modules\Media\Models\MediaAsset;
 use App\Modules\Media\Support\MediaProviderResolver;
 use App\Modules\Whiteboard\Models\Board;
+use App\Modules\Whiteboard\Support\WhiteboardSettings;
 use App\Shared\Actions\Action;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -50,15 +51,22 @@ final class CompleteBoardFile extends Action
         // Measured on the bytes that arrived (`size_bytes` is the disk's length once ready).
         if ($asset->status === MediaAssetStatus::Ready && $asset->mime_type === 'application/pdf'
             && (int) $asset->size_bytes > self::PDF_MAX_BYTES) {
-            $this->providers->for($asset)->delete($asset);
-            $asset->forceFill([
-                'status' => MediaAssetStatus::Failed,
-                'failure_reason' => 'حجم ملف PDF يتجاوز 20 ميجابايت.',
-                'ready_at' => null,
-            ])->save();
+            $this->refuse($asset, 'حجم ملف PDF يتجاوز 20 ميجابايت.');
+        }
+
+        // The board's allowance, on the bytes that arrived — the declared size was the client's.
+        if ($asset->status === MediaAssetStatus::Ready
+            && RequestBoardFile::heldBytes($board, (int) $asset->getKey()) + (int) $asset->size_bytes > WhiteboardSettings::maxBoardFileBytes()) {
+            $this->refuse($asset, 'امتلأت مساحة ملفات هذه السبّورة.');
         }
 
         return $asset;
+    }
+
+    private function refuse(MediaAsset $asset, string $reason): void
+    {
+        $this->providers->for($asset)->delete($asset);
+        $asset->forceFill(['status' => MediaAssetStatus::Failed, 'failure_reason' => $reason, 'ready_at' => null])->save();
     }
 
     public static function find(Board $board, string $assetUuid): ?MediaAsset

@@ -15,6 +15,7 @@ use App\Modules\Media\Support\MediaProviderResolver;
 use App\Modules\Whiteboard\Models\Board;
 use App\Modules\Whiteboard\Support\BoardLock;
 use App\Modules\Whiteboard\Support\WhiteboardRefusal;
+use App\Modules\Whiteboard\Support\WhiteboardSettings;
 use App\Shared\Actions\Action;
 
 /**
@@ -42,6 +43,11 @@ final class RequestBoardFile extends Action
             throw new WhiteboardRefusal('too_large');
         }
 
+        // The board's own allowance, by the size declared; `CompleteBoardFile` checks the bytes.
+        if (self::heldBytes($board) + $sizeBytes > WhiteboardSettings::maxBoardFileBytes()) {
+            throw new WhiteboardRefusal('board_files_full');
+        }
+
         $provider = $this->providers->forKind(MediaKind::Document);
 
         $asset = new MediaAsset([
@@ -60,5 +66,20 @@ final class RequestBoardFile extends Action
         $asset->save();
 
         return ['asset' => $asset, 'ticket' => $provider->createUploadTicket($asset)];
+    }
+
+    /**
+     * What the board's files take: every one not failed, an upload under way included.
+     * ponytail: two uploads at the same instant may both pass and overrun by one file; a
+     * lock on the board row if that ever matters.
+     */
+    public static function heldBytes(Board $board, ?int $except = null): int
+    {
+        return (int) MediaAsset::query()->withoutWorkspaceScope()
+            ->where('owner_type', Board::class)
+            ->where('owner_id', $board->getKey())
+            ->where('status', '!=', MediaAssetStatus::Failed)
+            ->when($except !== null, fn ($q) => $q->where('id', '!=', $except))
+            ->sum('size_bytes');
     }
 }

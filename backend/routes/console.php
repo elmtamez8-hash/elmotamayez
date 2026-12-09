@@ -35,6 +35,7 @@ use App\Modules\Payments\Jobs\ReconcilePaymentsJob;
 use App\Modules\Payments\Jobs\SweepStaleCreditHoldsJob;
 use App\Modules\Settlement\Jobs\CloseDueSettlementPeriodsJob;
 use App\Modules\Settlement\Jobs\ReleasePendingUnitsJob;
+use App\Modules\Whiteboard\Jobs\PruneBoardFilesJob;
 use App\Modules\Whiteboard\Jobs\SweepWhiteboardJob;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -623,3 +624,7 @@ Schedule::job(new SyncResponseRatesJob, 'maintenance')
 
 // Spec 039 — finish a whiteboard copy or deletion whose job died.
 Schedule::job(new SweepWhiteboardJob, 'maintenance')->everyFiveMinutes();
+
+// A board's files no page names any more, on boards idle two days (owner, 2026-12-09:
+// 100 MB of files per board, so what is unused must stop counting).
+Schedule::job(new PruneBoardFilesJob, 'maintenance')->dailyAt('03:05');

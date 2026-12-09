@@ -18,4 +18,9 @@ return [
     'max_board_bytes' => 50 * 1024 * 1024,
 
     'max_pages_per_board' => 300,
+
+    // Every file uploaded to one board together (pictures and PDFs), owner
+    // decision 2026-12-09. A file no page names any more is swept nightly
+    // (`PruneBoardFilesJob`), so this counts what the board really holds.
+    'max_board_file_bytes' => 100 * 1024 * 1024,
 ];
