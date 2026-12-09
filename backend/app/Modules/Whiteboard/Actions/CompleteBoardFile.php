@@ -57,7 +57,7 @@ final class CompleteBoardFile extends Action
         // The board's allowance, on the bytes that arrived — the declared size was the client's.
         if ($asset->status === MediaAssetStatus::Ready
             && RequestBoardFile::heldBytes($board, (int) $asset->getKey()) + (int) $asset->size_bytes > WhiteboardSettings::maxBoardFileBytes()) {
-            $this->refuse($asset, 'امتلأت مساحة ملفات هذه السبّورة.');
+            $this->refuse($asset, 'امتلأت السعة المسموح بها لملفات هذه السبّورة.');
         }
 
         return $asset;
