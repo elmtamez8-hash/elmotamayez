@@ -78,6 +78,9 @@ class BoardFileController extends Controller
         return $disk->response($path, null, [
             'Content-Type' => (string) $asset->mime_type,
             'X-Content-Type-Options' => 'nosniff',
+            // Opened on its own (a new tab), a PDF or a picture runs nothing and reaches
+            // nothing of the site: the board reads these bytes with fetch/<img>, which ignore it.
+            'Content-Security-Policy' => "sandbox; default-src 'none'",
             // A day: the bytes never change under one uuid, but a deleted file
             // should not linger in a shared school computer's cache for a year.
             'Cache-Control' => 'private, max-age=86400',

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Modules\Whiteboard\Actions;
 
 use App\Modules\Media\Actions\CompleteMediaUpload;
+use App\Modules\Media\Enums\MediaAssetStatus;
 use App\Modules\Media\Models\MediaAsset;
+use App\Modules\Media\Support\MediaProviderResolver;
 use App\Modules\Whiteboard\Models\Board;
 use App\Shared\Actions\Action;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -23,7 +25,17 @@ final class CompleteBoardFile extends Action
     /** What a board's file may be: a picture, or a whole PDF for file mode (a PDF is never a picture). */
     public const DOCUMENT_MIMES = ['image/png', 'image/jpeg', 'application/pdf'];
 
-    public function __construct(private readonly CompleteMediaUpload $complete) {}
+    /**
+     * The largest PDF kept whole (file mode) — the screen's `PDF_FILE_MODE_MAX_BYTES`.
+     * Past it every open downloads and holds the whole file on each student's device,
+     * so the server refuses it too: the screen's check is a number the client chose.
+     */
+    public const PDF_MAX_BYTES = 20 * 1024 * 1024;
+
+    public function __construct(
+        private readonly CompleteMediaUpload $complete,
+        private readonly MediaProviderResolver $providers,
+    ) {}
 
     public function handle(Board $board, string $assetUuid): MediaAsset
     {
@@ -33,7 +45,20 @@ final class CompleteBoardFile extends Action
             throw new ModelNotFoundException('لم نجد الملف. أعد رفعه.');
         }
 
-        return $this->complete->handle($asset, self::DOCUMENT_MIMES);
+        $asset = $this->complete->handle($asset, self::DOCUMENT_MIMES);
+
+        // Measured on the bytes that arrived (`size_bytes` is the disk's length once ready).
+        if ($asset->status === MediaAssetStatus::Ready && $asset->mime_type === 'application/pdf'
+            && (int) $asset->size_bytes > self::PDF_MAX_BYTES) {
+            $this->providers->for($asset)->delete($asset);
+            $asset->forceFill([
+                'status' => MediaAssetStatus::Failed,
+                'failure_reason' => 'حجم ملف PDF يتجاوز 20 ميجابايت.',
+                'ready_at' => null,
+            ])->save();
+        }
+
+        return $asset;
     }
 
     public static function find(Board $board, string $assetUuid): ?MediaAsset
