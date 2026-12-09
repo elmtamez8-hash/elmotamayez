@@ -9,6 +9,7 @@ use App\Modules\Whiteboard\Support\WhiteboardPersonalData;
 use App\Shared\Data\DataSubject;
 use App\Shared\Support\ErasureMode;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Spatie\Permission\PermissionRegistrar;
 
 /*
@@ -43,7 +44,7 @@ it('exports the boards a teacher authored, by title', function (): void {
 });
 
 it('re-points authorship to the workspace owner on erasure and keeps every page', function (): void {
-    DB::table('boards')->where('id', $this->board->id)->update(['editor_user_id' => $this->teacher->getKey()]);
+    DB::table('boards')->where('id', $this->board->id)->update(['editor_user_id' => $this->teacher->getKey(), 'editor_handover_tab' => (string) Str::uuid(), 'editor_handover_at' => now()]);
 
     $processed = (new WhiteboardPersonalData)->erase(new DataSubject(user: $this->teacher), ErasureMode::Anonymise, 100);
 
@@ -51,6 +52,8 @@ it('re-points authorship to the workspace owner on erasure and keeps every page'
     expect($processed)->toBe(1)
         ->and($row->owner_user_id)->toBe($this->owner->getKey())
         ->and($row->editor_user_id)->toBeNull()
+        ->and($row->editor_handover_tab)->toBeNull()
+        ->and($row->editor_handover_at)->toBeNull()
         ->and(DB::table('board_pages')->where('board_id', $this->board->id)->count())->toBe(2);
 });
 

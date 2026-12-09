@@ -93,6 +93,9 @@ class WhiteboardPersonalData implements PersonalDataOwner
             'editor_user_id' => null,
             'editor_tab_id' => null,
             'editor_seen_at' => null,
+            // A handover asked of THEIR lock has nobody left to hand over.
+            'editor_handover_tab' => null,
+            'editor_handover_at' => null,
         ]);
 
         foreach ([Board::class => 'owner_user_id'] as $model => $column) {

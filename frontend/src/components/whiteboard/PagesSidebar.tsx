@@ -45,10 +45,21 @@ function whenIdle(fn: () => void): () => void {
   return () => clearTimeout(id);
 }
 
+/**
+ * The last picture drawn of each page, kept past the list: it unmounts whenever
+ * it is hidden or «عرض» starts, and reopening it redrew every page on screen.
+ * One entry per page (a newer version replaces it) — a page uuid is never reused.
+ * An older picture shows at once and is redrawn as any stale one is.
+ */
+const drawn = new Map<string, { key: string; url: string }>();
+
+/** For tests: every test starts with nothing drawn. */
+export const forgetThumbnails = () => drawn.clear();
+
 function Thumb({ page, index, thumbnail }: { page: SidebarPage; index: number; thumbnail: (uuid: string) => Promise<string> }) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
-  const [src, setSrc] = useState<{ key: string; url: string } | null>(null);
+  const [src, setSrc] = useState<{ key: string; url: string } | null>(() => drawn.get(page.uuid) ?? null);
   const key = `${page.uuid}:${page.version}`;
 
   useEffect(() => {
@@ -71,7 +82,10 @@ function Thumb({ page, index, thumbnail }: { page: SidebarPage; index: number; t
       () => {
         cancel = whenIdle(() => {
           thumbnail(page.uuid)
-            .then((url) => alive && setSrc({ key, url }))
+            .then((url) => {
+              drawn.set(page.uuid, { key, url });
+              if (alive) setSrc({ key, url });
+            })
             // The number stays in place of the picture; the reason goes to the console.
             .catch((error: unknown) => console.warn("[whiteboard] thumbnail", error));
         });
