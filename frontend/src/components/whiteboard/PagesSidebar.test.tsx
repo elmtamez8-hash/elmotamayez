@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PagesSidebar, type PagesSidebarProps } from "./PagesSidebar";
+import { forgetThumbnails, PagesSidebar, type PagesSidebarProps } from "./PagesSidebar";
 
 /*
 | Spec 039 · US3 (T071). jsdom has no IntersectionObserver; this one is driven by
@@ -45,6 +45,7 @@ function props(over: Partial<PagesSidebarProps> = {}): PagesSidebarProps {
 
 beforeEach(() => {
   observed.clear();
+  forgetThumbnails();
   vi.stubGlobal("IntersectionObserver", FakeObserver);
   vi.useFakeTimers();
 });
@@ -54,6 +55,21 @@ afterEach(() => {
 });
 
 describe("PagesSidebar", () => {
+  it("keeps a page's picture when the list closes and opens again — never redrawn for the same version", async () => {
+    const p = props();
+    const first = render(<PagesSidebar {...p} />);
+    show("a");
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(p.thumbnail).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    render(<PagesSidebar {...p} />);
+    expect(document.querySelector('[data-thumb="a"] img')?.getAttribute("src")).toBe("data:image/png;base64,a");
+    show("a");
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(p.thumbnail).toHaveBeenCalledTimes(1);
+  });
+
   it("draws only the pages on screen, and a page once per version (US3-1)", async () => {
     const p = props();
     const view = render(<PagesSidebar {...p} />);
