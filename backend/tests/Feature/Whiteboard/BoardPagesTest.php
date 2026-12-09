@@ -7,8 +7,11 @@ use App\Modules\Media\Enums\MediaKind;
 use App\Modules\Media\Models\MediaAsset;
 use App\Modules\Tenancy\Support\PlatformSettings;
 use App\Modules\Tenancy\Support\Roles;
+use App\Modules\Whiteboard\Actions\AddBoardPage;
+use App\Modules\Whiteboard\Actions\DeleteBoardPage;
 use App\Modules\Whiteboard\Models\Board;
 use App\Modules\Whiteboard\Models\BoardPage;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Support\Facades\DB;
@@ -103,6 +106,28 @@ it('deletes a page and closes the gap, and never the last page', function (): vo
     $this->deleteJson(wbUrl('/'.$a), ['tab' => $this->tab])->assertNoContent();
     $this->deleteJson(wbUrl('/'.$c), ['tab' => $this->tab])->assertStatus(422)->assertJsonPath('code', 'last_page');
     expect(wbOrder())->toBe([$c]);
+});
+
+it('counts a page deleted by two requests at once only once', function (): void {
+    [$a, $b, $c] = wbOrder();
+    // The second request found the page before the first one deleted it.
+    $stale = BoardPage::query()->where('uuid', $b)->firstOrFail();
+    $this->deleteJson(wbUrl('/'.$b), ['tab' => $this->tab])->assertNoContent();
+
+    expect(fn () => app(DeleteBoardPage::class)->handle($this->board->refresh(), $this->teacher, $this->tab, $stale))
+        ->toThrow(ModelNotFoundException::class);
+    expect(DB::table('boards')->where('id', $this->board->id)->value('pages_count'))->toBe(2)
+        ->and(wbOrder())->toBe([$a, $c]);
+});
+
+it('puts a page added after one deleted meanwhile at the end, not first', function (): void {
+    [$a, $b, $c] = wbOrder();
+    $gone = BoardPage::query()->where('uuid', $b)->firstOrFail();
+    DB::table('board_pages')->where('id', $gone->id)->delete();
+    DB::table('boards')->where('id', $this->board->id)->decrement('pages_count');
+
+    $page = app(AddBoardPage::class)->handle($this->board->refresh(), $this->teacher, $this->tab, $gone, null);
+    expect(wbOrder())->toBe([$a, $c, $page->uuid]);
 });
 
 it('opens every page-changing transaction with the gate', function (): void {

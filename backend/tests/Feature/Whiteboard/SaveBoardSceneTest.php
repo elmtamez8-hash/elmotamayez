@@ -144,6 +144,21 @@ it('loses the race to a write that lands between the check and the update', func
     wbSave($this->tab, 1, 1, wbScene())->assertStatus(409)->assertJsonPath('code', 'version_conflict')->assertJsonPath('version', 7);
 });
 
+it('answers a save of a page deleted meanwhile as gone, never as a conflict with an empty copy', function (): void {
+    wbSaveAs($this->teacher, $this->workspace);
+    wbHold($this->tab);
+
+    $fired = false;
+    DB::beforeExecuting(function (string $sql) use (&$fired): void {
+        if (! $fired && str_starts_with($sql, 'UPDATE board_pages SET scene')) {
+            $fired = true;
+            DB::table('board_pages')->where('id', $this->page->getKey())->delete();
+        }
+    });
+
+    wbSave($this->tab, 1, 1, wbScene())->assertNotFound();
+});
+
 it('answers a retry of a save whose answer was lost, and only from the same tab', function (): void {
     wbSaveAs($this->teacher, $this->workspace);
     wbHold($this->tab);

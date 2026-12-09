@@ -52,7 +52,7 @@ final class AddBoardPage extends Action
                 throw new WhiteboardRefusal('board_too_large');
             }
 
-            $ids = BoardPage::query()->where('board_id', $board->getKey())->orderBy('position')->pluck('id')->all();
+            $ids = array_values(BoardPage::query()->where('board_id', $board->getKey())->orderBy('position')->pluck('id')->all());
             $max = (int) BoardPage::query()->where('board_id', $board->getKey())->max('position');
 
             $page = new BoardPage([
@@ -66,9 +66,11 @@ final class AddBoardPage extends Action
             $page->background_asset_id = $copyOf?->background_asset_id;
             $page->save();
 
-            $at = $after === null ? count($ids) : (int) array_search($after->getKey(), $ids, true) + 1;
+            // A page deleted meanwhile is not found: `false` cast to 0 put the new page FIRST.
+            $found = $after === null ? false : array_search($after->getKey(), $ids, true);
+            $at = $found === false ? count($ids) : $found + 1;
             array_splice($ids, $at, 0, [$page->getKey()]);
-            $this->gate->place($board, array_values(array_map('intval', $ids)));
+            $this->gate->place($board, array_map('intval', $ids));
 
             return $page->refresh();
         });
