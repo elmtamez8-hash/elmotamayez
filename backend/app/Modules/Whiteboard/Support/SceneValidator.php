@@ -34,7 +34,7 @@ final class SceneValidator
     private const LINK = '#^(?:https?://\S+|/(?![/\x5c])[^\s\x5c]*)\z#iD';
 
     // A frame may name one page of a PDF this board owns: `customData.pdf = {asset, page, name}`.
-    private const PDF_MAX_PAGE = 100;
+    private const PDF_MAX_PAGE = 300;
 
     private const PDF_MAX_NAME = 255;
 
@@ -151,7 +151,7 @@ final class SceneValidator
 
     /**
      * The asset uuid of a frame's `pdf` marker, or a refusal when the marker is not
-     * exactly `{asset: uuid string, page: int 1..100, name: string ≤ 255}`.
+     * exactly `{asset: uuid string, page: int 1..300, name: string ≤ 255}`.
      *
      * @throws WhiteboardRefusal
      */

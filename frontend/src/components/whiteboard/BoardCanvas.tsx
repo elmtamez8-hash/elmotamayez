@@ -27,6 +27,7 @@ import {
   pageDocument,
   frameTemplate,
   pageScreens,
+  placeView,
   pageTemplate,
   useBoardLibrary,
   pageImage,
@@ -49,7 +50,7 @@ import {
   type BoardElement,
   type ExportKind,
 } from "@/lib/whiteboard/excalidraw-api";
-import { BACKGROUNDS, PAGE_HEIGHT, PAGE_WIDTH, pdfOnFrame, type BoardBackground } from "@/lib/whiteboard/page-model";
+import { BACKGROUNDS, flowTurn, PAGE_HEIGHT, PAGE_WIDTH, PDF_FLOW_GAP, pdfOnFrame, type BoardBackground } from "@/lib/whiteboard/page-model";
 import type { PdfRef } from "@/lib/whiteboard/custom-data";
 import {
   playAlarm,
@@ -538,10 +539,12 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
   // Per FILE, not per page: PageCover asks again when the page changes. Its ask is the page SHOWN: first in the queue.
   const shownAsset = shownPdf?.asset ?? null;
   const pdfSource = useMemo<PdfSource | null>(
-    () => (shownAsset ? { page: (n, width) => pdfShown.page(shownAsset, n, width, true) } : null),
-    [shownAsset, pdfShown],
+    () =>
+      shownAsset
+        ? { page: (n, width, first = true) => pdfShown.page(shownAsset, n, width, first), size: (n) => pdfFile(shownAsset).size(n) }
+        : null,
+    [shownAsset, pdfShown, pdfFile],
   );
-  const pageCoverPdf = useMemo(() => (shownPdf && pdfSource ? { ref: shownPdf, source: pdfSource } : null), [shownPdf, pdfSource]);
   const pictures = useMemo(
     () =>
       createPictureCache((id) => {
@@ -644,6 +647,10 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
     };
   }, [boardUuid, pictures, whenArrived, warmPdfs]);
 
+  // Set only around a straight-through PDF turn: the view the next page opens on.
+  const flowView = useRef<((api: BoardApi) => void) | null>(null);
+  const keepView = useRef(false);
+
   /** Fit one screen of the page: `screen`, or the one the teacher is on (a resize keeps it). */
   const fit = useCallback(
     (screen?: number) => {
@@ -656,6 +663,11 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
   // Excalidraw settles its own viewport after mount, so fit on the next frame too.
   useEffect(() => {
     if (!api) return;
+    // A turn while reading a PDF through keeps the view it set (`flowView`).
+    if (keepView.current) {
+      keepView.current = false;
+      return;
+    }
     const refit = () => fit();
     refit();
     const frame = requestAnimationFrame(refit);
@@ -779,7 +791,11 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       if (!api) return;
       loadPage(api, pages.current.get(list[index].uuid) ?? []);
       setPageIndex(index);
-      fit(0);
+      const view = flowView.current;
+      if (view) {
+        view(api);
+        keepView.current = true;
+      } else fit(0);
     },
     [api, fit],
   );
@@ -824,6 +840,51 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
     },
     [api, board, pageIndex, pagesBusy, arriving, keepShown, showPage, pictures, whenArrived],
   );
+
+  // Reading a PDF straight through: the board pages around the one shown are
+  // the same file's pages before and after it, so the cover shows them above and
+  // below, and scrolling past the gap turns to them.
+  const flow = useMemo(() => {
+    if (!board || !shownPdf) return { prev: false, next: false };
+    const at = (index: number) => {
+      const page = board.pages[index];
+      return page && !pages.current.isPending(page.uuid) ? pages.current.pdfOf(page.uuid) : null;
+    };
+    const before = at(pageIndex - 1);
+    const after = at(pageIndex + 1);
+    return {
+      prev: before?.asset === shownPdf.asset && before.page === shownPdf.page - 1,
+      next: after?.asset === shownPdf.asset && after.page === shownPdf.page + 1,
+    };
+  }, [board, pageIndex, shownPdf]);
+  const pageCoverPdf = useMemo(
+    () => (shownPdf && pdfSource ? { ref: shownPdf, source: pdfSource, prev: flow.prev, next: flow.next } : null),
+    [shownPdf, pdfSource, flow],
+  );
+
+  useEffect(() => {
+    if (!api || (!flow.prev && !flow.next)) return;
+    return api.onScrollChange(() => {
+      const box = containerRef.current?.getBoundingClientRect();
+      const state = api.getAppState();
+      if (!box || state.cursorButton === "down" || flowView.current) return;
+      const zoom = state.zoom.value;
+      const frame = pageScreens(api) * PAGE_HEIGHT;
+      const turn = flowTurn(box.height / (2 * zoom) - state.scrollY, frame, flow.prev, flow.next);
+      if (turn === 0) return;
+      const { scrollX, scrollY, activeTool } = state;
+      // The same point stays under the same pixel: the page after starts one gap
+      // below this frame; this frame starts one gap below the page before's.
+      flowView.current = (turned) => {
+        const shift = turn === 1 ? frame + PDF_FLOW_GAP : -(pageScreens(turned) * PAGE_HEIGHT + PDF_FLOW_GAP);
+        placeView(turned, { scrollX, scrollY: scrollY + shift, zoom });
+        // A page turn picks the selection tool; reading through keeps the pen in hand.
+        if (activeTool.type !== "selection" && activeTool.type !== "custom") turned.setActiveTool({ type: activeTool.type });
+      };
+      goTo(pageIndex + turn);
+      flowView.current = null; // not turned (a page on its way, a fresh canvas): the view stays
+    });
+  }, [api, flow, goTo, pageIndex]);
 
   // The page asked for while it was on its way, once it has come — by uuid, so
   // a list changed meanwhile still finds it (or drops it, if deleted).

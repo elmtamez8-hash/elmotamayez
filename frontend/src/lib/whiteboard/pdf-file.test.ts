@@ -91,7 +91,7 @@ describe("page ids for a PDF page", () => {
 describe("the page of an invalid PDF name", () => {
   it("is not read", () => {
     expect(pdfOnFrame([frame({ kind: "frame", v: 1, pdf: { ...ref, page: 0 } })])).toBeNull();
-    expect(pdfOnFrame([frame({ kind: "frame", v: 1, pdf: { ...ref, page: 101 } })])).toBeNull();
+    expect(pdfOnFrame([frame({ kind: "frame", v: 1, pdf: { ...ref, page: 301 } })])).toBeNull();
     expect(pdfOnFrame([frame({ kind: "frame", v: 1, pdf: { ...ref, page: 1.5 } })])).toBeNull();
   });
 });

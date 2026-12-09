@@ -5,7 +5,9 @@ import {
   PAGE_HEIGHT,
   PAGE_WIDTH,
   STREAM_DEFAULTS,
+  PDF_FLOW_GAP,
   contrastRatio,
+  flowTurn,
   fitViewport,
   screenAt,
   screensIn,
@@ -113,5 +115,22 @@ describe("recolorForBackground", () => {
 
     expect(recolorForBackground([custom], "white", "blackboard")).toEqual([]);
     expect(recolorForBackground([custom], "white", "white")).toEqual([]);
+  });
+});
+
+describe("flowTurn", () => {
+  it("turns forward past the gap below, back past the gap above, and only where a page is", () => {
+    expect(flowTurn(3240 + PDF_FLOW_GAP, 3240, true, true)).toBe(1);
+    expect(flowTurn(3240 + PDF_FLOW_GAP, 3240, true, false)).toBe(0);
+    expect(flowTurn(3000, 3240, true, true)).toBe(0);
+    expect(flowTurn(-PDF_FLOW_GAP, 3240, true, true)).toBe(-1);
+    expect(flowTurn(-PDF_FLOW_GAP, 3240, false, true)).toBe(0);
+  });
+
+  it("never turns back on its own: the point after a turn is inside the new page's reach", () => {
+    const frame = 3240;
+    const centre = frame + PDF_FLOW_GAP / 2 + 1;
+    expect(flowTurn(centre, frame, true, true)).toBe(1);
+    expect(flowTurn(centre - (frame + PDF_FLOW_GAP), 2160, true, true)).toBe(0);
   });
 });

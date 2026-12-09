@@ -2,7 +2,7 @@ import type { ImportView } from "@/components/whiteboard/ImportPanel";
 import { ApiError, uploadToTicket } from "@/lib/api";
 import { boards, type BoardPagePayload } from "@/lib/whiteboard/api";
 import { loadPdf, pdfFrameScreens, trimPdf } from "@/lib/whiteboard/pdf-file";
-import { IMPORT_MAX_PAGES } from "@/lib/whiteboard/pdf-pages";
+import { PDF_MAX_PAGES } from "@/lib/whiteboard/page-model";
 import { WB } from "@/lib/whiteboard/strings";
 
 /**
@@ -61,7 +61,7 @@ export async function importPdfFile(file: File, deps: PdfImportDeps): Promise<{ 
     if (count < 1) throw new PdfImportRefused(WB.errors.corrupt);
 
     // The server refuses the whole file when it does not fit, so nothing is uploaded for it.
-    const taken = Math.min(count, IMPORT_MAX_PAGES);
+    const taken = Math.min(count, PDF_MAX_PAGES);
     if (taken > deps.roomLeft) throw new PdfImportRefused(WB.pdf.noRoom(deps.roomLeft));
 
     screens = [];
@@ -75,7 +75,7 @@ export async function importPdfFile(file: File, deps: PdfImportDeps): Promise<{ 
 
   let kept: File;
   try {
-    kept = await trimPdf(file, IMPORT_MAX_PAGES);
+    kept = await trimPdf(file, PDF_MAX_PAGES);
   } catch (error) {
     // PDF.js opened it and pdf-lib cannot copy it (an owner-password PDF):
     // the picture import reads it as it always did — and it is not «big».
@@ -89,7 +89,7 @@ export async function importPdfFile(file: File, deps: PdfImportDeps): Promise<{ 
 
   const pages = await deps.addPages(uploaded.asset, pdfName(file.name), screens);
   // `capped`: the file was longer than one import takes, as the picture import says it.
-  return count > IMPORT_MAX_PAGES ? { pages, capped: IMPORT_MAX_PAGES } : { pages };
+  return count > PDF_MAX_PAGES ? { pages, capped: PDF_MAX_PAGES } : { pages };
 }
 
 /** The name the pages carry: the file's, without `.pdf`, never empty, at most 255 characters. */

@@ -38,7 +38,8 @@ describe("BoardCanvas — file mode wiring", () => {
   });
 
   it("asks the page shown first in the drawing queue", () => {
-    expect(source).toMatch(/pdfShown\.page\(shownAsset, n, width, true\)/);
+    // The page shown by default; the cover asks the pages around it (reading straight through) with `false`.
+    expect(source).toMatch(/\(n, width, first = true\) => pdfShown\.page\(shownAsset, n, width, first\)/);
     expect(source).toMatch(/pdfShown\.page\(shownPdf\.asset, shownPdf\.page, PDF_SHOWN_WIDTH, true\)/);
   });
 
