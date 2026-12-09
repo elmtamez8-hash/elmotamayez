@@ -279,7 +279,7 @@ it('refuses a malformed pdf frame as bad_element', function (mixed $page, mixed 
     wbSave($this->tab, 1, 1, wbScene(wbPdfFrame((string) Str::uuid(), $page, $name)))->assertStatus(422)->assertJsonPath('code', 'bad_element');
 })->with([
     'page 0' => [0, 'a.pdf'],
-    'page 101' => [101, 'a.pdf'],
+    'page 301' => [301, 'a.pdf'],
     'page as text' => ['three', 'a.pdf'],
     'page as numeric text' => ['3', 'a.pdf'],
     'name too long' => [1, str_repeat('a', 256)],

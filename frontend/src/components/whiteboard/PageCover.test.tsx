@@ -77,7 +77,7 @@ describe("PageCover draws a page's PDF page behind the ink", () => {
     render(<PageCover api={api} background="white" template="grid" pdf={{ ref: ref(2), source }} />);
 
     await vi.waitFor(() => expect(rule()).toMatch(/background-image: url\(blob:/));
-    expect(source.page).toHaveBeenCalledWith(2, expect.any(Number));
+    expect(source.page).toHaveBeenCalledWith(2, expect.any(Number), true);
     expect(rule()).toMatch(/background-size: var\(--wb-w, 0px\) auto/);
     expect(rule()).toMatch(/background-repeat: no-repeat/);
     // The template is ignored on a page that is a PDF page.
@@ -108,7 +108,8 @@ describe("PageCover draws a page's PDF page behind the ink", () => {
     await vi.waitFor(() => expect(made.size).toBe(1));
     const first = [...made.keys()][0];
 
-    rerender(<PageCover api={api} background="white" template={null} pdf={{ ref: ref(2), source }} />);
+    // Beyond the page on each side (those are kept for a straight-through turn).
+    rerender(<PageCover api={api} background="white" template={null} pdf={{ ref: ref(3), source }} />);
     await vi.waitFor(() => expect(made.size).toBe(2));
     expect(revoked).toEqual([first]);
 
@@ -132,6 +133,34 @@ describe("PageCover draws a page's PDF page behind the ink", () => {
     await vi.waitFor(() => expect(rule()).toMatch(/background-image: url\(blob:/));
     expect(page).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reading straight through: shows the pages before and after on the cover, and a turn reuses the page after's url", async () => {
+    const blobs = new Map<number, Blob>();
+    const page = vi.fn(async (n: number) => blobs.set(n, new Blob([`page ${n}`])).get(n)!);
+    const urlOf = (n: number) => [...made].find(([, blob]) => blob === blobs.get(n))?.[0];
+    // An A4 page: 1920 wide is ~2716 tall — three screens of frame.
+    const source: PdfSource = { page, size: vi.fn(async () => ({ width: 595, height: 842 })) };
+    const cover = () => document.querySelector<HTMLElement>(".excalidraw > div[aria-hidden]")!;
+    const { rerender, unmount } = render(<PageCover api={api} background="white" template={null} pdf={{ ref: ref(2), source, prev: true, next: true }} />);
+
+    await vi.waitFor(() => expect(cover().style.backgroundImage.match(/url\(/g)).toHaveLength(2));
+    expect(cover().style.backgroundImage).toContain(urlOf(3));
+    expect(cover().style.backgroundImage).toContain(urlOf(1));
+    // The page before ends one gap above where its own frame (3 screens) would end.
+    expect(cover().style.backgroundPosition).toContain("3288");
+    const after = urlOf(3)!;
+
+    page.mockClear();
+    rerender(<PageCover api={api} background="white" template={null} pdf={{ ref: ref(3), source, prev: true, next: true }} />);
+    // Page 3 is shown at once from what was already drawn; only page 4 is drawn anew, and page 1 is freed.
+    await vi.waitFor(() => expect(made.size).toBe(4));
+    expect(rule()).toContain(`url(${after})`);
+    expect(page.mock.calls.map(([n]) => n)).toEqual([4]);
+    expect(revoked).toEqual([urlOf(1)]);
+
+    unmount();
+    expect(revoked.sort()).toEqual([...made.keys()].sort());
   });
 
   it("still draws the template on a page that is not a PDF page", async () => {

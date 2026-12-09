@@ -141,6 +141,14 @@ export function fitToFrame(api: BoardApi, width: number, height: number, screen 
   });
 }
 
+/** Put the view exactly here (no fitting): a straight-through PDF turn keeps the reader's place. */
+export function placeView(api: BoardApi, view: { scrollX: number; scrollY: number; zoom: number }): void {
+  api.updateScene({
+    appState: { zoom: { value: view.zoom as NormalizedZoomValue }, scrollX: view.scrollX, scrollY: view.scrollY },
+    captureUpdate: CaptureUpdateAction.NEVER,
+  });
+}
+
 /** The canvas colour and default pen for a background, and every drawn colour remapped (owner decision). */
 export function applyBackground(api: BoardApi, from: BoardBackground, to: BoardBackground): void {
   const recoloured = recolorForBackground(api.getSceneElements(), from, to);

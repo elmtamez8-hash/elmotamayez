@@ -163,11 +163,18 @@ export function templateOnFrame(elements: readonly Element[]): TemplateName | nu
   return ((frame?.customData?.template as TemplateName | undefined) ?? null);
 }
 
+/**
+ * The most pages of one PDF a board opens as a file (the server's
+ * `SceneValidator::PDF_MAX_PAGE` and `AddPdfPages` say the same). The board's own
+ * page ceiling (300 by default) still decides whether it fits.
+ */
+export const PDF_MAX_PAGES = 300;
+
 /** The PDF page a page is, named on its frame (`customData.pdf`); null for any other page. */
 export function pdfOnFrame(elements: readonly Element[]): PdfRef | null {
   const frame = elements.find((e) => e.type === "frame" && !e.isDeleted);
   const pdf = frame?.customData?.pdf as Partial<PdfRef> | undefined;
-  return pdf && typeof pdf.asset === "string" && typeof pdf.page === "number" && Number.isInteger(pdf.page) && pdf.page >= 1 && pdf.page <= 100 && typeof pdf.name === "string" ? (pdf as PdfRef) : null;
+  return pdf && typeof pdf.asset === "string" && typeof pdf.page === "number" && Number.isInteger(pdf.page) && pdf.page >= 1 && pdf.page <= PDF_MAX_PAGES && typeof pdf.name === "string" ? (pdf as PdfRef) : null;
 }
 
 /**
@@ -183,4 +190,20 @@ export function migrateTemplatePictures<T extends Element>(elements: T[]): T[] {
   return elements
     .filter((e) => !old.includes(e))
     .map((e) => (e.type === "frame" && name ? { ...e, customData: { ...(e.customData ?? { kind: "frame", v: 1 }), template: name } } : e));
+}
+
+/** The gap between two PDF pages read in a row (scene units). */
+export const PDF_FLOW_GAP = 48;
+
+/**
+ * Reading a PDF straight through: the page before sits above the frame and the
+ * page after below it, `PDF_FLOW_GAP` apart. Once the middle of the window is
+ * past the gap, the page shown turns (+1 / −1); 0 keeps it. After a turn the
+ * same point is past the middle of the gap the other way, so it never turns back
+ * on its own.
+ */
+export function flowTurn(centre: number, frameHeight: number, prev: boolean, next: boolean): -1 | 0 | 1 {
+  if (next && centre > frameHeight + PDF_FLOW_GAP / 2) return 1;
+  if (prev && centre < -PDF_FLOW_GAP / 2) return -1;
+  return 0;
 }

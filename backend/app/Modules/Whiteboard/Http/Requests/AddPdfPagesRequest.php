@@ -20,7 +20,7 @@ class AddPdfPagesRequest extends LockRequest
             'after' => ['nullable', 'uuid'],
             'file' => ['required', 'uuid', WorkspaceRules::exists('media_assets', 'uuid')],
             'name' => ['required', 'string', 'max:255'],
-            'screens' => ['required', 'array', 'min:1', 'max:100'],
+            'screens' => ['required', 'array', 'min:1', 'max:300'],
             'screens.*' => ['required', 'integer', 'min:1', 'max:20'],
         ];
     }

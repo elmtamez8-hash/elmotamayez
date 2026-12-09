@@ -44,7 +44,7 @@ final class AddPdfPages extends Action
         // Only a non-HTTP caller reaches these (the request refuses them first), so
         // `bad_pdf` is never shown on the screen. A longer name would write frames
         // that SceneValidator refuses on every later save.
-        if ($screens === [] || count($screens) > 100 || mb_strlen($name) > 255) {
+        if ($screens === [] || count($screens) > 300 || mb_strlen($name) > 255) {
             throw new WhiteboardRefusal('bad_pdf');
         }
         foreach ($screens as $count) {

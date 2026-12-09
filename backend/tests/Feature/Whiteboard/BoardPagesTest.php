@@ -309,7 +309,7 @@ it('refuses a file of no page, of more than a hundred, or a page of more than tw
     expect(BoardPage::query()->where('board_id', $this->board->id)->count())->toBe(3);
 })->with([
     'none' => [[], 'screens'],
-    'a hundred and one' => [array_fill(0, 101, 1), 'screens'],
+    'three hundred and one' => [array_fill(0, 301, 1), 'screens'],
     'twenty-one screens' => [[1, 21], 'screens.1'],
     'zero screens' => [[0], 'screens.0'],
 ]);
