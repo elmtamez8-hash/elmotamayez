@@ -589,7 +589,10 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
         setBoard((shown) => shown && { ...shown, pages: shown.pages.map((page) => byUuid.get(page.uuid) ?? page) });
         sessionRef.current.arrived(filled);
         // Their pictures too, before the class needs them (T072).
-        void pictures.prefetch([], pages.current.pictureIds(filled.map((page) => page.uuid)));
+        const store = pages.current;
+        void store.pictureIdsSoon(filled.map((page) => page.uuid)).then((ids) => {
+          if (store === pages.current) void pictures.prefetch([], ids); // not another board's
+        });
         // And their PDFs: the pages that arrive late are where a far PDF page is named.
         warmPdfs(pages.current.pdfAssets(filled.map((page) => page.uuid)));
       }

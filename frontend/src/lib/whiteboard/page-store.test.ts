@@ -105,4 +105,19 @@ describe("PageStore", () => {
     expect(store.pending()).toBe(0);
     expect(new Map(store).size).toBe(3);
   });
+
+  it("parses an arrived page only when it is read, and names its pictures one page per task", async () => {
+    const pending = (uuid: string) => ({ ...page(uuid, []), scene: null });
+    const store = PageStore.of([page("a", []), pending("b"), pending("c")], (elements) => elements);
+    const parse = vi.spyOn(JSON, "parse");
+    store.fill([page("b", [{ type: "image", fileId: "p1" }]), page("c", [{ type: "image", fileId: "p2" }])]);
+    expect(parse).not.toHaveBeenCalled(); // arriving costs nothing
+
+    const soon = store.pictureIdsSoon(["b", "c", "gone"]);
+    expect(parse).toHaveBeenCalledTimes(1); // the first page now, the next after a pause
+    expect(await soon).toEqual(["p1", "p2"]);
+    expect(store.get("c")).toEqual([{ type: "image", fileId: "p2" }]); // parsed once, kept
+    expect(parse).toHaveBeenCalledTimes(2);
+    parse.mockRestore();
+  });
 });
