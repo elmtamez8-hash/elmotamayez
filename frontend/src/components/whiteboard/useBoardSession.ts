@@ -148,7 +148,7 @@ export function useBoardSession(board: BoardDetail | null, userUuid: string | nu
     trackAll(board);
     if (board.can.edit) offerDrafts(board);
 
-    return () => autosave.stop();
+    return () => autosave.leave();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per board and user
   }, [boardUuid, userUuid]);
 
@@ -182,9 +182,14 @@ export function useBoardSession(board: BoardDetail | null, userUuid: string | nu
 
         if (answer.handover_requested) {
           releasing = true;
+          // Read-only from here (the canvas reads `handoverRequested`), then two
+          // rounds: the second sends what was drawn before read-only took effect —
+          // `setHolding(false)` drops any stroke after it, not even drafting it.
           setHandoverRequested(true);
-          save.current?.saveNow();
-          await save.current?.drain();
+          for (let round = 0; round < 2; round++) {
+            save.current?.saveNow();
+            await save.current?.drain();
+          }
           save.current?.setHolding(false);
           await boards.releaseLock(boardUuid, tab.current);
           heldRef.current = false;
