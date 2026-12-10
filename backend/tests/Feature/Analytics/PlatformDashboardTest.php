@@ -28,6 +28,7 @@ use App\Shared\Support\WorkspaceContext;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
 use Filament\Widgets\Widget;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 /*
@@ -303,6 +304,82 @@ it('separates the biggest payers from the students in arrears', function (): voi
         ->loadTable()
         ->assertCanSeeTableRecords([$debtor])
         ->assertCanNotSeeTableRecords([$payer]);
+});
+
+/** طالبٌ دفعَ مبلغاً مُلتقَطاً بعملةٍ واحدةٍ أو أكثر. */
+function paidStudent(Workspace $workspace, string $first, array $payments): User
+{
+    $student = User::factory()->create(['platform_role' => 'student', 'first_name' => $first]);
+
+    foreach ($payments as $i => [$amount, $currency]) {
+        $order = Order::query()->withoutWorkspaceScope()->create([
+            'workspace_id' => $workspace->getKey(),
+            'user_id' => $student->getKey(),
+            'amount_minor' => $amount,
+            'currency' => $currency,
+            'status' => 'approved',
+        ]);
+
+        PaymentTransaction::query()->withoutWorkspaceScope()->create([
+            'workspace_id' => $workspace->getKey(),
+            'order_id' => $order->getKey(),
+            'provider' => 'manual',
+            'amount_minor' => $amount,
+            'currency' => $currency,
+            'status' => 'captured',
+            'reference' => 'TRX-'.$student->getKey().'-'.$i,
+        ]);
+    }
+
+    return $student;
+}
+
+/*
+| ⚠️ The per-currency line is a column body, and a column body runs once per
+| row — a query inside it is an N+1 by construction, paid again on every page,
+| sort and search. The totals for the visible page are read in one query.
+*/
+it('reads the paid line of every visible student in one query, and keeps each student’s own', function (): void {
+    paidStudent($this->alpha, 'أ', [[12345, 'QAR'], [67890, 'EGP']]);
+
+    Livewire::test(StudentMoneyWidget::class)->loadTable()->assertSuccessful();
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    Livewire::test(StudentMoneyWidget::class)->loadTable()->assertSuccessful();
+    $withOne = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    paidStudent($this->beta, 'ب', [[11111, 'QAR']]);
+    paidStudent($this->beta, 'ج', [[22222, 'QAR']]);
+    paidStudent($this->alpha, 'د', [[33333, 'EGP']]);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $html = Livewire::test(StudentMoneyWidget::class)->loadTable()->assertSuccessful()->html();
+    $withFour = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    expect($withFour)->toBe($withOne);
+
+    foreach (['123.45', '678.90', '111.11', '222.22', '333.33'] as $amount) {
+        expect($html)->toContain($amount);
+    }
+});
+
+it('draws the region chart without reading the rest of the platform report', function (): void {
+    Livewire::test(RegionSpreadWidget::class)->assertSuccessful();
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    Livewire::test(RegionSpreadWidget::class)->assertSuccessful();
+    $queries = collect(DB::getQueryLog())->pluck('query');
+    DB::disableQueryLog();
+
+    // The chart is the regions alone; the top teachers and students belong to
+    // the full report and were read here only to be thrown away.
+    expect($queries->filter(fn (string $sql): bool => str_contains($sql, 'teacher_profiles')
+        || str_contains($sql, 'leaderboard_entries'))->all())->toBe([]);
 });
 
 it('counts a teacher students inside the filtered subject, not their whole roll', function (): void {

@@ -14,6 +14,8 @@ use App\Modules\Payments\Models\Plan;
 use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Support\WorkspaceContext;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -276,6 +278,42 @@ it('costs the same number of queries whatever the number of pending orders', fun
     | would do is make the count GROW with the rows, and that is what is asserted.
     */
     expect($withFour)->toBeLessThanOrEqual($withOne);
+});
+
+it('reads every row’s receipt in one query, not one per order', function (): void {
+    Storage::fake('local');
+
+    $withReceipt = function (): void {
+        $buyer = User::factory()->create(['last_workspace_id' => null]);
+        $order = app(PurchaseSubscription::class)
+            ->handle($buyer, (string) $this->planB->uuid, 'cohort', (string) $this->cohortB->uuid);
+        $order->addMedia(UploadedFile::fake()->image('receipt.png'))->toMediaCollection('receipt');
+    };
+
+    $withReceipt();
+
+    // ⚠️ Warmed first: the first render in a process does one-time work, so
+    // both measured renders must be warm before an equality means anything.
+    queueAs($this->officer)->assertSuccessful();
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    queueAs($this->officer)->assertSee('افتحِ الإيصال');
+    $withOne = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    for ($i = 0; $i < 3; $i++) {
+        $withReceipt();
+    }
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    queueAs($this->officer)->assertSuccessful();
+    $withFour = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    // The table polls every ten seconds, so a query per row is paid on every poll.
+    expect($withFour)->toBe($withOne);
 });
 
 /*

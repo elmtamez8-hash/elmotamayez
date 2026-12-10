@@ -62,13 +62,18 @@ class EnrollmentResource extends Resource
                     ->description('الطالبُ والكورسُ ثابتان — التسجيلُ يُنشَأُ من اعتمادِ الطلبِ لا من هنا.')
                     ->columns(2)
                     ->schema([
+                        // ⚠️ `searchable()` على حقلٍ معطَّل: بدونِه القائمةُ أصليّةٌ
+                        // فتُحمِّلُ كلَّ مستخدمي المنصّةِ وكلَّ كورساتِها في كلِّ عرض —
+                        // ومعه يُقرَأُ الاسمُ المختارُ وحدَه.
                         Select::make('course_id')
                             ->label('الكورس')
                             ->relationship('course', 'title')
+                            ->searchable()
                             ->disabled(),
                         Select::make('student_user_id')
                             ->label('الطالب')
                             ->relationship('student', 'email')
+                            ->searchable()
                             ->disabled(),
                         // ⚠️ «ملغى» لا يُختارُ من هنا. الإلغاءُ يمرُّ بـ«عكس الدفعة» على
                         // الطلب (`ReverseCourseOrder`)، وهو الذي يُطلِقُ

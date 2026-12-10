@@ -16,6 +16,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -122,36 +123,66 @@ class StudentMoneyWidget extends BaseWidget
     }
 
     /**
+     * المدفوعُ بالعملةِ لكلِّ طالبٍ في الصفحةِ الظاهرة، مفهرَساً بمعرِّفِه.
+     *
+     * ⚠️ مفتاحُه قائمةُ المعرِّفات: صفحةٌ أخرى أو ترتيبٌ آخرُ قائمةٌ أخرى، فيُعادُ
+     * الاستعلامُ ولا يُقرَأُ مجموعُ الصفحةِ السابقة.
+     *
+     * @var array{key: string, totals: array<int, list<array{currency: string, total: int}>>}|null
+     */
+    private ?array $paidOnPage = null;
+
+    /**
      * تفصيلُ ما دفعَه هذا الطالب، بالعملة.
+     *
+     * ⚠️ **استعلامٌ واحدٌ للصفحةِ كلِّها، لا واحدٌ لكلِّ صفّ**: هذا جسمُ عمود،
+     * وجسمُ العمودِ يجري مرّةً لكلِّ صفٍّ — في كلِّ عرضٍ وترتيبٍ وبحث.
      *
      * @return list<array{currency: string, total: int}>
      */
     private function paidBy(User $student): array
     {
-        // ⚠️ `array_values` على المُخرَجِ النهائيّ: `->values()->all()` يُعيدُ
-        // `array<int, …>` في نظرِ المُحلِّل، وهو ليس `list` بالضرورة.
-        return array_values(PaymentTransaction::query()
-            ->withoutWorkspaceScope()
-            ->join('orders', 'orders.id', '=', 'payment_transactions.order_id')
-            ->where('orders.user_id', $student->getKey())
-            ->where('payment_transactions.status', 'captured')
-            ->groupBy('payment_transactions.currency')
-            /*
-            | ⚠️ `select ... as total` ثمّ `getAttribute`، ولا `pluck` على تعبيرٍ
-            | خام: `pluck` يشتقُّ اسمَ الخاصّيّةِ من نصِّ العمود، فيقرأُ من
-            | `SUM(payment_transactions.amount_minor)` الاسمَ `amount_minor` —
-            | وهو ليس اسمَ أيِّ عمودٍ في الناتج، فيرمي «Undefined property»
-            | داخلَ تصييرِ الجدول. قِيسَ في هذا الملفِّ نفسِه قبلَ الشحن.
-            */
-            ->select(
-                'payment_transactions.currency',
-                DB::raw('SUM(payment_transactions.amount_minor) as total'),
-            )
-            ->get()
-            ->map(fn ($row): array => [
-                'currency' => (string) $row->getAttribute('currency'),
-                'total' => (int) $row->getAttribute('total'),
-            ])
-            ->all());
+        $records = $this->getTableRecords();
+        $rows = $records instanceof Collection ? $records : collect($records->items());
+
+        $ids = $rows->map(fn (User $user): int => (int) $user->getKey())
+            ->push((int) $student->getKey())
+            ->unique()->sort()->values()->all();
+        $key = implode(',', $ids);
+
+        if ($this->paidOnPage === null || $this->paidOnPage['key'] !== $key) {
+            $totals = [];
+
+            PaymentTransaction::query()
+                ->withoutWorkspaceScope()
+                ->join('orders', 'orders.id', '=', 'payment_transactions.order_id')
+                ->whereIn('orders.user_id', $ids)
+                ->where('payment_transactions.status', 'captured')
+                ->groupBy('orders.user_id', 'payment_transactions.currency')
+                /*
+                | ⚠️ `select ... as total` ثمّ `getAttribute`، ولا `pluck` على تعبيرٍ
+                | خام: `pluck` يشتقُّ اسمَ الخاصّيّةِ من نصِّ العمود، فيقرأُ من
+                | `SUM(payment_transactions.amount_minor)` الاسمَ `amount_minor` —
+                | وهو ليس اسمَ أيِّ عمودٍ في الناتج، فيرمي «Undefined property»
+                | داخلَ تصييرِ الجدول. قِيسَ في هذا الملفِّ نفسِه قبلَ الشحن.
+                */
+                ->select(
+                    'orders.user_id as student_id',
+                    'payment_transactions.currency',
+                    DB::raw('SUM(payment_transactions.amount_minor) as total'),
+                )
+                ->orderBy('payment_transactions.currency')
+                ->get()
+                ->each(function ($row) use (&$totals): void {
+                    $totals[(int) $row->getAttribute('student_id')][] = [
+                        'currency' => (string) $row->getAttribute('currency'),
+                        'total' => (int) $row->getAttribute('total'),
+                    ];
+                });
+
+            $this->paidOnPage = ['key' => $key, 'totals' => $totals];
+        }
+
+        return $this->paidOnPage['totals'][(int) $student->getKey()] ?? [];
     }
 }

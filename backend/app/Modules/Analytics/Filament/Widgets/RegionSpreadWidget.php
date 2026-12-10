@@ -42,8 +42,7 @@ class RegionSpreadWidget extends ChartWidget
     /** @return array<string, mixed> */
     protected function getData(): array
     {
-        /** @var list<array{slug: string, name: string, students: int}> $regions */
-        $regions = app(ReadPlatformAnalytics::class)->handle()['regions'];
+        $regions = app(ReadPlatformAnalytics::class)->regionsFor();
 
         return [
             'labels' => array_map(fn (array $region): string => $region['name'], $regions),

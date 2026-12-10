@@ -18,6 +18,7 @@ use App\Modules\Payments\Models\PaymentTransaction;
 use App\Modules\Tenancy\Support\Roles;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -307,4 +308,43 @@ it('shows no group section on an order that never had one', function (): void {
     Livewire::test(EditOrder::class, ['record' => $this->order->getRouteKey()])
         ->assertSuccessful()
         ->assertDontSee('المجموعة والحصص');
+});
+
+/*
+| ⚠️ The buyer and the course are shown, never chosen — yet a disabled Select
+| that is not `searchable()` is a NATIVE select, and Filament fills a native
+| select with every option: every user on the platform and every course,
+| deleted ones included, on every render of this page.
+*/
+it('shows the buyer and the course without loading every user and course on the platform', function (): void {
+    $course = Course::factory()->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'title' => 'Physics Deleted Course',
+    ]);
+    // Deleted first: a course that already carries an order refuses deletion.
+    $course->delete();
+    $this->order->forceFill(['course_id' => $course->getKey()])->save();
+
+    User::factory()->create(['email' => 'bystander@example.test']);
+    Course::factory()->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'title' => 'Bystander Course',
+    ]);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $html = Livewire::test(EditOrder::class, ['record' => $this->order->getRouteKey()])->assertSuccessful()->html();
+    $queries = collect(DB::getQueryLog())->pluck('query');
+    DB::disableQueryLog();
+
+    // The current values still read — a deleted course from a workspace the
+    // officer does not belong to included.
+    expect($html)->toContain('Physics Deleted Course')
+        ->and($html)->toContain($this->student->email)
+        ->and($html)->not->toContain('bystander@example.test')
+        ->and($html)->not->toContain('Bystander Course');
+
+    $optionLists = $queries->filter(fn (string $sql): bool => preg_match('/from [`"](users|courses)[`"].* order by/i', $sql) === 1);
+
+    expect($optionLists->all())->toBe([]);
 });
