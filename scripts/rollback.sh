@@ -45,6 +45,8 @@ $COMPOSE exec -T -u www-data backend php artisan config:clear
 $COMPOSE exec -T -u www-data backend php artisan config:cache
 $COMPOSE exec -T -u www-data backend php artisan route:cache
 $COMPOSE exec -T -u www-data backend php artisan view:cache
+$COMPOSE exec -T -u www-data backend php artisan filament:optimize-clear
+$COMPOSE exec -T -u www-data backend php artisan filament:optimize
 $COMPOSE exec -T -u www-data backend php artisan queue:restart
 
 echo "✓ تمَّ التراجعُ إلى :$TAG — والآن commit يعكسُ الخطأَ على main قبلَ النشرةِ التالية."

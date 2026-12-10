@@ -425,6 +425,14 @@ warm_backend() {
     docker exec -u www-data "$c" php artisan config:cache
     docker exec -u www-data "$c" php artisan route:cache
     docker exec -u www-data "$c" php artisan view:cache
+    # فهرسُ مكوّناتِ Filament وأيقوناتُ Blade. بلا هذا الملفِّ يمشي كلُّ طلبٍ —
+    # `/api` كلُّه لا `/admin` وحدَه — اثنيْ عشرَ مجلَّداً ويُحمِّلُ كلَّ موردٍ
+    # وصفحةٍ ليكتشفَها من جديد (قِيسَ محليّاً: ~٣٠٠ ← ~٢٠٠ مللي ثانية لـ`/up`).
+    # والمسحُ قبلَ البناءِ كـ`config:clear` فوقَه: فهرسٌ قديمٌ يُخفي صفحةً جديدةً
+    # بصمت، ولا يبقى منه شيءٌ يُقرَأ. و`optimize` يخرجُ بـ٠ ولو فشلَ — فشلُه يعني
+    # «بلا فهرس» أي سلوكَ ما قبلَه، لا لوحةً ناقصة.
+    docker exec -u www-data "$c" php artisan filament:optimize-clear
+    docker exec -u www-data "$c" php artisan filament:optimize
     # وشبكةُ أمانٍ فوقَها: أيُّ `artisan` يُشغَّلُ يدويّاً بعدَ نشرةٍ (بذرٌ، `tinker`،
     # تشخيص) يعملُ بـroot ويُعيدُ التلويثَ نفسَه. سطرٌ واحدٌ يُنظِّفُ الصنفَ كلَّه.
     docker exec "$c" chown -R www-data:www-data storage bootstrap/cache
