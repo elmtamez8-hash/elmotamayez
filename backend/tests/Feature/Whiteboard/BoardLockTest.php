@@ -2,13 +2,16 @@
 
 declare(strict_types=1);
 
+use App\Modules\Courses\Models\Course;
 use App\Modules\Tenancy\Support\Roles;
 use App\Modules\Whiteboard\Models\Board;
 use App\Modules\Whiteboard\Support\BoardLock;
 use App\Modules\Whiteboard\Support\WhiteboardRefusal;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\PermissionRegistrar;
 
 /*
@@ -200,4 +203,52 @@ it('lets the teacher ask again from a new tab when their first request was never
 
     $this->travel(BoardLock::HANDOVER_GRACE_SECONDS + 1)->seconds();
     expect($this->lock->acquire($this->board, $this->owner->id, $newTab)['held'])->toBeTrue();
+});
+
+it('beats on a course board without reading the course teacher\'s users row, and renews in one statement', function (): void {
+    // The 5-second heartbeat is the most frequent request in the product. The course
+    // teacher TEACHES here (a pivot row, so the account exists — FK cascade), so the
+    // owner check needs `created_by`, never the users row behind it; and a renewal
+    // with no handover pending answers that question in the UPDATE itself.
+    $teacher = $this->addWorkspaceMember($this->workspace, Roles::TEACHER);
+    $course = Course::factory()->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'created_by' => $teacher->getKey(),
+    ]);
+    $board = Board::factory()->withPages(1)->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'owner_user_id' => $teacher->getKey(),
+        'course_id' => $course->getKey(),
+    ]);
+    $tab = (string) Str::uuid();
+
+    $this->setCurrentWorkspace($this->workspace, $teacher);
+    app()->forgetScopedInstances();
+    Sanctum::actingAs($teacher);
+    $url = '/api/v1/boards/'.$board->uuid.'/lock';
+    $this->postJson($url, ['tab' => $tab])->assertOk();
+
+    $this->travel(5)->seconds();
+    $statements = [];
+    DB::listen(function (QueryExecuted $query) use (&$statements): void {
+        $statements[] = $query->sql;
+    });
+
+    $this->postJson($url, ['tab' => $tab])->assertOk()->assertExactJson(['held' => true, 'handover_requested' => false]);
+
+    $usersReads = array_filter($statements, fn (string $sql): bool => (bool) preg_match('/from "users"/i', $sql));
+    $boardsStatements = array_filter($statements, fn (string $sql): bool => (bool) preg_match('/^(update|select).*"boards"/i', $sql) && ! str_contains($sql, 'board_pages'));
+
+    expect($usersReads)->toBe([])
+        // the route binding, then ONE renewing UPDATE — no read-back of the handover
+        ->and(array_values($boardsStatements))->toHaveCount(2);
+});
+
+it('still tells a renewing holder that a handover is pending', function (): void {
+    $this->lock->acquire($this->board, $this->assistant->id, $this->assistantTab);
+    $this->lock->take($this->board, $this->ownerTab);
+    $this->travel(2)->seconds();
+
+    expect($this->lock->acquire($this->board->refresh(), $this->assistant->id, $this->assistantTab))
+        ->toBe(['held' => true, 'handover_requested' => true]);
 });

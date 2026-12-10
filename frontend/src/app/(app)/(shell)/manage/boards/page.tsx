@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { DocumentIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/Alert";
@@ -13,6 +13,7 @@ import { RecordList, RecordRow } from "@/components/ui/RecordList";
 import { RequirePermission } from "@/components/ui/states/RefusedState";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { P } from "@/lib/permissions";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { boards, type BoardSummary } from "@/lib/whiteboard/api";
 import { WB } from "@/lib/whiteboard/strings";
 
@@ -41,12 +42,24 @@ function BoardsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // The search asks the server once the typing stops, and of two answers in
+  // flight only the newest may land — «الكسور» typed is one request, not six
+  // racing each other back.
+  const searched = useDebouncedValue(query);
+  const latest = useRef(0);
+
   const load = useCallback(() => {
+    const request = ++latest.current;
+
     boards
-      .list({ q: query || undefined })
-      .then((page) => setList(page.data))
-      .catch(() => setError(WB.loadFailed));
-  }, [query]);
+      .list({ q: searched || undefined })
+      .then((page) => {
+        if (request === latest.current) setList(page.data);
+      })
+      .catch(() => {
+        if (request === latest.current) setError(WB.loadFailed);
+      });
+  }, [searched]);
 
   useEffect(load, [load]);
 
