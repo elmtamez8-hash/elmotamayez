@@ -193,9 +193,39 @@ class Enrollment extends BaseModel
             ->orderBy('course_sections.order')
             ->orderBy('course_chapters.order')
             ->orderBy('lessons.order')
-            ->select('lessons.*')
+            ->select(self::OUTLINE_LESSON_COLUMNS)
             ->get();
     }
+
+    /**
+     * Every `lessons` column except `content` — the outline never reads a body,
+     * and `content` is a longText fetched once per row of a 200-item course on
+     * every curriculum read (`LessonGate::for()` leaves it out for the same
+     * reason).
+     *
+     * EVERY OTHER COLUMN, NOT A MINIMAL SET. Strict mode is off, so a column
+     * missing here reads as `null` rather than throwing — and a null `is_free`,
+     * `status` or `exam_gate` flips a gate in silence. A column added to
+     * `lessons` must be added here; `LessonReadsBudgetTest` compares this list
+     * with the schema and fails until it is.
+     *
+     * `order` is ALIASED on purpose: `Course::lessons()` sorts by a bare
+     * `order`, which the three joined tables all carry. `lessons.*` let it
+     * resolve to the selected lesson column; a plain `lessons.order` does not on
+     * SQLite («ambiguous column name»), and the alias keeps the same resolution
+     * on both engines.
+     *
+     * @var list<string>
+     */
+    private const OUTLINE_LESSON_COLUMNS = [
+        'lessons.id', 'lessons.workspace_id', 'lessons.course_id', 'lessons.section_id',
+        'lessons.chapter_id', 'lessons.class_session_id', 'lessons.release_session_id',
+        'lessons.reference_id', 'lessons.exam_gate', 'lessons.uuid', 'lessons.title',
+        'lessons.status', 'lessons.type', 'lessons.external_url', 'lessons.order as order',
+        'lessons.duration_seconds', 'lessons.is_preview', 'lessons.is_free',
+        'lessons.is_high_value', 'lessons.link_reported_at', 'lessons.created_at',
+        'lessons.updated_at',
+    ];
 
     /**
      * Whether the student can open this item — the bool form.
