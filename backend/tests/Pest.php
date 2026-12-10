@@ -68,6 +68,7 @@ use App\Shared\Support\GuardianPermission;
 use App\Shared\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Broadcasting\BroadcastManager;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Broadcast;
@@ -1947,4 +1948,37 @@ function receiptUploaded(Order $order): Order
         ->update(['status' => 'under_review']);
 
     return $order->refresh();
+}
+
+/**
+ * SQLite's plan for every SELECT that `$act` sends to `$table`, one line per query.
+ *
+ * Used by the tests that guard an index on a hot or swept path: the plan of the
+ * query the code REALLY sends, not of a copy written beside it. A line that
+ * contains `SCAN {table}` read the whole table; `SEARCH {table} USING INDEX`
+ * reached its rows through an index. SQLite plans without statistics here, so
+ * this proves the index is usable for the predicate, not which one MySQL picks.
+ *
+ * @return list<string>
+ */
+function sqlitePlansOn(string $table, callable $act): array
+{
+    $queries = [];
+    $listening = true;
+
+    DB::listen(function (QueryExecuted $query) use (&$queries, &$listening, $table): void {
+        if ($listening
+            && str_starts_with(strtolower($query->sql), 'select')
+            && str_contains($query->sql, 'from "'.$table.'"')) {
+            $queries[] = [$query->sql, $query->bindings];
+        }
+    });
+
+    $act();
+    $listening = false;
+
+    return array_map(fn (array $query): string => implode(' | ', array_map(
+        fn (object $row): string => (string) $row->detail,
+        DB::select('EXPLAIN QUERY PLAN '.$query[0], $query[1]),
+    )), $queries);
 }
