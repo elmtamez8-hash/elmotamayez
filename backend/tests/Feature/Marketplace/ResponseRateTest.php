@@ -87,3 +87,28 @@ it('writes each workspace its own rate and leaves a quiet one at no figure', fun
 
     Queue::assertPushed(RecalculateTrustScoreJob::class, 2);
 });
+
+/*
+| The nightly sync read `messages` through its conversation's workspace only.
+| No `messages` index leads with `conversation_id`, so the join had nothing to
+| use; naming the message's own workspace (every message carries its
+| conversation's) reaches `(workspace_id, conversation_id, id)`, which also
+| serves the ORDER BY.
+*/
+it('reads each workspace\'s private messages through the workspace index, never a scan', function (): void {
+    [$workspace, $owner] = $this->createWorkspaceWithOwner();
+    TeacherProfile::factory()->create(['workspace_id' => $workspace->id, 'user_id' => $owner->id]);
+    $this->setCurrentWorkspace($workspace, $owner);
+
+    $conversation = Conversation::factory()->create();
+    Message::factory()->create(['conversation_id' => $conversation->id, 'sender_user_id' => $conversation->student_user_id, 'from_staff' => false]);
+
+    Queue::fake([RecalculateTrustScoreJob::class]);
+
+    $plans = sqlitePlansOn('messages', fn () => (new SyncResponseRatesJob)->handle());
+
+    expect($plans)->toHaveCount(1)
+        ->and($plans[0])->toContain('USING INDEX messages_workspace_id_conversation_id_id_index (workspace_id=?)')
+        ->and($plans[0])->not->toContain('SCAN messages')
+        ->and($plans[0])->not->toContain('USE TEMP B-TREE');
+});
