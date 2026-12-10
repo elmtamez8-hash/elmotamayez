@@ -53,6 +53,9 @@ class BoardController extends Controller
     /** The first pages a board opens on carry their scene with `?scenes=first`; the rest come after. */
     public const FIRST_SCENES = 3;
 
+    /** The most pages `?except=` names (the browser sends no more): a bounded URL. */
+    public const HELD_SCENES_MAX = 50;
+
     private const PAGE_COLUMNS = [
         'id', 'uuid', 'workspace_id', 'board_id', 'position', 'scene', 'scene_bytes', 'version',
         'client_tab', 'client_rev', 'background_asset_id', 'created_at', 'updated_at',
@@ -69,19 +72,29 @@ class BoardController extends Controller
          * 2 MB each), and the browser tracks a page's version only together with
          * its scene, so a save never pairs one response's scene with another's
          * version.
+         *
+         * `?except=uuid,uuid`: the whole board behind the opening, without the
+         * scenes the browser already holds — named by uuid, never by position, so
+         * a page inserted meanwhile is still sent. Those pages stay LISTED (with
+         * their version, scene null): the browser tells a deleted page by its
+         * absence, and writes a scene only into a page still waiting.
          */
         $first = $request->query('scenes') === 'first';
+        $held = $first ? [] : $this->heldScenes($request);
+        $partial = $first || $held !== [];
         $board = $this->loaded($board)->load([
-            'pages' => fn ($pages) => $first ? $pages->select(array_diff(self::PAGE_COLUMNS, ['scene'])) : $pages,
+            'pages' => fn ($pages) => $partial ? $pages->select(array_diff(self::PAGE_COLUMNS, ['scene'])) : $pages,
             'pages.backgroundAsset:id,uuid',
             'lessonExports.lesson:id,uuid,title',
             'lessonExports.mediaAsset',
         ]);
 
-        if ($first) {
-            $opening = $board->pages->take(self::FIRST_SCENES);
-            $scenes = BoardPage::query()->whereIn('id', $opening->modelKeys())->pluck('scene', 'id');
-            $opening->each(fn (BoardPage $page) => $page->setAttribute('scene', $scenes[$page->getKey()] ?? null));
+        if ($partial) {
+            $sent = $first
+                ? $board->pages->take(self::FIRST_SCENES)
+                : $board->pages->reject(fn (BoardPage $page) => in_array($page->uuid, $held, true));
+            $scenes = BoardPage::query()->whereIn('id', $sent->modelKeys())->pluck('scene', 'id');
+            $sent->each(fn (BoardPage $page) => $page->setAttribute('scene', $scenes[$page->getKey()] ?? null));
         }
 
         return new BoardDetailResource($board);
@@ -114,6 +127,18 @@ class BoardController extends Controller
         $delete->handle($board);
 
         return response()->json(['status' => 'deleting'], 202);
+    }
+
+    /** @return list<string> the page uuids of `?except=`, at most HELD_SCENES_MAX. */
+    private function heldScenes(Request $request): array
+    {
+        $except = $request->query('except');
+
+        if (! is_string($except) || $except === '') {
+            return [];
+        }
+
+        return array_slice(array_values(array_filter(explode(',', $except), fn (string $uuid) => $uuid !== '')), 0, self::HELD_SCENES_MAX);
     }
 
     private function loaded(Board $board): Board

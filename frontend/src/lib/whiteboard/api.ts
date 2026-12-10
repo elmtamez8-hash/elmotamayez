@@ -86,6 +86,9 @@ export function parseScene(page: BoardPagePayload): SceneDocument {
   };
 }
 
+/** The most held pages `boards.show` names; `BoardController::HELD_SCENES_MAX` reads no more. */
+export const HELD_SCENES_MAX = 50;
+
 export const boards = {
   list: (params: { page?: number; q?: string; course?: string; lesson?: string; session?: string; mine?: boolean } = {}) => {
     const query = new URLSearchParams();
@@ -103,9 +106,16 @@ export const boards = {
   create: (data: { title: string; course?: string; lesson?: string; class_session?: string; background?: BoardBackground }) =>
     api.post<BoardSummary>("/boards", data),
 
-  /** `firstScenes`: only the first pages carry their scene (the opening); the rest are null. */
-  show: (uuid: string, options: { firstScenes?: boolean } = {}) =>
-    api.get<BoardDetail>(`/boards/${uuid}${options.firstScenes ? "?scenes=first" : ""}`),
+  /**
+   * `firstScenes`: only the first pages carry their scene (the opening); the rest are null.
+   * `except`: the pages whose scene the browser already holds come back with a null
+   * scene (still listed, with their version) — named by uuid, never by position.
+   */
+  show: (uuid: string, options: { firstScenes?: boolean; except?: readonly string[] } = {}) => {
+    const held = (options.except ?? []).slice(0, HELD_SCENES_MAX);
+    const query = options.firstScenes ? "?scenes=first" : held.length > 0 ? `?except=${held.join(",")}` : "";
+    return api.get<BoardDetail>(`/boards/${uuid}${query}`);
+  },
 
   update: (
     uuid: string,
