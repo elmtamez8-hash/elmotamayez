@@ -172,14 +172,16 @@ it('caches an unhashed public file for a day and revalidates it after', function
 it('names an asset rule only for files that exist under frontend/public', function (): void {
     $public = base_path('../frontend/public');
 
-    foreach (['/excalidraw/fonts/Excalifont/Excalifont-Regular-349fac6ca4700ffec595a7150a0d1e1d.woff2', '/mathlive/fonts/KaTeX_Main-Regular.woff2', '/whiteboard/library/starter.json', '/brand/icon-192.png', '/marketplace/banner-courses.webp', '/sounds/message.wav'] as $file) {
+    // `excalidraw/` is absent here: `copy-excalidraw-fonts.mjs` writes it at predev/prebuild and it is gitignored.
+    foreach (['/mathlive/fonts/KaTeX_Main-Regular.woff2', '/whiteboard/library/starter.json', '/brand/icon-192.png', '/marketplace/banner-courses.webp', '/sounds/message.wav'] as $file) {
         expect(is_file($public.$file))->toBeTrue($file);
     }
 });
 
 it('gives every real file in those folders a public tier, and nothing else there', function (): void {
     $public = realpath(base_path('../frontend/public'));
-    $folders = ['excalidraw/fonts', 'mathlive/fonts', 'whiteboard/fonts', 'whiteboard/library', 'whiteboard/sounds', 'brand', 'marketplace', 'certificate-templates', 'sounds'];
+    // `excalidraw/fonts` is generated at build time (gitignored), so a clean checkout has no files to walk there.
+    $folders = ['mathlive/fonts', 'whiteboard/fonts', 'whiteboard/library', 'whiteboard/sounds', 'brand', 'marketplace', 'certificate-templates', 'sounds'];
     $checked = 0;
 
     foreach ($folders as $folder) {
