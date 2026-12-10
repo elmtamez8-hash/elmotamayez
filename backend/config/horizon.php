@@ -310,6 +310,12 @@ return [
             // make a security alert wait behind them.
             'queue' => ['notifications-high', 'default', 'notifications', 'certificates'],
             'balance' => 'auto',
+            // The `redis` connection BLOCKS for up to `block_for` (queue.php), so
+            // that is the idle wait; a `sleep` here would be added after every
+            // empty pop and a frame pushed inside it waits it out (Horizon's
+            // default is 3 s). `balance => auto` gives each queue its own pool,
+            // so one blocked pop never holds another queue.
+            'sleep' => 0,
             'autoScalingStrategy' => 'time',
             'maxProcesses' => 1,
             'maxTime' => 0,
@@ -427,6 +433,8 @@ return [
             'connection' => 'redis',
             'queue' => ['payments'],
             'balance' => 'auto',
+            // Blocking connection — see the note on supervisor-1.
+            'sleep' => 0,
             'autoScalingStrategy' => 'time',
             'maxProcesses' => 1,
             'maxTime' => 0,
