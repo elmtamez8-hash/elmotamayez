@@ -193,11 +193,6 @@ export default async function CoursePage({
 }) {
   const { slug } = await params;
   const course = await loadCourse(slug);
-  // Best-effort: the course page renders without its shelf rather than failing.
-  const courseStore = await publicApi
-    .storeItems({ course: course.uuid })
-    .then((page) => page.data)
-    .catch(() => []);
 
   /*
    * 308 to the canonical slug when the visitor arrived on the old uuid URL —
@@ -228,8 +223,19 @@ export default async function CoursePage({
    * groups and the price are all already loaded, and taking the whole page down
    * over a section a signed-out visitor cannot use is the `Promise.all` defect
    * the dashboard already paid for.
+   *
+   * ⚠️ THE SHELF IS READ BESIDE IT, AND ONLY BECAUSE NEITHER CAN REJECT: the
+   * shelf swallows its own failure (the page renders without it) and
+   * `loadAvailability` answers every error with `null`/`[]`. Both wait for the
+   * redirect above, so a uuid URL no longer reads a shelf it then throws away.
    */
-  const availability = await loadAvailability(course);
+  const [courseStore, availability] = await Promise.all([
+    publicApi
+      .storeItems({ course: course.uuid })
+      .then((page) => page.data)
+      .catch(() => []),
+    loadAvailability(course),
+  ]);
 
   /*
    * ⚠️ الصفرُ يسقطُ من الشريطِ ولا يُنطَق. `hours()` تُعيدُ `null` عندَ الصفرِ
