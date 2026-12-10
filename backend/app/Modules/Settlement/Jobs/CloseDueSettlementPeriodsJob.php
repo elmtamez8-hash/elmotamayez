@@ -57,10 +57,16 @@ class CloseDueSettlementPeriodsJob implements ShouldQueue
             ->get(['workspace_id', 'teacher_profile_id'])
             ->unique(fn (TeachingUnit $unit): string => $unit->workspace_id.':'.$unit->teacher_profile_id);
 
+        // One read for every workspace the walk meets, never one per teacher.
+        $workspaces = Workspace::query()
+            ->whereIn('id', $teachers->pluck('workspace_id')->unique()->all())
+            ->get()
+            ->keyBy('id');
+
         $failure = null;
 
         foreach ($teachers as $row) {
-            $workspace = Workspace::query()->find($row->workspace_id);
+            $workspace = $workspaces->get($row->workspace_id);
 
             if ($workspace === null) {
                 continue;

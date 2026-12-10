@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\LiveSessions\Enums\ClassSessionStatus;
+use App\Modules\LiveSessions\Enums\SessionCanceller;
 use App\Modules\LiveSessions\Jobs\SyncTeacherCountersJob;
 use App\Modules\LiveSessions\Models\Attendance;
 use App\Modules\LiveSessions\Models\ClassSession;
@@ -11,6 +12,9 @@ use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Shared\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 
 /*
@@ -217,4 +221,75 @@ it('reports no students taught before the first delivered session', function ():
     (new SyncTeacherCountersJob((int) $this->teacher->getKey()))->handle(app(WorkspaceContext::class));
 
     expect($this->teacher->refresh()->students_taught_count)->toBe(0);
+});
+
+/*
+| The job runs after EVERY session a teacher closes, and it used to hydrate the
+| teacher's whole career to count it in PHP — then send every delivered session
+| id back as a literal `IN (…)` list. Both grow for ever. The counts are asked of
+| the database now, and the rules still live in the enums; this case pins every
+| one of those rules beside the cost.
+*/
+it('counts the whole history without loading it, and keeps every rule', function (): void {
+    $earliestDelivered = sessionWithOutcome('delivered', 40);
+    // An earlier session that was not delivered never sets the first-session date.
+    sessionWithOutcome('missed', 50);
+
+    foreach (range(1, 30) as $daysAgo) {
+        sessionWithOutcome('delivered', $daysAgo);
+    }
+
+    // Interrupted counts on both sides of the rate, like a completed one.
+    $startsAt = CarbonImmutable::now()->subDays(35);
+    ClassSession::factory()->create([
+        'teacher_profile_id' => $this->teacher->getKey(),
+        'starts_at' => $startsAt,
+        'ends_at' => $startsAt->addHour(),
+        'duration_minutes' => 60,
+        'status' => ClassSessionStatus::Interrupted,
+        'delivered_at' => null,
+    ]);
+
+    // Cancellations: the teacher's (and a null — the history before the column)
+    // count against them; a student's in-time give-back and the system's do not.
+    foreach ([SessionCanceller::Teacher, null, SessionCanceller::Student, SessionCanceller::System] as $index => $canceller) {
+        sessionWithOutcome('cancelled', 60 + $index)->forceFill(['cancelled_by' => $canceller])->save();
+    }
+
+    $student = User::factory()->create();
+    SessionBooking::factory()->create([
+        'class_session_id' => $earliestDelivered->getKey(),
+        'workspace_id' => $this->workspace->getKey(),
+        'student_user_id' => $student->getKey(),
+    ]);
+    Attendance::factory()->create([
+        'class_session_id' => $earliestDelivered->getKey(),
+        'workspace_id' => $this->workspace->getKey(),
+        'student_user_id' => $student->getKey(),
+        'status' => 'present',
+    ]);
+
+    $hydrated = 0;
+    Event::listen('eloquent.retrieved: '.ClassSession::class, function () use (&$hydrated): void {
+        $hydrated++;
+    });
+
+    $widestBindings = 0;
+    DB::listen(function (QueryExecuted $query) use (&$widestBindings): void {
+        $widestBindings = max($widestBindings, count($query->bindings));
+    });
+
+    (new SyncTeacherCountersJob((int) $this->teacher->getKey()))->handle(app(WorkspaceContext::class));
+
+    $profile = $this->teacher->refresh();
+
+    expect($hydrated)->toBe(0)
+        // No query carries the teacher's career as bindings.
+        ->and($widestBindings)->toBeLessThan(15)
+        ->and($profile->completed_sessions_count)->toBe(31)
+        // 31 delivered of 33 countable (31 + missed + interrupted).
+        ->and($profile->attendance_rate)->toBe((int) round(31 / 33 * 100))
+        ->and($profile->cancelled_sessions_count)->toBe(2)
+        ->and($profile->students_taught_count)->toBe(1)
+        ->and($profile->first_session_at?->toDateTimeString())->toBe($earliestDelivered->starts_at->toDateTimeString());
 });

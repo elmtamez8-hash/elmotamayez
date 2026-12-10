@@ -183,3 +183,89 @@ it('reopens a row the sweep already marked missed when an extension is granted',
 
     expect($row->refresh()->state)->toBe(Submission::STATE_PENDING);
 });
+
+/*
+| The accommodation lookup is the sweep's only per-student query, and it used to
+| run for every enrolled student on every past-due assignment every night —
+| including the students who already have a row, for whom both branches
+| `continue` anyway. And `??=` re-asks a memoised NULL, so the usual answer
+| («no arrangement») was never cached at all.
+*/
+it('asks for a student accommodation once per workspace, and never for a student already recorded', function (): void {
+    [$workspace, $owner] = $this->createWorkspaceWithOwner();
+    $this->setCurrentWorkspace($workspace, $owner);
+
+    $first = $this->addWorkspaceMember($workspace);
+    $second = $this->addWorkspaceMember($workspace);
+
+    [, $course] = courseAssignment($workspace, $owner, $first, ['due_at' => now()->subDays(3)]);
+    $this->createEnrollment($workspace, $course, $second);
+
+    foreach ([2, 1] as $daysAgo) {
+        Assignment::factory()->published()->create([
+            'workspace_id' => $workspace->getKey(),
+            'course_id' => $course->getKey(),
+            'created_by' => $owner->getKey(),
+            'due_at' => now()->subDays($daysAgo),
+        ]);
+    }
+
+    $accommodationReads = 0;
+    DB::listen(function ($query) use (&$accommodationReads): void {
+        if (str_contains($query->sql, 'from "accommodations"')) {
+            $accommodationReads++;
+        }
+    });
+
+    // First night: three assignments × two students, but two students to ask about.
+    app(MarkMissedSubmissionsJob::class)->handle(app(WorkspaceContext::class), app(ApplyAccommodation::class));
+
+    expect($accommodationReads)->toBe(2)
+        ->and(Submission::query()->withoutWorkspaceScope()->count())->toBe(6);
+
+    // Second night: every expected student already has a row — nobody to ask about.
+    $accommodationReads = 0;
+    app(MarkMissedSubmissionsJob::class)->handle(app(WorkspaceContext::class), app(ApplyAccommodation::class));
+
+    expect($accommodationReads)->toBe(0);
+});
+
+/*
+| ⚠️ ONE `ApplyAccommodation` SERVES EVERY WORKSPACE THE SWEEP WALKS, so its memo
+| must be keyed by the workspace as well as the student. Keyed by the student
+| alone, an arrangement granted in one workspace was handed to the same student's
+| enrolment in another, and the sweep spared them there too.
+*/
+it('never lends one workspace arrangement to the same student in another', function (): void {
+    [$granting, $grantingOwner] = $this->createWorkspaceWithOwner();
+    [$other, $otherOwner] = $this->createWorkspaceWithOwner();
+
+    $student = $this->addWorkspaceMember($granting);
+    $this->addWorkspaceMember($other, user: $student);
+
+    $this->setCurrentWorkspace($granting, $grantingOwner);
+    [$grantingAssignment] = courseAssignment($granting, $grantingOwner, $student, ['due_at' => now()->subDay()]);
+
+    app(GrantAccommodation::class)->handle(
+        (int) $granting->getKey(),
+        $grantingOwner,
+        $student,
+        extraTimePct: 0,
+        extendedDays: 3,
+        reason: 'ترتيبٌ قائم هنا فقط.',
+    );
+
+    $this->setCurrentWorkspace($other, $otherOwner);
+    [$otherAssignment] = courseAssignment($other, $otherOwner, $student, ['due_at' => now()->subDay()]);
+
+    app(MarkMissedSubmissionsJob::class)->handle(app(WorkspaceContext::class), app(ApplyAccommodation::class));
+
+    $stateOn = fn (Assignment $assignment): ?string => Submission::query()
+        ->withoutWorkspaceScope()
+        ->where('assignment_id', $assignment->getKey())
+        ->where('student_user_id', $student->getKey())
+        ->value('state');
+
+    expect($stateOn($grantingAssignment))->toBeNull()
+        ->and($stateOn($otherAssignment))->toBe(Submission::STATE_MISSED);
+});
