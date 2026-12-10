@@ -120,4 +120,14 @@ describe("PageStore", () => {
     expect(parse).toHaveBeenCalledTimes(2);
     parse.mockRestore();
   });
+
+  it("names the pages it already holds, never one still on its way", () => {
+    const store = PageStore.of([page("a", []), { ...page("b", []), scene: null }, page("c", []), { ...page("d", []), scene: null }], (e) => e);
+
+    expect(store.held()).toEqual(["a", "c"]); // while pages are pending: no throw
+    store.get("a");
+    store.set("new", []);
+    store.fill([page("b", [])]);
+    expect(store.held().sort()).toEqual(["a", "b", "c", "new"]);
+  });
 });

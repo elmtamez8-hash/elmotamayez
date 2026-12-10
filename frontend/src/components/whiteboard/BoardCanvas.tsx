@@ -578,7 +578,9 @@ export default function BoardCanvas({ boardUuid }: { boardUuid: string }) {
       let whole: BoardDetail | null = null;
       for (let attempt = 0; !whole; attempt++) {
         try {
-          whole = await boards.show(boardUuid);
+          // Without the scenes already here (the opening's): `fill` writes only a page still waiting.
+          // From the store, never `boardRef`: on the opening call it is not rendered yet.
+          whole = await boards.show(boardUuid, { except: pages.current.held() });
         } catch (error) {
           if (attempt >= 2) throw error;
           await new Promise((resolve) => setTimeout(resolve, 2000 * (attempt + 1)));
