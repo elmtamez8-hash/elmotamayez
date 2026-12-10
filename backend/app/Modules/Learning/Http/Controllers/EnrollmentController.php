@@ -364,6 +364,10 @@ class EnrollmentController extends Controller
         if ($enrollment !== null) {
             $this->authorize('view', $enrollment);
 
+            // The enrolment was found BY this viewer's id, so its student is the
+            // viewer — the gate need not fetch the same row again.
+            $enrollment->setRelation('student', $viewer);
+
             return response()->json($this->lessonPayload($lesson, $enrollment->accessTo($lesson), $enrollment));
         }
 
@@ -480,9 +484,19 @@ class EnrollmentController extends Controller
         // its break-report button — measured on the free-lesson door
         // (`LessonFreeForAnyAccountTest`), and true of an enrolled stamped
         // student before it. `attachments` is unscoped at the relation already.
-        $lesson->load([
+        //
+        // `loadMissing` for section and chapter: the gate's `isVisibleChain()`
+        // has already fetched both WITH the bypass on every path that reaches
+        // here through an enrolment, so `load` read them a second time. Any copy
+        // already loaded is that unscoped one; on the branches that never asked
+        // the gate they are fetched here, unscoped, as before. `attachments` and
+        // `course` stay a plain `load` — nothing upstream promises a bypassed
+        // copy of those.
+        $lesson->loadMissing([
             'section' => fn ($query) => $query->withoutWorkspaceScope(),
             'chapter' => fn ($query) => $query->withoutWorkspaceScope(),
+        ]);
+        $lesson->load([
             'attachments',
             'course' => fn ($query) => $query->withoutWorkspaceScope()->select('id', 'uuid'),
         ]);
@@ -645,8 +659,10 @@ class EnrollmentController extends Controller
             ], 422);
         }
 
+        // No `refresh()`: the Action wrote `progress_pct` and `status` through
+        // this same instance (`CourseProgress::syncWith()` updates it), so a
+        // re-read returned what it already holds — plus its relations again.
         $progress = $action->handle($enrollment, $lesson->getKey());
-        $enrollment->refresh();
 
         return response()->json([
             'status' => $progress->status,
