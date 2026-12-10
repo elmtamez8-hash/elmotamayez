@@ -13,4 +13,18 @@ describe("next/image cache lifetime", () => {
   it("keeps an optimised picture for a day, not Next's 60 seconds", () => {
     expect(nextConfig.images?.minimumCacheTTL).toBe(86400);
   });
+
+  /*
+    The optimised copies live on a volume that survives every deploy, so the
+    optimiser may only write what the code asks for: /marketplace pictures with
+    no query string, at the one quality no caller overrides, under a fixed cap.
+  */
+  it("accepts only the /marketplace pictures, at quality 75, with no query string", () => {
+    expect(nextConfig.images?.qualities).toEqual([75]);
+    expect(nextConfig.images?.localPatterns).toEqual([{ pathname: "/marketplace/**", search: "" }]);
+  });
+
+  it("caps the persisted image cache instead of taking half the free disk", () => {
+    expect(nextConfig.images?.maximumDiskCacheSize).toBe(200_000_000);
+  });
 });

@@ -30,9 +30,22 @@ const nextConfig: NextConfig = {
     ⚠️ Next has no invalidation: REPLACING a picture means giving it a new name.
     The optimised copies live in `.next/cache/images`, a volume in
     docker-compose.prod.yml, so a deploy no longer re-runs sharp for each one.
+
+    ⚠️ AND BECAUSE THAT VOLUME OUTLIVES EVERY DEPLOY, WHAT MAY BE WRITTEN INTO IT
+    IS CLOSED HERE. Left open, Next 15 accepts any `q` from 1 to 100 and any local
+    `url` WITH its query string, and each (url, w, q, type) is its own file — so
+    `/_next/image?url=/marketplace/hero-study.webp?v=1,2,3…` writes a new file per
+    request, bounded only by Next's default disk cap: half the free disk at boot,
+    on the disk MySQL shares. Every `next/image` src in src/ is a
+    `/marketplace/*.webp` with no `quality` prop (so 75), so anything else is
+    refused with a 400 before sharp runs, and the cache is capped at 200 MB
+    (LRU) on top. A new picture outside /marketplace needs its folder added here.
   */
   images: {
     minimumCacheTTL: 86400,
+    qualities: [75],
+    localPatterns: [{ pathname: "/marketplace/**", search: "" }],
+    maximumDiskCacheSize: 200_000_000,
   },
 
   /*
