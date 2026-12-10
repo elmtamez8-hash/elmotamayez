@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Courses\Models\Course;
+use App\Modules\Courses\Support\MarkdownRenderer;
 use App\Modules\Learning\Models\Cohort;
 use App\Modules\LiveSessions\Enums\ClassSessionStatus;
 use App\Modules\LiveSessions\Models\ClassSession;
@@ -12,6 +13,11 @@ use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Shared\Support\WorkspaceContext;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
+use League\CommonMark\Environment\Environment;
+use League\CommonMark\Environment\EnvironmentInterface;
+use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
+use League\CommonMark\MarkdownConverter;
+use League\CommonMark\Output\RenderedContentInterface;
 use Tests\TestCase;
 
 /*
@@ -210,4 +216,68 @@ it('stores and updates the stage, and refuses one that is not a stage', function
 
     $this->putJson("/api/v1/courses/{$course->uuid}", ['grade_level' => 'year-10'])
         ->assertStatus(422);
+});
+
+/*
+| ⚠️ EACH ROW IS RENDERED ONCE. The index used to resolve the whole page through
+| `CourseResource::collection()`, throw its `data` away, and resolve every row a
+| second time with the groups and the teacher's name stamped in — so every
+| description went through CommonMark twice. No query is involved, so a budget
+| test cannot see it; the converter is counted instead.
+*/
+it('renders each course description once on the management list', function (): void {
+    [$course, $workspace, $owner] = manageListCourse();
+
+    app(WorkspaceContext::class)->forWorkspace($workspace, function () use ($workspace, $owner, $course): void {
+        $course->forceFill(['description' => '*وصف* الكورس'])->save();
+
+        Course::factory()->count(2)->create([
+            'workspace_id' => $workspace->getKey(),
+            'created_by' => $owner->getKey(),
+            'description' => '*وصف آخر*',
+        ]);
+    });
+
+    $converted = 0;
+
+    $counting = new class(new Environment(['html_input' => 'strip', 'allow_unsafe_links' => false]), $converted) extends MarkdownConverter
+    {
+        public function __construct(EnvironmentInterface $environment, private int &$counter)
+        {
+            $environment->addExtension(new CommonMarkCoreExtension);
+            parent::__construct($environment);
+        }
+
+        public function convert(string $input): RenderedContentInterface
+        {
+            $this->counter++;
+
+            return parent::convert($input);
+        }
+    };
+
+    $slot = new ReflectionProperty(MarkdownRenderer::class, 'converter');
+    $previous = $slot->getValue();
+    $slot->setValue(null, $counting);
+
+    try {
+        Sanctum::actingAs($owner);
+
+        $response = $this->getJson('/api/v1/courses')
+            ->assertOk()
+            ->assertJsonCount(3, 'data')
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonStructure(['data', 'links', 'meta']);
+    } finally {
+        $slot->setValue(null, $previous);
+    }
+
+    expect($converted)->toBe(3);
+
+    // The stamps still reach the one render.
+    foreach ($response->json('data') as $row) {
+        expect($row['teacher_name'])->toBe($owner->name)
+            ->and($row['cohorts'])->toBe([])
+            ->and($row['description_html'])->toContain('<em>');
+    }
 });
