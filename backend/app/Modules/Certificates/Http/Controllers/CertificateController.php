@@ -49,6 +49,11 @@ class CertificateController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        // A count card asks for one row and reads `meta.total`; fifteen stays the ceiling.
+        $perPage = (int) ($request->validate([
+            'per_page' => ['sometimes', 'integer', 'between:1,15'],
+        ])['per_page'] ?? 15);
+
         $viewAll = $this->currentUser($request)->can(Permissions::CERTIFICATES_VIEW_ALL);
 
         /*
@@ -59,7 +64,13 @@ class CertificateController extends Controller
          */
         $query = Certificate::query()
             ->when(! $viewAll, fn ($q) => $q->withoutGlobalScope(WorkspaceScope::class))
-            ->with(['course' => fn ($q) => $q->withoutGlobalScope(WorkspaceScope::class), 'student'])
+            /*
+             | No `student`: `CertificateResource` reads the FROZEN
+             | `student_display_name` and never the account, and the policy
+             | compares `student_user_id` — the relation was a users query per page
+             | that nothing read.
+             */
+            ->with(['course' => fn ($q) => $q->withoutGlobalScope(WorkspaceScope::class)])
             /*
              | ⚠️ MATCHED THROUGH THE RELATION, SO AN UNKNOWN UUID MATCHES NOTHING
              | — the `ClassSessionController@index` idiom. FR-020's tab asks for
@@ -90,7 +101,7 @@ class CertificateController extends Controller
             $query->when($scoped !== null, fn ($q) => $q->whereIn('course_id', $scoped ?? []));
         }
 
-        $certificates = $query->orderByDesc('issued_at')->paginate(15);
+        $certificates = $query->orderByDesc('issued_at')->paginate($perPage);
 
         /*
         | ⚠️ `->response()->getData(true)`, NEVER `response()->json(Resource::collection(…))`.
@@ -116,7 +127,6 @@ class CertificateController extends Controller
 
         return response()->json(CertificateResource::make($certificate->load([
             'course' => fn ($q) => $q->withoutGlobalScope(WorkspaceScope::class),
-            'student',
         ])));
     }
 
@@ -124,6 +134,6 @@ class CertificateController extends Controller
     {
         $this->authorize('regenerate', $certificate);
 
-        return response()->json(CertificateResource::make($action->handle($certificate)->load(['course', 'student'])));
+        return response()->json(CertificateResource::make($action->handle($certificate)->load('course')));
     }
 }

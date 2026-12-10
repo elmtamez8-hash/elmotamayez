@@ -57,6 +57,13 @@ class EnrollmentController extends Controller
             | reader's own rows instead: a 200 with zero or one entries.
             */
             'course' => ['sometimes', 'uuid'],
+            /*
+            | A count card asks for ONE row and reads `meta.total` (the student
+            | dashboard's «مكتملة» and its «am I new?» check), so a page of fifteen
+            | enrolments with their courses, teachers and workspaces is not built
+            | to be thrown away. Fifteen stays the ceiling, never raised by a caller.
+            */
+            'per_page' => ['sometimes', 'integer', 'between:1,15'],
         ]);
 
         // بلا نطاقٍ: قائمةُ «تعلّمي» هي صفوفُ الطالبِ نفسِه عندَ كلِّ مدرّسيه،
@@ -93,7 +100,7 @@ class EnrollmentController extends Controller
             // person, `creator` only for a course with none (2026-09-30).
             ->with(['course.creator', 'course.teacherProfile.user', 'workspace'])
             ->orderByDesc('enrolled_at')
-            ->paginate(15);
+            ->paginate((int) ($validated['per_page'] ?? 15));
 
         /*
         | ⚠️ `->response()->getData(true)`, NEVER `response()->json(Resource::collection(…))`.
