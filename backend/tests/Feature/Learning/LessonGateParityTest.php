@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Modules\Courses\Enums\ContentStatus;
+use App\Modules\Courses\Models\Chapter;
 use App\Modules\Courses\Models\Lesson;
 use App\Modules\Courses\Models\LessonCohortScope;
 use App\Modules\Learning\Models\Cohort;
@@ -10,6 +12,7 @@ use App\Modules\Learning\Support\LessonAccess;
 use App\Modules\Learning\Support\LessonGate;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\Marketplace\Models\TeacherProfile;
+use Illuminate\Support\Str;
 use Tests\Support\CurriculumFixtures;
 
 uses(CurriculumFixtures::class);
@@ -207,4 +210,66 @@ it('agrees on a narrowed item and on one waiting for its session', function (): 
 
     expect($codes['open'])->toBe(LessonAccess::OUT_OF_SCOPE)
         ->and($codes['sequence'])->toBe(LessonAccess::UNRELEASED);
+});
+
+/*
+| ⛔ TWO CHAPTERS, BECAUSE `lessons.order` IS UNIQUE ONLY INSIDE ONE.
+|
+| `Course::lessons()` sorts by a bare `order`, and `orderedLessons()` used to keep
+| that sort in FRONT of the section and chapter orders — so the walk read
+| «A1, B1, A2, B2» instead of «A1, A2, B1, B2». `forTree()` carries the last
+| eligible item it passed, so it judged A2 against B1 while `for()` judged it
+| against A1. Every fixture above has one chapter, where the two orders are the
+| same order, and that is why none of them could see it.
+|
+| **How it catches**: drop `reorder()` from `orderedLessons()` ⇒ `forTree()`
+| answers A2 `sequence` (behind an unfinished B1) and `for()` answers `allowed`.
+*/
+it('walks a sequential course chapter by chapter, not lesson number by lesson number', function (): void {
+    ['enrollment' => $enrollment, 'course' => $course, 'section' => $section, 'chapter' => $first, 'lessons' => $tree] = $this->curriculumTree();
+
+    $wid = $enrollment->workspace_id;
+
+    // Clear the fixture's lessons away so the two chapters are the whole tree.
+    Lesson::query()->withoutWorkspaceScope()->whereIn('id', array_map(fn (Lesson $l): int => (int) $l->getKey(), $tree))->delete();
+
+    $second = Chapter::create([
+        'workspace_id' => $wid, 'section_id' => $section->getKey(), 'course_id' => $course->getKey(),
+        'title' => 'الفصل الثاني', 'status' => ContentStatus::Published, 'order' => 2,
+    ]);
+
+    $make = fn (Chapter $chapter, int $order, string $title): Lesson => Lesson::create([
+        'workspace_id' => $wid, 'course_id' => $course->getKey(),
+        'section_id' => $section->getKey(), 'chapter_id' => $chapter->getKey(),
+        'uuid' => Str::uuid(), 'title' => $title, 'type' => 'article',
+        'status' => ContentStatus::Published, 'order' => $order, 'content' => 'نصّ',
+    ]);
+
+    $lessons = [
+        'a1' => $make($first, 1, 'أ١'),
+        'a2' => $make($first, 2, 'أ٢'),
+        'b1' => $make($second, 1, 'ب١'),
+        'b2' => $make($second, 2, 'ب٢'),
+    ];
+
+    foreach (['a1', 'a2'] as $finished) {
+        $enrollment->progress()->create([
+            'workspace_id' => $wid,
+            'lesson_id' => $lessons[$finished]->getKey(),
+            'status' => 'completed',
+            'started_at' => now(),
+            'completed_at' => now(),
+        ]);
+    }
+
+    expect($enrollment->fresh()->orderedLessons()->pluck('title')->all())->toBe(['أ١', 'أ٢', 'ب١', 'ب٢']);
+
+    $codes = parityCodes($enrollment->fresh(), $lessons);
+
+    expect($codes)->toBe([
+        'a1' => 'allowed',
+        'a2' => 'allowed',
+        'b1' => 'allowed',
+        'b2' => LessonAccess::SEQUENCE,
+    ]);
 });

@@ -155,6 +155,15 @@ class Enrollment extends BaseModel
     /**
      * Returns all lessons of the course ordered by section → chapter → lesson order.
      *
+     * ⛔ **`reorder()` IS LOAD-BEARING.** `Course::lessons()` carries its own
+     * `orderBy('order')`, and `lessons.order` is unique only INSIDE a chapter
+     * (`lessons_chapter_order_unique`). Left in place it sorts first, so the
+     * tree came back interleaved — every chapter's first lesson, then every
+     * chapter's second — and `LessonGate::forTree()`, which walks this list and
+     * carries «the last eligible item it passed», judged a sequential course's
+     * locks against a different predecessor than `LessonGate::for()` does.
+     * `LessonGateParityTest` holds the two-chapter case.
+     *
      * ⚠️ THE EAGER LOAD IS NOT AN OPTIMISATION HERE. `LessonGate::forTree()` asks
      * `isVisibleChain()` of every row, and that calls `loadMissing(['section',
      * 'chapter'])` — so without this the curriculum of a 200-lesson course is 400
@@ -190,6 +199,7 @@ class Enrollment extends BaseModel
             ])
             ->join('course_sections', 'lessons.section_id', '=', 'course_sections.id')
             ->join('course_chapters', 'lessons.chapter_id', '=', 'course_chapters.id')
+            ->reorder()
             ->orderBy('course_sections.order')
             ->orderBy('course_chapters.order')
             ->orderBy('lessons.order')
@@ -209,19 +219,13 @@ class Enrollment extends BaseModel
      * `lessons` must be added here; `LessonReadsBudgetTest` compares this list
      * with the schema and fails until it is.
      *
-     * `order` is ALIASED on purpose: `Course::lessons()` sorts by a bare
-     * `order`, which the three joined tables all carry. `lessons.*` let it
-     * resolve to the selected lesson column; a plain `lessons.order` does not on
-     * SQLite («ambiguous column name»), and the alias keeps the same resolution
-     * on both engines.
-     *
      * @var list<string>
      */
     private const OUTLINE_LESSON_COLUMNS = [
         'lessons.id', 'lessons.workspace_id', 'lessons.course_id', 'lessons.section_id',
         'lessons.chapter_id', 'lessons.class_session_id', 'lessons.release_session_id',
         'lessons.reference_id', 'lessons.exam_gate', 'lessons.uuid', 'lessons.title',
-        'lessons.status', 'lessons.type', 'lessons.external_url', 'lessons.order as order',
+        'lessons.status', 'lessons.type', 'lessons.external_url', 'lessons.order',
         'lessons.duration_seconds', 'lessons.is_preview', 'lessons.is_free',
         'lessons.is_high_value', 'lessons.link_reported_at', 'lessons.created_at',
         'lessons.updated_at',
