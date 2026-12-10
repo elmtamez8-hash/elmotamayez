@@ -18,9 +18,10 @@ import { readActiveEnrolments } from "./ProgressChartCard";
  *
  * ⚠️ **وثلاثةُ طلباتٍ لا اثنان**، وهذا تصحيحٌ لحسابِ المهمّة: «جارية» و«مكتملة»
  * مجموعانِ مختلفانِ لا يُشتقُّ أحدُهما من الآخرِ ولا من مجموعٍ واحد، ولذلك كسبَ
- * فهرسُ التسجيلاتِ مُرشِّحَ `status` في هذه المرحلةِ نفسِها. ولا `per_page=1`:
- * `paginate(15)` لا تقرأُ ذلك المعامِلَ أصلاً، ومعامِلٌ في العنوانِ لا يفعلُ شيئاً
- * ادّعاءٌ يقرؤُه القارئُ التالي على أنّه عقد.
+ * فهرسُ التسجيلاتِ مُرشِّحَ `status` في هذه المرحلةِ نفسِها. و`per_page=1` على
+ * المكتملةِ والشهادات: الفهرسانِ يقرآنِ ذلك المعامِلَ الآن (سقفُه ١٥)، والرقمُ
+ * من `meta.total` وحدَه، فصفحةُ خمسةَ عشرَ صفّاً كانت تُبنى لتُرمى. والجاريةُ
+ * بلا `per_page` لأنّ `ProgressChartCard` يرسمُ صفوفَها.
  *
  * ⚠️ و`allSettled` لا `all`: رفضُ أحدِ الثلاثةِ يترُكُ الاثنَينِ الآخرَينِ
  * معروضَين — العطلُ المسجَّلُ في صدرِ هذه الشاشةِ هو بالضبطِ رفضٌ واحدٌ أسقطَ ما
@@ -67,8 +68,8 @@ export function StatCountsCard() {
 
     void Promise.all([
       activeTotal(),
-      total("/enrollments?status=completed"),
-      total("/certificates"),
+      total("/enrollments?status=completed&per_page=1"),
+      total("/certificates?per_page=1"),
     ]).then(([active, completed, certificates]) => {
       setCounts({ active, completed, certificates });
       // فشلُ الثلاثةِ معاً ليس «صفراً» بل «تعذّرَ التحميل» (`FR-014`).

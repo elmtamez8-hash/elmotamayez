@@ -32,8 +32,9 @@ async function readStart(): Promise<{ fresh: boolean; waiting: Order[] }> {
     // Every enrolment, any status — an expired course is not a new student — and
     // NOT `?status=active`, which `StatCountsCard` and `ProgressChartCard` share
     // as ONE read (`FR-018`); asking it here first would make that read twice.
+    // One row: only `meta.total` is read, and the index honours `per_page`.
     const [enrolments, orders] = await Promise.all([
-      api.get<{ meta?: { total?: number } }>("/enrollments"),
+      api.get<{ meta?: { total?: number } }>("/enrollments?per_page=1"),
       api.get<{ data?: Order[]; meta?: { total?: number } }>("/orders"),
     ]);
 

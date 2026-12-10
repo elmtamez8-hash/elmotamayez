@@ -397,8 +397,12 @@ export const billing = {
    * caller that counts the rows of `data` is counting one page, which is wrong
    * for exactly the teachers with the most students — read the meta.
    */
-  students: (page = 1) =>
-    api.get<StudentBalancePage>(`/manage/billing/students?page=${page}`),
+  // `perPage`: the dashboard card reads `meta.withheld_students` alone and
+  // asks for one row, never the 50-row page it would throw away.
+  students: (page = 1, perPage?: number) =>
+    api.get<StudentBalancePage>(
+      `/manage/billing/students?page=${page}${perPage === undefined ? "" : `&per_page=${perPage}`}`,
+    ),
   /*
    * The exception FR-038 allows, with the record FR-039 requires.
    *

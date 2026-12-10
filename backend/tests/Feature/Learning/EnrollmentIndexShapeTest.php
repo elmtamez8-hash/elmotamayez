@@ -178,3 +178,40 @@ it('narrows the list to one course, for the reader and nobody else', function ()
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.grants_access', false);
 });
+
+/*
+| A count card asks for ONE row and reads `meta.total` (the student dashboard's
+| «مكتملة» and its «am I new?» check). Fifteen hydrated enrolments with their
+| courses, teachers and workspaces were thrown away on every dashboard load.
+| The total must not move with the page size — orphaned-course rows included,
+| since the list leaves them out and the count must agree with it.
+*/
+it('answers a one-row page with the same total the full page declares', function (): void {
+    enrolMany($this->student, $this->course, 3);
+    enrolMany($this->student, $this->course, 17, 'completed');
+
+    // An enrolment whose course row is gone: left out of the list, so out of the total too.
+    Enrollment::factory()->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'course_id' => 999_999,
+        'student_user_id' => $this->student->getKey(),
+        'status' => 'completed',
+    ]);
+
+    foreach (['', '?status=active', '?status=completed'] as $query) {
+        $full = readEnrollments($this->student, $query)->assertOk();
+        $one = readEnrollments($this->student, $query.($query === '' ? '?' : '&').'per_page=1')->assertOk();
+
+        expect($one->json('data'))->toHaveCount(1)
+            ->and($one->json('meta.total'))->toBe($full->json('meta.total'))
+            ->and($one->json('meta.per_page'))->toBe(1);
+    }
+
+    expect(readEnrollments($this->student, '?status=completed&per_page=1')->json('meta.total'))->toBe(17);
+});
+
+it('keeps fifteen as the ceiling of a page', function (): void {
+    readEnrollments($this->student, '?per_page=0')->assertStatus(422);
+    readEnrollments($this->student, '?per_page=16')->assertStatus(422);
+    readEnrollments($this->student, '?per_page=abc')->assertStatus(422);
+});
