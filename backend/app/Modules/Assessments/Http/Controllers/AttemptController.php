@@ -41,10 +41,10 @@ class AttemptController extends Controller
         | re-ordered options, and the student picked what was now correct and
         | scored zero. A pre-snapshot item falls back to the live row.
         */
-        $snapshots = $attempt->items()->get(['question_id', 'snapshot'])
-            ->keyBy(fn (AttemptItem $item): int => (int) $item->question_id);
+        $items = $action->itemsForAttempt($attempt);
+        $snapshots = $items->keyBy(fn (AttemptItem $item): int => (int) $item->question_id);
 
-        $questions = $action->questionsForAttempt($attempt)->map(function ($q) use ($action, $attempt, $snapshots) {
+        $questions = $action->questionsForAttempt($attempt, $items)->map(function ($q) use ($action, $attempt, $snapshots) {
             $snapshot = $snapshots->get((int) $q->id)?->snapshot;
             $frozen = is_array($snapshot['options'] ?? null);
 
