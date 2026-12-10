@@ -92,7 +92,7 @@ function balanceReads(Closure $body): int
     $reads = 0;
 
     DB::listen(function ($query) use (&$reads): void {
-        if (str_contains($query->sql, 'from "credit_balances" where "student_credit_account_id"')) {
+        if (str_contains($query->sql, 'from "credit_balances" where')) {
             $reads++;
         }
     });

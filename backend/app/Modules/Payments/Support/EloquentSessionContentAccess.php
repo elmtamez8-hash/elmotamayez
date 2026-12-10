@@ -231,6 +231,20 @@ class EloquentSessionContentAccess implements SessionContentAccess
             return null;
         }
 
+        return $this->offerForLocked($student, $classSessionId);
+    }
+
+    /**
+     * The offer for a session the caller has ALREADY found locked.
+     *
+     * ⚠️ PRIVATE, AND ONLY `stampAll()` CALLS IT WITHOUT THE GUARD ABOVE —
+     * because `stampAll()` has just asked `openableSessionIds()` for the very
+     * row, and asking `mayOpenSessionContent()` again here was the same three
+     * reads for an answer the caller was holding. Every other reader goes
+     * through `unlockOfferFor()`, whose guard is the FR-011 refusal.
+     */
+    private function offerForLocked(User $student, int $classSessionId): ?SessionContentOffer
+    {
         $session = DB::table('class_sessions')
             ->where('id', $classSessionId)
             ->first(['id', 'course_id', 'delivered_at', 'workspace_id']);
@@ -334,7 +348,7 @@ class EloquentSessionContentAccess implements SessionContentAccess
             */
             $row->setAttribute(
                 'content_offer',
-                $locked && $withOffer ? $this->unlockOfferFor($student, (int) $row->getKey()) : null,
+                $locked && $withOffer ? $this->offerForLocked($student, (int) $row->getKey()) : null,
             );
         }
     }
