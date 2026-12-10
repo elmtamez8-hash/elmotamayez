@@ -70,8 +70,14 @@ class ReconcileAssetStatus implements ShouldQueue
             ->where('created_at', '>=', $ceiling)
             ->orderBy('id')
             ->chunkById(50, function ($assets) use ($complete): void {
+                // One read per chunk for its workspaces, never one per asset.
+                $workspaces = Workspace::query()
+                    ->whereIn('id', $assets->pluck('workspace_id')->unique()->all())
+                    ->get()
+                    ->keyBy('id');
+
                 foreach ($assets as $asset) {
-                    $workspace = Workspace::query()->find($asset->workspace_id);
+                    $workspace = $workspaces->get($asset->workspace_id);
 
                     if ($workspace === null) {
                         continue;
