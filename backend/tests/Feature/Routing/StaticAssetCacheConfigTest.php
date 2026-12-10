@@ -110,9 +110,10 @@ const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
 const PUBLIC_FILE_CACHE = 'public, max-age=86400, must-revalidate';
 
 /**
- * The Cache-Control nginx sends for a response `location /` proxied from Next.
+ * The Cache-Control nginx sends for a response `location /` proxied from Next,
+ * given the RAW request line (`$request_uri`, which is what Next receives).
  */
-function frontendCacheControl(string $uri, string $upstreamStatus = '200'): string
+function frontendCacheControl(string $requestUri, string $upstreamStatus = '200'): string
 {
     $config = (string) file_get_contents(base_path('../docker/nginx.prod.conf'));
     $frontend = nginxServerBlock($config, '443');
@@ -121,7 +122,7 @@ function frontendCacheControl(string $uri, string $upstreamStatus = '200'): stri
     preg_match('#set\s+\$next_document_cache_control\s+"([^"]*)"#', $location[1] ?? '', $document);
 
     return nginxVariable(nginxMaps($config), 'next_frontend_cache_control', [
-        'uri' => $uri,
+        'request_uri' => $requestUri,
         'upstream_status' => $upstreamStatus,
         'next_document_cache_control' => $document[1] ?? '',
     ]);
@@ -138,6 +139,14 @@ it('keeps every page and RSC payload private and revalidated', function (string 
     '/brand',
     '/marketplace',
     '/teachers/some-teacher',
+    // Decoded, these are `/brand/icon-192.png` — nginx's `$uri` — while Next answers
+    // them with a board PAGE (measured on production: 200 text/html).
+    '/whiteboard/..%2Fbrand%2Ficon-192.png',
+    '/whiteboard/x%2F..%2F..%2Fbrand%2Ficon-192.png',
+    '/whiteboard/../brand/icon-192.png',
+    '/brand/%2E%2E/whiteboard/board.png',
+    '/brand/./icon-192.png',
+    '/brand//icon-192.png',
 ]);
 
 it('caches a content-hashed whiteboard font for a year', function (): void {
@@ -168,6 +177,35 @@ it('names an asset rule only for files that exist under frontend/public', functi
     }
 });
 
+it('gives every real file in those folders a public tier, and nothing else there', function (): void {
+    $public = realpath(base_path('../frontend/public'));
+    $folders = ['excalidraw/fonts', 'mathlive/fonts', 'whiteboard/fonts', 'whiteboard/library', 'whiteboard/sounds', 'brand', 'marketplace', 'certificate-templates', 'sounds'];
+    $checked = 0;
+
+    foreach ($folders as $folder) {
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($public.'/'.$folder, FilesystemIterator::SKIP_DOTS));
+
+        foreach ($files as $file) {
+            $path = str_replace(DIRECTORY_SEPARATOR, '/', substr((string) $file->getPathname(), strlen((string) $public)));
+            $cached = in_array($file->getExtension(), ['woff2', 'png', 'webp', 'ogg', 'wav', 'json'], true);
+
+            expect(frontendCacheControl($path))->toBe(match (true) {
+                ! $cached => DOCUMENT_CACHE,
+                preg_match('#-[0-9a-f]{32}\.woff2$#', $path) === 1 => IMMUTABLE_CACHE,
+                default => PUBLIC_FILE_CACHE,
+            }, $path);
+            $checked++;
+        }
+    }
+
+    expect($checked)->toBeGreaterThan(250);
+});
+
+it('keeps the tier when the file is asked for with a query string', function (): void {
+    expect(frontendCacheControl('/brand/icon-192.png?v=2'))->toBe(PUBLIC_FILE_CACHE)
+        ->and(frontendCacheControl('/excalidraw/fonts/Excalifont/Excalifont-Regular-349fac6ca4700ffec595a7150a0d1e1d.woff2?x'))->toBe(IMMUTABLE_CACHE);
+});
+
 it('never stamps a public cache on an asset that failed', function (string $status): void {
     expect(frontendCacheControl('/brand/icon-192.png', $status))->toBe(DOCUMENT_CACHE)
         ->and(frontendCacheControl('/excalidraw/fonts/Excalifont/Excalifont-Regular-349fac6ca4700ffec595a7150a0d1e1d.woff2', $status))->toBe(DOCUMENT_CACHE);
@@ -182,7 +220,7 @@ it('sends no frontend cache header from any location but `location /`', function
 
     // Outside `location /` the document value is never set, so it is empty.
     expect(nginxVariable(nginxMaps($config), 'next_frontend_cache_control', [
-        'uri' => '/brand/icon-192.png',
+        'request_uri' => '/brand/icon-192.png',
         'upstream_status' => '200',
         'next_document_cache_control' => '',
     ]))->toBe('');
