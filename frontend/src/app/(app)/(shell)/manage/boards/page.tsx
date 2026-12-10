@@ -47,21 +47,28 @@ function BoardsScreen() {
   // racing each other back.
   const searched = useDebouncedValue(query);
   const latest = useRef(0);
+  // `load` is also called later — after a create, and 3 s after a copy — and
+  // must ask with the words in the box THEN, not the ones it closed over: with
+  // the counter above, a stale `q` would always win the race it used to lose.
+  const searchedRef = useRef(searched);
 
   const load = useCallback(() => {
     const request = ++latest.current;
 
     boards
-      .list({ q: searched || undefined })
+      .list({ q: searchedRef.current || undefined })
       .then((page) => {
         if (request === latest.current) setList(page.data);
       })
       .catch(() => {
         if (request === latest.current) setError(WB.loadFailed);
       });
-  }, [searched]);
+  }, []);
 
-  useEffect(load, [load]);
+  useEffect(() => {
+    searchedRef.current = searched;
+    load();
+  }, [searched, load]);
 
   useEffect(() => {
     api

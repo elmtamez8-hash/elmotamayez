@@ -77,4 +77,28 @@ describe("ManageBoardsPage search", () => {
     expect(screen.queryByText("سبّورة قديمة")).toBeNull();
     expect(screen.getByText("سبّورة الكسور")).toBeTruthy();
   });
+
+  it("looks again after a copy with the words in the box NOW, not the ones at the click", async () => {
+    const timers = vi.spyOn(window, "setTimeout");
+    boards.duplicate.mockResolvedValue(undefined);
+    boards.list.mockImplementation(({ q }: { q?: string }) =>
+      Promise.resolve({ data: q ? [board("b-hit", "سبّورة الكسور")] : [board("b-all", "سبّورة عامة")] }),
+    );
+    render(<ManageBoardsPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "نسخ السبّورة" }));
+    const later = timers.mock.calls.find(([, delay]) => delay === 3000)?.[0] as (() => void) | undefined;
+    expect(later).toBeTypeOf("function");
+
+    await userEvent.type(screen.getByLabelText("ابحث بالعنوان"), "الكسور");
+    expect(await screen.findByText("سبّورة الكسور")).toBeTruthy();
+
+    later!();
+
+    await waitFor(() => expect(boards.list).toHaveBeenLastCalledWith({ q: "الكسور" }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByText("سبّورة الكسور")).toBeTruthy();
+    expect(screen.queryByText("سبّورة عامة")).toBeNull();
+    timers.mockRestore();
+  });
 });
