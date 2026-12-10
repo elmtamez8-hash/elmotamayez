@@ -730,3 +730,33 @@ it('grants messages to every ACCEPTED guardian on deploy, and to nobody else', f
         ->and($permissions($pending))->toBe(['attendance'])
         ->and($permissions($revoked))->toBe(['attendance']);
 });
+
+/*
+| The cap's two counts and the guardian fan-out read `messages` with no workspace
+| scope. The table's only composite index starts with `workspace_id`, so a read
+| by `conversation_id` alone scanned every message on the platform — the cap's
+| count while holding the conversation's row lock. Each names the conversation's
+| own workspace, which every one of its messages carries (copied from it).
+*/
+it('reads the prospect budget and the guardians who spoke through an index, never a table scan', function (): void {
+    contactGuardian($this->prospect);
+    $uuid = contactAsProspect($this)->assertCreated()->json('uuid');
+
+    $plans = sqlitePlansOn('messages', fn () => app(PostMessage::class)
+        ->handle($this->prospect, new PostMessageData($uuid, 'الثانية')));
+
+    // Beside the three reads by conversation, only primary-key loads of the new row.
+    $byConversation = array_values(array_filter($plans, fn (string $plan): bool => ! str_contains($plan, 'INTEGER PRIMARY KEY')));
+
+    // teacherAnsweredSince, sentSince, and the guardian fan-out.
+    expect($byConversation)->toHaveCount(3);
+
+    foreach ($plans as $plan) {
+        expect($plan)->not->toContain('SCAN messages');
+    }
+
+    foreach ($byConversation as $plan) {
+        expect($plan)->toContain('SEARCH messages USING')
+            ->toContain('INDEX messages_workspace_id_conversation_id_id_index');
+    }
+});
