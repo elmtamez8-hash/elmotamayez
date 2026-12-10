@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { DocumentIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/Alert";
@@ -13,6 +13,7 @@ import { RecordList, RecordRow } from "@/components/ui/RecordList";
 import { RequirePermission } from "@/components/ui/states/RefusedState";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { P } from "@/lib/permissions";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { boards, type BoardSummary } from "@/lib/whiteboard/api";
 import { WB } from "@/lib/whiteboard/strings";
 
@@ -41,14 +42,33 @@ function BoardsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const load = useCallback(() => {
-    boards
-      .list({ q: query || undefined })
-      .then((page) => setList(page.data))
-      .catch(() => setError(WB.loadFailed));
-  }, [query]);
+  // The search asks the server once the typing stops, and of two answers in
+  // flight only the newest may land — «الكسور» typed is one request, not six
+  // racing each other back.
+  const searched = useDebouncedValue(query);
+  const latest = useRef(0);
+  // `load` is also called later — after a create, and 3 s after a copy — and
+  // must ask with the words in the box THEN, not the ones it closed over: with
+  // the counter above, a stale `q` would always win the race it used to lose.
+  const searchedRef = useRef(searched);
 
-  useEffect(load, [load]);
+  const load = useCallback(() => {
+    const request = ++latest.current;
+
+    boards
+      .list({ q: searchedRef.current || undefined })
+      .then((page) => {
+        if (request === latest.current) setList(page.data);
+      })
+      .catch(() => {
+        if (request === latest.current) setError(WB.loadFailed);
+      });
+  }, []);
+
+  useEffect(() => {
+    searchedRef.current = searched;
+    load();
+  }, [searched, load]);
 
   useEffect(() => {
     api
