@@ -14,6 +14,7 @@ use App\Shared\Contracts\SessionAttendanceDirectory;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 
 /**
  * One thread on the list screen.
@@ -27,6 +28,9 @@ use Illuminate\Support\Facades\Gate;
  */
 class ConversationResource extends JsonResource
 {
+    /** How much of the newest message the list previews (a one-line sidebar row). */
+    private const PREVIEW_LENGTH = 140;
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -128,7 +132,13 @@ class ConversationResource extends JsonResource
         $body = (string) ($message->body ?? '');
 
         if ($body !== '') {
-            return $body;
+            /*
+            | ⚠️ A PREVIEW IS A LINE, NOT THE MESSAGE. The sidebar draws it on one
+            | truncated line, for up to two hundred rows, re-read on every frame —
+            | and a body may be 4000 characters. The thread's own read serves
+            | every character; nothing on the client reads more than this.
+            */
+            return Str::limit($body, self::PREVIEW_LENGTH, '…');
         }
 
         if ($message->media_asset_id === null) {
