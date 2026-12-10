@@ -185,14 +185,19 @@ class OrderResource extends Resource implements AwaitsDecision
                     ->description('المبلغُ والمشتري والكورسُ ثابتة — تُكتَبُ عندَ إنشاءِ الطلبِ ولا تُعدَّلُ بعدَه.')
                     ->columns(2)
                     ->schema([
+                        // ⚠️ `searchable()` على حقلٍ معطَّل: بدونِه القائمةُ أصليّةٌ
+                        // فتُحمِّلُ كلَّ مستخدمي المنصّةِ وكلَّ كورساتِها في كلِّ عرض —
+                        // ومعه يُقرَأُ الاسمُ المختارُ وحدَه.
                         Select::make('user_id')
                             ->label('المشتري')
                             ->relationship('user', 'email')
+                            ->searchable()
                             ->disabled(),
                         Select::make('course_id')
                             ->label('الكورس')
                             // ⚠️ بلا نطاق: كورسُ طلبٍ من مساحةٍ أخرى كانَ يُعرَضُ فارغاً.
                             ->relationship('course', 'title', modifyQueryUsing: fn (Builder $query): Builder => $query->withoutGlobalScope(WorkspaceScope::class))
+                            ->searchable()
                             ->disabled(),
                         // للعرضِ وحدَه (معطَّلٌ فلا يُحفَظ)، وبالوحدةِ الكبرى كبقيّةِ اللوحة.
                         MoneyInput::make('amount', fn (?Order $record): ?string => $record?->currency)
