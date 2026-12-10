@@ -22,6 +22,20 @@ const nextConfig: NextConfig = {
   devIndicators: false,
 
   /*
+    `/_next/image` went out `public, max-age=60, must-revalidate` on production
+    (measured 2026-12-10) — Next's default `minimumCacheTTL` — so a visitor's
+    browser re-asked for every marketplace picture a minute later. Every source
+    is a fixed file under /public (see the sharp note in docs/gotchas/deploy-ops.md),
+    so a day is safe, and it is the same day nginx gives those files themselves.
+    ⚠️ Next has no invalidation: REPLACING a picture means giving it a new name.
+    The optimised copies live in `.next/cache/images`, a volume in
+    docker-compose.prod.yml, so a deploy no longer re-runs sharp for each one.
+  */
+  images: {
+    minimumCacheTTL: 86400,
+  },
+
+  /*
     ⚠️ `/API/v1/platform` WAS A 500 ON PRODUCTION WHILE `/api/v1/platform` WAS A
     200 (measured 2026-09-26), and it was this line's absence.
 
