@@ -69,7 +69,14 @@ return [
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => env('REDIS_QUEUE', 'default'),
             'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
-            'block_for' => null,
+            // BLPOP on `queues:{name}:notify`, which every push writes to, so an
+            // idle worker wakes the moment a job lands instead of after its
+            // `sleep` — every chat frame is a queued broadcast on `default`. Never
+            // 0 (blocks for ever; a SIGTERM waits for the next job). The
+            // supervisors on this connection run `sleep => 0` in horizon.php, or
+            // the sleep after an empty pop brings the delay back.
+            // `QueueWakeLatencyTest` holds both.
+            'block_for' => 5,
             'after_commit' => false,
         ],
 
