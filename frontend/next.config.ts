@@ -22,6 +22,33 @@ const nextConfig: NextConfig = {
   devIndicators: false,
 
   /*
+    `/_next/image` went out `public, max-age=60, must-revalidate` on production
+    (measured 2026-12-10) — Next's default `minimumCacheTTL` — so a visitor's
+    browser re-asked for every marketplace picture a minute later. Every source
+    is a fixed file under /public (see the sharp note in docs/gotchas/deploy-ops.md),
+    so a day is safe, and it is the same day nginx gives those files themselves.
+    ⚠️ Next has no invalidation: REPLACING a picture means giving it a new name.
+    The optimised copies live in `.next/cache/images`, a volume in
+    docker-compose.prod.yml, so a deploy no longer re-runs sharp for each one.
+
+    ⚠️ AND BECAUSE THAT VOLUME OUTLIVES EVERY DEPLOY, WHAT MAY BE WRITTEN INTO IT
+    IS CLOSED HERE. Left open, Next 15 accepts any `q` from 1 to 100 and any local
+    `url` WITH its query string, and each (url, w, q, type) is its own file — so
+    `/_next/image?url=/marketplace/hero-study.webp?v=1,2,3…` writes a new file per
+    request, bounded only by Next's default disk cap: half the free disk at boot,
+    on the disk MySQL shares. Every `next/image` src in src/ is a
+    `/marketplace/*.webp` with no `quality` prop (so 75), so anything else is
+    refused with a 400 before sharp runs, and the cache is capped at 200 MB
+    (LRU) on top. A new picture outside /marketplace needs its folder added here.
+  */
+  images: {
+    minimumCacheTTL: 86400,
+    qualities: [75],
+    localPatterns: [{ pathname: "/marketplace/**", search: "" }],
+    maximumDiskCacheSize: 200_000_000,
+  },
+
+  /*
     ⚠️ `/API/v1/platform` WAS A 500 ON PRODUCTION WHILE `/api/v1/platform` WAS A
     200 (measured 2026-09-26), and it was this line's absence.
 
