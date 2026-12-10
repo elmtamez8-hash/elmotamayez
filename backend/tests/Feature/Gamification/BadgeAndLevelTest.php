@@ -7,12 +7,16 @@ use App\Modules\Gamification\Actions\AwardPoints;
 use App\Modules\Gamification\Actions\EvaluateBadges;
 use App\Modules\Gamification\Actions\ReverseAward;
 use App\Modules\Gamification\Data\AwardRequest;
+use App\Modules\Gamification\Jobs\EvaluateBadgesJob;
 use App\Modules\Gamification\Models\Badge;
 use App\Modules\Gamification\Models\BadgeAward;
 use App\Modules\Gamification\Models\GamificationAction;
 use App\Modules\Gamification\Models\StudentProgress;
 use App\Modules\Notifications\Models\Notification;
 use App\Modules\Notifications\Support\NotificationType;
+use Illuminate\Bus\UniqueLock;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
 
 /**
  * Levels ratchet, badges award once, and neither is withdrawn (FR-012 · FR-017 ·
@@ -163,4 +167,69 @@ it('does not count a reversed award towards a counting badge', function (): void
 
     // One award plus one reversal plus one award = one countable session.
     expect(BadgeAward::query()->where('badge_key', 'regular_attender')->exists())->toBeFalse();
+});
+
+/*
+ * ⚠️ ONE WAITING EVALUATION COVERS EVERY AWARD THAT LANDS BEHIND IT.
+ *
+ * The job reads the ledger when it RUNS, so a second copy queued while the first
+ * still waits evaluates the same rows twice. The lock is released when the worker
+ * STARTS the job — never when it finishes — so an award landing during or after
+ * the run still queues a fresh evaluation and none is lost.
+ */
+it('queues one badge evaluation for awards that land while one is still waiting', function (): void {
+    Queue::fake([EvaluateBadgesJob::class]);
+    $ws = (int) $this->workspace->getKey();
+
+    award($this->student, $ws, 1);
+    award($this->student, $ws, 2);
+    award($this->student, $ws, 3);
+
+    Queue::assertPushed(EvaluateBadgesJob::class, 1);
+
+    // The worker picks it up: the lock goes as processing starts.
+    (new UniqueLock(Cache::driver()))->release(new EvaluateBadgesJob((int) $this->student->getKey()));
+
+    award($this->student, $ws, 4);
+
+    Queue::assertPushed(EvaluateBadgesJob::class, 2);
+
+    // Another student's evaluation is never folded into this one.
+    award(User::factory()->create(), $ws, 5);
+
+    Queue::assertPushed(EvaluateBadgesJob::class, 3);
+});
+
+/*
+ * ⚠️ AND THE LOCK IS GONE BEFORE THE EVALUATION RUNS, not after it — on the real
+ * queue, no fake. An award committed WHILE the job evaluates must queue its own
+ * evaluation, or a badge it earns waits for the student's next award. Under
+ * `ShouldBeUnique` (held until done) the dispatch below is swallowed.
+ */
+it('queues a fresh evaluation for an award that lands while one is running', function (): void {
+    $studentId = (int) $this->student->getKey();
+
+    $stub = new class($studentId) extends EvaluateBadges
+    {
+        public int $calls = 0;
+
+        public function __construct(private readonly int $studentId) {}
+
+        public function handle(User $student): array
+        {
+            $this->calls++;
+
+            if ($this->calls === 1) {
+                EvaluateBadgesJob::dispatch($this->studentId);
+            }
+
+            return [];
+        }
+    };
+
+    $this->app->instance(EvaluateBadges::class, $stub);
+
+    EvaluateBadgesJob::dispatch($studentId);
+
+    expect($stub->calls)->toBe(2);
 });

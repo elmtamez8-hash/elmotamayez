@@ -125,8 +125,10 @@ class AwardPoints extends Action
 
             $this->applyAggregates($request, $xp, $coins);
 
+            // One refresh: the streak touches no column `settleLevel()` reads, so
+            // the experience loaded here is still the post-award value.
             $this->streaks->handle($progress->refresh());
-            $this->settleLevel($progress->refresh());
+            $this->settleLevel($progress);
 
             /*
             | ⚠️ QUEUED, AND AFTER COMMIT. Badge rules count rows in the ledger, so
