@@ -110,7 +110,40 @@ class GradeAttempt extends Action
      */
     public static function draftOf(Attempt $attempt): array
     {
-        $draft = Attempt::query()->withoutWorkspaceScope()->whereKey($attempt->getKey())->value('draft_answers');
+        return self::normaliseDraft(
+            Attempt::query()->withoutWorkspaceScope()->whereKey($attempt->getKey())->value('draft_answers'),
+        );
+    }
+
+    /**
+     * The same answers, read off the attempt already in hand when it was loaded
+     * whole in this request — the take page's resume used to SELECT them a
+     * second time. Grading keeps {@see draftOf()}: its attempt may predate a
+     * save, and the paper is marked on what was saved last.
+     *
+     * @return array<int, array{question_id: int, selected_option_ids?: array<int>, answer_text?: string|null}>
+     */
+    public static function loadedDraftOf(Attempt $attempt): array
+    {
+        $attributes = $attempt->getAttributes();
+
+        if (array_key_exists('draft_answers', $attributes)) {
+            return self::normaliseDraft($attributes['draft_answers']);
+        }
+
+        // Created in this very request: nobody has held its uuid to save to it.
+        if ($attempt->wasRecentlyCreated) {
+            return [];
+        }
+
+        return self::draftOf($attempt);
+    }
+
+    /**
+     * @return array<int, array{question_id: int, selected_option_ids?: array<int>, answer_text?: string|null}>
+     */
+    private static function normaliseDraft(mixed $draft): array
+    {
         $rows = is_string($draft) ? json_decode($draft, true) : $draft;
 
         if (! is_array($rows)) {

@@ -49,6 +49,31 @@ class AttemptItem extends BaseModel
         ];
     }
 
+    /**
+     * Freeze a whole paper in ONE insert.
+     *
+     * One `create()` per question was one INSERT per question on the request
+     * that hands the paper over. Each row is still built by the model — fillable,
+     * casts (the snapshot is encoded exactly as `create()` would) and timestamps —
+     * and only the write is batched. Nothing observes an item being created; the
+     * `unique(attempt_id, question_id)` index still refuses a duplicate.
+     *
+     * @param  array<int, array<string, mixed>>  $rows  each one what `create()` would take
+     */
+    public static function freezeAll(array $rows): void
+    {
+        if ($rows === []) {
+            return;
+        }
+
+        $now = (new self)->freshTimestampString();
+
+        self::query()->insert(array_map(
+            fn (array $row): array => (new self($row))->getAttributes() + ['created_at' => $now, 'updated_at' => $now],
+            $rows,
+        ));
+    }
+
     /** @return BelongsTo<Attempt, $this> */
     public function attempt(): BelongsTo
     {

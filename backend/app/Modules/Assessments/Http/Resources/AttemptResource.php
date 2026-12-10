@@ -52,7 +52,7 @@ class AttemptResource extends JsonResource
             // was. While the sitting is open only; afterwards `answers` is the
             // record and this is spent.
             'draft_answers' => $this->status === Attempt::STATUS_IN_PROGRESS
-                ? GradeAttempt::draftOf($this->resource)
+                ? GradeAttempt::loadedDraftOf($this->resource)
                 : null,
             'started_at' => $this->started_at,
             'submitted_at' => $this->submitted_at,
