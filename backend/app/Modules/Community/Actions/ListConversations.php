@@ -52,9 +52,16 @@ class ListConversations extends Action
     /**
      * @param  string|null  $includeUuid  the thread the reader is opening, which is
      *                                    listed even while it holds no message
+     * @param  bool  $counterpartsOnly  the SAME rows, loaded with nothing but who is
+     *                                  at the other end of each (`ListOnlineCounterparts`):
+     *                                  no last line, no photos, no stamps. The
+     *                                  predicate and the confinement filter are
+     *                                  untouched — two spellings of «whose threads
+     *                                  are these» is the defect this Action exists
+     *                                  to prevent.
      * @return Collection<int, Conversation>
      */
-    public function handle(User $user, ?string $includeUuid = null): Collection
+    public function handle(User $user, ?string $includeUuid = null, bool $counterpartsOnly = false): Collection
     {
         $workspaceId = app(WorkspaceContext::class)->id();
 
@@ -92,7 +99,9 @@ class ListConversations extends Action
             // read per row: a `whenLoaded` key that is simply absent makes the
             // page one query cheaper and the list nameless, which a budget test
             // reads as an improvement.
-            ->with(['lastMessage.sender', 'lastMessage.mediaAsset', ...ConversationResource::counterpartyLoads()])
+            ->with($counterpartsOnly
+                ? ['student:id,uuid', 'workspace:id,owner_user_id', 'workspace.owner:id,uuid']
+                : ['lastMessage.sender', 'lastMessage.mediaAsset', ...ConversationResource::counterpartyLoads()])
             ->where(function (Builder $query) use ($participantIds, $teacherSide, $workspaceId, $childIds): void {
                 $query->whereIn('id', $participantIds);
 
@@ -155,23 +164,27 @@ class ListConversations extends Action
             : null;
 
         /*
-        | ponytail: filtered in memory, and the ceiling is one page. For a teacher
-        | or an owner — anyone not confined — `mayActOnStudent()` answers from a
-        | per-request memo and costs nothing per row. A CONFINED assistant pays one
-        | enrolment read per STUDENT on this screen (memoised below, so the filter
-        | and the `can_moderate` stamp share it); if that ever matters, the
-        | upgrade is a directory method returning the student ids inside a scope,
-        | not a second predicate written here.
+        | Filtered in memory, and the ceiling is one page. The students inside
+        | the reader's scope are read ONCE PER WORKSPACE through
+        | `scopedStudentIdsFor()` — the list form of `mayActOnStudent()`, on the
+        | same enrolment predicate — so a CONFINED assistant pays one read per
+        | scoped course instead of two per student (the sidebar re-reads this on
+        | every message). Keyed by the THREAD's workspace, never the current one.
+        | ⚠️ `null` is «not confined» → every student; `[]` is «confined to
+        | nobody» → no student. Shared by the filter and the `can_moderate` stamp.
         */
-        $studentInScope = [];
-        $mayActOnStudent = function (Conversation $conversation) use ($user, &$studentInScope): bool {
-            $key = (int) $conversation->workspace_id.':'.(int) $conversation->student_user_id;
+        $studentsInScope = [];
+        $mayActOnStudent = function (Conversation $conversation) use ($user, &$studentsInScope): bool {
+            $workspace = (int) $conversation->workspace_id;
 
-            return $studentInScope[$key] ??= $this->assistants->mayActOnStudent(
-                $user,
-                (int) $conversation->workspace_id,
-                (int) $conversation->student_user_id,
-            );
+            if (! array_key_exists($workspace, $studentsInScope)) {
+                $ids = $this->assistants->scopedStudentIdsFor($user, $workspace);
+                $studentsInScope[$workspace] = $ids === null ? null : array_flip($ids);
+            }
+
+            $inScope = $studentsInScope[$workspace];
+
+            return $inScope === null || isset($inScope[(int) $conversation->student_user_id]);
         };
 
         $roomCourses = $confinedTo === null
@@ -208,6 +221,10 @@ class ListConversations extends Action
 
             return $mayActOnStudent($conversation);
         })->values();
+
+        if ($counterpartsOnly) {
+            return $mine;
+        }
 
         $this->stampStaffScope($mine, $user, $workspaceId, $confinedTo, $roomCourses, $mayActOnStudent);
 
