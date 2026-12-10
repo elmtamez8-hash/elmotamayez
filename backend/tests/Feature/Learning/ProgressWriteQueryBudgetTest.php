@@ -14,7 +14,9 @@ use App\Modules\Learning\Listeners\ResyncCourseProgress;
 use App\Modules\Learning\Models\Enrollment;
 use App\Modules\Learning\Models\LessonProgress;
 use App\Modules\Learning\Models\ProgressHistory;
+use App\Modules\Learning\Support\CourseProgress;
 use App\Modules\Tenancy\Models\Workspace;
+use App\Shared\Support\WorkspaceContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
@@ -30,7 +32,7 @@ use Illuminate\Support\Str;
 /**
  * @return array{course: Course, lessons: list<Lesson>}
  */
-function budgetCourse(int $workspaceId, int $lessonCount): array
+function progressBudgetCourse(int $workspaceId, int $lessonCount): array
 {
     $course = Course::factory()->create([
         'workspace_id' => $workspaceId,
@@ -78,7 +80,7 @@ function budgetCourse(int $workspaceId, int $lessonCount): array
 /**
  * @param  list<Lesson>  $completed
  */
-function budgetEnrollment(Workspace $workspace, Course $course, array $completed, int $pct, string $status = 'active'): Enrollment
+function progressBudgetEnrollment(Workspace $workspace, Course $course, array $completed, int $pct, string $status = 'active'): Enrollment
 {
     $student = test()->addWorkspaceMember($workspace, 'student');
 
@@ -106,7 +108,7 @@ function budgetEnrollment(Workspace $workspace, Course $course, array $completed
     return $enrollment;
 }
 
-function countQueries(Closure $work): int
+function progressBudgetQueries(Closure $work): int
 {
     DB::flushQueryLog();
     DB::enableQueryLog();
@@ -123,15 +125,15 @@ beforeEach(function (): void {
 
 it('resyncs a course of eight students in the same number of queries as a course of two', function (): void {
     $resync = function (int $students): int {
-        ['course' => $course, 'lessons' => $lessons] = budgetCourse($this->workspace->id, 3);
+        ['course' => $course, 'lessons' => $lessons] = progressBudgetCourse($this->workspace->id, 3);
 
         // Stored percentage already right (1 of 3), so no UPDATE fires and
         // the count is the walk alone.
         for ($i = 0; $i < $students; $i++) {
-            budgetEnrollment($this->workspace, $course, [$lessons[0]], 33);
+            progressBudgetEnrollment($this->workspace, $course, [$lessons[0]], 33);
         }
 
-        return countQueries(fn () => app(ResyncCourseProgress::class)->handle(new CourseStructureChanged($course)));
+        return progressBudgetQueries(fn () => app(ResyncCourseProgress::class)->handle(new CourseStructureChanged($course)));
     };
 
     expect($resync(8))->toBe($resync(2));
@@ -140,14 +142,14 @@ it('resyncs a course of eight students in the same number of queries as a course
 it('still writes each student their own percentage and completes only the one who finished', function (): void {
     Event::fake([CourseCompleted::class]);
 
-    ['course' => $course, 'lessons' => $lessons] = budgetCourse($this->workspace->id, 3);
+    ['course' => $course, 'lessons' => $lessons] = progressBudgetCourse($this->workspace->id, 3);
 
-    $none = budgetEnrollment($this->workspace, $course, [], 50);
-    $one = budgetEnrollment($this->workspace, $course, [$lessons[0]], 0);
-    $two = budgetEnrollment($this->workspace, $course, [$lessons[0], $lessons[1]], 0);
-    $all = budgetEnrollment($this->workspace, $course, $lessons, 0);
-    $past = budgetEnrollment($this->workspace, $course, $lessons, 100, 'completed');
-    $cancelled = budgetEnrollment($this->workspace, $course, $lessons, 10, 'cancelled');
+    $none = progressBudgetEnrollment($this->workspace, $course, [], 50);
+    $one = progressBudgetEnrollment($this->workspace, $course, [$lessons[0]], 0);
+    $two = progressBudgetEnrollment($this->workspace, $course, [$lessons[0], $lessons[1]], 0);
+    $all = progressBudgetEnrollment($this->workspace, $course, $lessons, 0);
+    $past = progressBudgetEnrollment($this->workspace, $course, $lessons, 100, 'completed');
+    $cancelled = progressBudgetEnrollment($this->workspace, $course, $lessons, 10, 'cancelled');
 
     // A completion on a lesson that left the countable set must not count.
     $lessons[2]->update(['status' => ContentStatus::Archived]);
@@ -167,20 +169,39 @@ it('still writes each student their own percentage and completes only the one wh
     Event::assertDispatchedTimes(CourseCompleted::class, 2);
 });
 
+it('counts a chunk\'s completions even when the worker carries ANOTHER workspace\'s context', function (): void {
+    // A queue worker may still hold a previous job's workspace. Under that
+    // scope a grouped count without the bypass finds no progress at all and
+    // would write everybody down to zero — `completed()` reads through
+    // `Enrollment::progress()`, which carries the same bypass.
+    ['course' => $course, 'lessons' => $lessons] = progressBudgetCourse($this->workspace->id, 2);
+    $one = progressBudgetEnrollment($this->workspace, $course, [$lessons[0]], 0);
+    $none = progressBudgetEnrollment($this->workspace, $course, [], 0);
+
+    [$elsewhere] = $this->createWorkspaceWithOwner();
+
+    $counts = app(WorkspaceContext::class)->forWorkspace(
+        $elsewhere,
+        fn () => CourseProgress::completedFor($course, [$one->id, $none->id]),
+    );
+
+    expect($counts)->toBe([$one->id => 1]);
+});
+
 it('resets six lessons in the same number of queries as two', function (): void {
     $reset = function (int $lessonCount): int {
-        ['course' => $course, 'lessons' => $lessons] = budgetCourse($this->workspace->id, $lessonCount);
-        $enrollment = budgetEnrollment($this->workspace, $course, $lessons, 100, 'completed');
+        ['course' => $course, 'lessons' => $lessons] = progressBudgetCourse($this->workspace->id, $lessonCount);
+        $enrollment = progressBudgetEnrollment($this->workspace, $course, $lessons, 100, 'completed');
 
-        return countQueries(fn () => app(ResetProgress::class)->handle($enrollment->fresh(), null));
+        return progressBudgetQueries(fn () => app(ResetProgress::class)->handle($enrollment->fresh(), null));
     };
 
     expect($reset(6))->toBe($reset(2));
 });
 
 it('keeps one audit row per reset lesson, stamped with that row\'s workspace and the scope', function (): void {
-    ['course' => $course, 'lessons' => $lessons] = budgetCourse($this->workspace->id, 3);
-    $enrollment = budgetEnrollment($this->workspace, $course, $lessons, 100, 'completed');
+    ['course' => $course, 'lessons' => $lessons] = progressBudgetCourse($this->workspace->id, 3);
+    $enrollment = progressBudgetEnrollment($this->workspace, $course, $lessons, 100, 'completed');
 
     $this->travelTo(now()->startOfSecond());
 
