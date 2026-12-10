@@ -717,8 +717,10 @@ function teacherAnswer(path: string) {
     // هذا المسار، وترسمُ اسمَ زميلٍ تحتَ «حصصي» في الاختبارِ وحدَه.
     return Promise.resolve({ data: [{ ...SESSION, teacher_name: undefined }] });
   }
-  if (path.startsWith("/manage/grading/queue")) {
-    return Promise.resolve({ data: [], meta: { total: 7 } });
+  // The card reads the COUNT endpoint — a page of the queue is never fetched
+  // for one number, so this fixture answers the count alone.
+  if (path === "/manage/grading/queue/count") {
+    return Promise.resolve({ data: { total: 7 } });
   }
   if (path.startsWith("/manage/private-session-requests")) {
     return Promise.resolve({ data: [], meta: { total: 3 } });

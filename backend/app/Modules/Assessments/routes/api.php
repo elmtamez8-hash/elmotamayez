@@ -206,7 +206,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     /*
      | The grading board (spec 008 · US5).
      |
-     | The two GETs carry no limiter — they are reads behind `grading.perform`
+     | The three GETs carry no limiter — they are reads behind `grading.perform`
      | with a declared eager-load budget. The writes carry `throttle:authoring`,
      | the same limiter the bank uses: each one appends to an append-only table
      | and may close an attempt out, notify a student and re-issue a result.
@@ -218,6 +218,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
      */
     Route::prefix('manage/grading')->group(function (): void {
         Route::get('/queue', [GradingController::class, 'queue']);
+        Route::get('/queue/count', [GradingController::class, 'count']);
         Route::get('/attempts/{attempt}', [GradingController::class, 'show']);
 
         Route::middleware('throttle:authoring')->group(function (): void {

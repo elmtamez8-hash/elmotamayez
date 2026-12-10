@@ -66,9 +66,12 @@ vi.mock("@/lib/platform-context", () => ({ usePlatformName: () => "المتمي�
 
 // The badge count fires for anyone holding `grading.perform`; a real fetch here
 // would make this a network test.
-vi.mock("@/lib/grading", () => ({
-  grading: { queue: () => Promise.resolve({ meta: { total: 0 } }) },
+const gradingCalls = vi.hoisted(() => ({
+  pendingCount: vi.fn(() => Promise.resolve(0)),
+  queue: vi.fn(() => Promise.resolve({ data: [], meta: { total: 0 } })),
 }));
+
+vi.mock("@/lib/grading", () => ({ grading: gradingCalls }));
 
 vi.mock("@/components/app/NotificationBell", () => ({ NotificationBell: () => null }));
 vi.mock("@/components/app/ServiceWorkerRegistrar", () => ({ ServiceWorkerRegistrar: () => null }));
@@ -82,6 +85,8 @@ function navLabels(): string[] {
 beforeEach(() => {
   currentUser = account({});
   currentPath = "/dashboard";
+  gradingCalls.pendingCount.mockReset().mockImplementation(() => Promise.resolve(0));
+  gradingCalls.queue.mockClear();
 });
 
 afterEach(() => cleanup());
@@ -189,5 +194,27 @@ describe("الشريط الجانبي يضيء بنداً واحداً", () => {
     const lit = Array.from(nav.querySelectorAll('a[aria-current="page"]'), (link) => link.textContent?.trim());
 
     expect(lit).toEqual(["خصوصيّتي"]);
+  });
+});
+
+describe("شارة «لوحة التصحيح»", () => {
+  it("reads the count endpoint, never a page of the queue, on every navigation", async () => {
+    /*
+     * The badge shows one number and is re-read on every navigation. It used to
+     * fetch a page of the queue (raised to five rows by the server) to read
+     * `meta.total` off it; the count endpoint is the same filters as a COUNT.
+     */
+    gradingCalls.pendingCount.mockImplementation(() => Promise.resolve(4));
+    currentUser = account({
+      platform_role: "teacher",
+      last_workspace_id: 1,
+      permissions: ["grading.perform"],
+    });
+
+    render(<ShellLayout>محتوى</ShellLayout>);
+
+    expect(await screen.findByText("4")).toBeDefined();
+    expect(gradingCalls.pendingCount).toHaveBeenCalled();
+    expect(gradingCalls.queue).not.toHaveBeenCalled();
   });
 });

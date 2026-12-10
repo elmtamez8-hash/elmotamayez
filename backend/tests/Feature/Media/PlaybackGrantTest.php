@@ -229,6 +229,39 @@ it('renews a live grant and remembers the position', function (): void {
     expect(PlaybackGrant::query()->where('uuid', $grant)->value('renewed_count'))->toBe(1);
 });
 
+it('finds the enrolment to remember a position in by its course, not through the course lessons', function (): void {
+    [$workspace] = $this->createWorkspaceWithOwner();
+    $lesson = $this->lessonWithVideo($workspace);
+    $this->enrolledViewer($workspace, $lesson);
+
+    $grant = $this->postJson("/api/v1/lessons/{$lesson->uuid}/playback")->json('grant');
+    $this->postJson("/api/v1/playback/{$grant}/renew", ['position_seconds' => 10])->assertOk();
+
+    /*
+    | The renewal runs once a minute for every student watching. The lesson door
+    | above it has already loaded the lesson, so its course is in hand: the
+    | enrolment is one point lookup on (workspace, course, student), never a
+    | nested EXISTS through `course.lessons` to rediscover the course.
+    */
+    [, $queries] = countingQueries(function () use ($grant): array {
+        $this->postJson("/api/v1/playback/{$grant}/renew", ['position_seconds' => 143])->assertOk();
+
+        return array_column(DB::getQueryLog(), 'query');
+    });
+
+    $enrolmentReads = array_values(array_filter(
+        $queries,
+        fn (string $sql): bool => str_contains($sql, 'from "enrollments"'),
+    ));
+
+    expect($enrolmentReads)->not->toBe([])
+        ->and(array_filter($enrolmentReads, fn (string $sql): bool => str_contains($sql, 'from "lessons"')))->toBe([]);
+
+    $this->postJson("/api/v1/lessons/{$lesson->uuid}/playback")
+        ->assertOk()
+        ->assertJsonPath('resume_at_seconds', 143);
+});
+
 // SC-011. Reading entitlement once is what keeps a course listing flat.
 it('checks entitlement for many lessons without a query per lesson', function (): void {
     [$workspace, $owner] = $this->createWorkspaceWithOwner();
