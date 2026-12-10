@@ -9,6 +9,7 @@ use App\Modules\Gamification\Data\AwardRequest;
 use App\Modules\Gamification\Models\BadgeAward;
 use App\Modules\Gamification\Support\ProgressWriter;
 use App\Modules\Tenancy\Support\Roles;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
@@ -143,4 +144,40 @@ it('costs the same number of queries however many badges and purses there are', 
     [$large] = countingQueries(fn () => $this->getJson('/api/v1/gamification/me')->assertOk());
 
     expect($large)->toBe($small);
+});
+
+/*
+ * ⚠️ A PAGE VIEW IS A READ. `ProgressWriter::progressFor()` inserts-then-reads
+ * because two concurrent AWARDS race to create the row; a student opening their
+ * own profile races nobody, and on MySQL every INSERT IGNORE burns an
+ * auto-increment value and takes a lock on the unique key.
+ */
+it('reads an existing profile without writing to it', function (): void {
+    app(ProgressWriter::class)->progressFor((int) $this->student->getKey());
+
+    Sanctum::actingAs($this->student);
+    $this->asGuest();
+
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+
+    $this->getJson('/api/v1/gamification/me')->assertOk();
+
+    $writes = collect(DB::getQueryLog())
+        ->filter(fn (array $q): bool => str_contains($q['query'], 'student_progress')
+            && preg_match('/^\s*(insert|update)/i', $q['query']) === 1)
+        ->count();
+
+    DB::disableQueryLog();
+
+    expect($writes)->toBe(0);
+});
+
+it('still shows a zero profile to a student who never earned anything', function (): void {
+    Sanctum::actingAs($this->student);
+    $this->asGuest();
+
+    $this->getJson('/api/v1/gamification/me')
+        ->assertOk()
+        ->assertJsonPath('xp', 0);
 });
