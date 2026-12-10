@@ -28,11 +28,31 @@ class PreferenceResolver
     ) {}
 
     /**
+     * Both answers a dispatch needs, from ONE read of the preference row.
+     *
+     * Deliberately not a memo on this instance: a queue worker lives for hours,
+     * and a preference changed mid-run must be honoured by the next dispatch.
+     *
+     * @return array{channels: list<NotificationChannel>, digest_window: int|null}
+     */
+    public function resolve(User $user, NotificationType $type): array
+    {
+        $preference = $this->preference($user, $type);
+
+        return [
+            'channels' => $this->channelsFrom($preference, $type),
+            'digest_window' => $this->digestWindowFrom($preference, $type),
+        ];
+    }
+
+    /**
      * @return list<NotificationChannel>
      */
-    public function channelsFor(User $user, NotificationType $type): array
+    private function channelsFrom(?NotificationPreference $preference, NotificationType $type): array
     {
-        $stored = $this->stored($user, $type);
+        // Null when the user never expressed an opinion — which is different from
+        // an empty array, meaning "I chose to receive this nowhere".
+        $stored = $preference?->selectedChannels();
         $chosen = $stored ?? $type->defaultChannels();
 
         if ($type->isMandatory()) {
@@ -56,25 +76,14 @@ class PreferenceResolver
         ));
     }
 
-    public function digestWindowFor(User $user, NotificationType $type): ?int
+    private function digestWindowFrom(?NotificationPreference $preference, NotificationType $type): ?int
     {
         if ($type->isMandatory()) {
             // Never batched (FR-035): a digest is a delay by another name.
             return null;
         }
 
-        return $this->preference($user, $type)?->digest_window_minutes;
-    }
-
-    /**
-     * Null when the user never expressed an opinion — which is different from an
-     * empty array, meaning "I chose to receive this nowhere".
-     *
-     * @return list<NotificationChannel>|null
-     */
-    private function stored(User $user, NotificationType $type): ?array
-    {
-        return $this->preference($user, $type)?->selectedChannels();
+        return $preference?->digest_window_minutes;
     }
 
     private function preference(User $user, NotificationType $type): ?NotificationPreference
