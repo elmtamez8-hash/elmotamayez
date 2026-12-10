@@ -338,7 +338,11 @@ final class PlatformSettings
 
     public static function get(string $key, mixed $default = null): mixed
     {
-        $stored = Cache::rememberForever(
+        // `Cache::memo()` keeps the value in-process for the rest of the request
+        // (a Resource reads it once per row) and is bound `scoped()`, so it is
+        // dropped between requests and between queue jobs — a worker never holds
+        // a value the panel has since changed. Every write forgets it below.
+        $stored = Cache::memo()->rememberForever(
             self::CACHE_PREFIX.$key,
             // Wrapped in an array so a legitimately-null stored value is not
             // re-queried on every read as though it were a cache miss.
@@ -361,7 +365,7 @@ final class PlatformSettings
             ['value' => $value, 'updated_by_user_id' => $userId],
         );
 
-        Cache::forget(self::CACHE_PREFIX.$key);
+        Cache::memo()->forget(self::CACHE_PREFIX.$key);
     }
 
     /**
@@ -383,7 +387,7 @@ final class PlatformSettings
     public static function flush(): void
     {
         foreach (array_keys(self::KEYS) as $key) {
-            Cache::forget(self::CACHE_PREFIX.$key);
+            Cache::memo()->forget(self::CACHE_PREFIX.$key);
         }
     }
 }
