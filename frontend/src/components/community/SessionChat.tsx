@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { MessageList } from "@/components/community/MessageList";
 import { SilenceControl } from "@/components/community/SilenceControl";
@@ -19,6 +19,7 @@ import {
   type Conversation,
   type RoomKind,
 } from "@/lib/conversations";
+import { coalesce, holds } from "@/lib/chat-refresh";
 import { listen } from "@/lib/echo";
 import { userMessage } from "@/lib/errors";
 
@@ -67,7 +68,7 @@ export function SessionChat({
   const inFlight = useRef(false);
 
   const refresh = useCallback((conversationUuid: string) => {
-    conversations
+    return conversations
       .messages(conversationUuid)
       .then((response) => {
         setMessages((current) => mergeMessages(current, response.data ?? []));
@@ -99,13 +100,38 @@ export function SessionChat({
     };
   }, [kind, uuid, refresh]);
 
+  /*
+   * What the frame handler reads to recognise the sender's own echo. A ref, so
+   * the subscription below is not torn down and re-made on every message.
+   */
+  const held = useRef(messages);
+
   useEffect(() => {
-    if (room === null) return;
+    held.current = messages;
+  }, [messages]);
+
+  const roomUuid = room?.uuid ?? null;
+
+  // One re-read at a time per room, and one more for whatever arrived during it.
+  const catchUp = useMemo(
+    () => (roomUuid === null ? null : coalesce(() => refresh(roomUuid))),
+    [roomUuid, refresh],
+  );
+
+  useEffect(() => {
+    if (roomUuid === null || catchUp === null) return;
 
     let cancelled = false;
     let unsubscribe: (() => void) | null = null;
 
-    listen(`conversation.${room.uuid}`, "message.posted", () => refresh(room.uuid))
+    // ⚠️ THE FRAME STILL ONLY DECIDES WHETHER TO FETCH: a uuid already on screen
+    // is the sender's own echo, merged from the POST; anything else is re-read
+    // through the authenticated route, never taken from the payload.
+    listen(`conversation.${roomUuid}`, "message.posted", (payload) => {
+      if (holds(held.current, payload?.message_uuid)) return;
+
+      catchUp();
+    })
       .then((off) => {
         if (cancelled) {
           off();
@@ -123,7 +149,7 @@ export function SessionChat({
       cancelled = true;
       unsubscribe?.();
     };
-  }, [room, refresh]);
+  }, [roomUuid, catchUp]);
 
   if (state === "loading" || state === "closed" || room === null) return null;
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
@@ -24,8 +24,15 @@ import { signedLinkIsStale, type ChatMessage } from "@/lib/conversations";
  * id and no list semantics of its own — a row that counts as a message makes
  * «how many messages are on screen» a question about the calendar, and every
  * assertion built on that count silently wrong on any thread spanning midnight.
+ *
+ * ⚠️ AND IT IS MEMOISED, so a host re-rendering for its own reasons — a key typed
+ * in the composer, «يكتب…», a presence change — does not redraw every bubble (two
+ * date formatters each). That holds only while the host passes STABLE callbacks;
+ * an inline arrow is a new prop on every render and quietly undoes it. It still
+ * re-renders whenever `messages` changes, so `useChatScroll`'s layout effect runs
+ * exactly when it did.
  */
-export function MessageList({
+export const MessageList = memo(function MessageList({
   messages,
   currentUserUuid,
   onHide,
@@ -342,7 +349,7 @@ export function MessageList({
       )}
     </div>
   );
-}
+});
 
 /** True when this message falls on a later calendar day than the one before it. */
 function startsNewDay(previous: ChatMessage | null, message: ChatMessage): boolean {
