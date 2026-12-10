@@ -160,19 +160,23 @@ class CourseController extends Controller
             array_values(array_map(fn (Course $course): int => (int) $course->getKey(), $items)),
         );
 
-        $payload = CourseResource::collection($courses)->response()->getData(true);
-
-        $payload['data'] = array_values(array_map(
-            fn (Course $course): array => CourseResource::make($course)
+        /*
+        | ONE render per row: the stamped resources replace the collection's own
+        | before it is resolved, rather than resolving the page and then every
+        | row again (CommonMark ran twice per description). `$collection` is
+        | public, and `response()->getData(true)` still carries the paginator's
+        | `links` and `meta`; `ResourceCollection` resolves each row through
+        | `resolve()`, so a `whenLoaded` MissingValue (`sections`) is filtered.
+        */
+        $collection = CourseResource::collection($courses);
+        $collection->collection = collect(array_map(
+            fn (Course $course): CourseResource => CourseResource::make($course)
                 ->withCohorts($byCourse[(int) $course->getKey()] ?? [])
-                ->withTeacherName($course->teacherUser()?->name)
-                // `resolve()`, never `toArray()`: the latter skips the filter
-                // that strips a `whenLoaded` MissingValue, and `sections` is one
-                // — `CourseSectionResource::collection(MissingValue)` then dies
-                // inside `json_encode` with «first() on null».
-                ->resolve($request),
+                ->withTeacherName($course->teacherUser()?->name),
             $items,
         ));
+
+        $payload = $collection->response()->getData(true);
 
         return response()->json($payload);
     }

@@ -40,7 +40,7 @@ class ListOnlineCounterparts extends Action
     {
         $counterpartOf = [];
 
-        foreach ($this->conversations->handle($reader) as $conversation) {
+        foreach ($this->conversations->handle($reader, counterpartsOnly: true) as $conversation) {
             if ($conversation->kind->isPublic()) {
                 continue;
             }

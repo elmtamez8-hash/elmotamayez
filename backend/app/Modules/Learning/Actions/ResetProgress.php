@@ -66,20 +66,32 @@ class ResetProgress extends Action
                 ->when($lessonId !== null, fn ($query) => $query->where('lesson_id', $lessonId))
                 ->get();
 
-            foreach ($rows as $row) {
-                $row->update(['status' => 'in_progress', 'completed_at' => null]);
+            if ($rows->isNotEmpty()) {
+                // One UPDATE and one INSERT for the whole set, not two per row.
+                // Neither model has a hook or an observer, so skipping the
+                // per-model save loses nothing; the builder's update still
+                // stamps `updated_at`. The INSERT bypasses `BelongsToWorkspace`
+                // and the `payload` cast, so `workspace_id` comes from each row
+                // (as it always did) and the payload is encoded here. No
+                // `updated_at`: the history table has none.
+                $now = now();
 
-                ProgressHistory::create([
+                LessonProgress::query()
+                    ->whereKey($rows->modelKeys())
+                    ->update(['status' => 'in_progress', 'completed_at' => null]);
+
+                ProgressHistory::query()->insert($rows->map(static fn (LessonProgress $row): array => [
                     'workspace_id' => $row->workspace_id,
                     'lesson_progress_id' => $row->getKey(),
                     'event' => 'reset',
-                    'payload' => [
-                        'reset_at' => now()->toIso8601String(),
+                    'payload' => json_encode([
+                        'reset_at' => $now->toIso8601String(),
                         // نطاقُ الفعلِ مكتوبٌ في السجلّ: صفٌّ واحدٌ لا يقولُ من نفسِه
                         // أكانَ تراجعاً عن درسٍ أم جزءاً من إعادةِ كورسٍ كامل.
                         'scope' => $lessonId === null ? 'course' : 'lesson',
-                    ],
-                ]);
+                    ], JSON_THROW_ON_ERROR),
+                    'created_at' => $now,
+                ])->all());
             }
 
             /*

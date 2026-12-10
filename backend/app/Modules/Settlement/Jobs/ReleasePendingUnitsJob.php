@@ -39,11 +39,19 @@ class ReleasePendingUnitsJob implements ShouldQueue
         $rows = TeachingUnit::query()
             ->withoutWorkspaceScope()
             ->where('status', TeachingUnitStatus::PendingPackage)
-            ->get(['workspace_id', 'class_session_id'])
-            ->unique(fn (TeachingUnit $unit): string => $unit->workspace_id.':'.$unit->class_session_id);
+            // DISTINCT in SQL: one row per session, never one per waiting seat.
+            ->select(['workspace_id', 'class_session_id'])
+            ->distinct()
+            ->get();
+
+        // One read for every workspace the walk meets, never one per row.
+        $workspaces = Workspace::query()
+            ->whereIn('id', $rows->pluck('workspace_id')->unique()->all())
+            ->get()
+            ->keyBy('id');
 
         foreach ($rows as $row) {
-            $workspace = Workspace::query()->find($row->workspace_id);
+            $workspace = $workspaces->get($row->workspace_id);
 
             if ($workspace === null) {
                 continue;

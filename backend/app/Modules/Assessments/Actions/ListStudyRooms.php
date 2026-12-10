@@ -67,6 +67,10 @@ class ListStudyRooms extends Action
         }
 
         $page = $mine
+            // The Resource reads `host` on every row (no `whenLoaded`), so a
+            // missing eager load is one `users` read per room. `first_name` and
+            // `last_name`, never `name` — that is an accessor, not a column.
+            ->with('host:id,uuid,first_name,last_name')
             ->whereIn('workspace_id', $enabled === [] ? [0] : $enabled)
             ->orderByDesc('created_at')
             ->paginate(min(50, max(5, $perPage)));

@@ -17,7 +17,8 @@ use Illuminate\Database\Eloquent\Collection;
  * own assistant prepared for their own course. A course-less board belongs to its
  * creator.
  *
- * «The course's teacher» is `Course::teacherUser()` and nothing else — never
+ * «The course's teacher» is `Course::teacherUser()` (read here through its id
+ * twin, `teacherUserId()`, which skips the users row) and nothing else — never
  * `created_by` or `teacher_profile_id` first (gotchas/courses.md). The course is
  * read WITH trashed rows: courses are soft-deleted, the board keeps pointing at
  * the course, and its teacher still owns what was prepared for it.
@@ -29,7 +30,7 @@ final class BoardOwnership
         $course = $board->course_id === null ? null : $board->course;
 
         return $course instanceof Course
-            ? ($course->teacherUser()?->getKey() ?? $board->owner_user_id)
+            ? ($course->teacherUserId() ?? $board->owner_user_id)
             : $board->owner_user_id;
     }
 

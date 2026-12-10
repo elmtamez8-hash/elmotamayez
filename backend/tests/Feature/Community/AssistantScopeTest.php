@@ -179,3 +179,21 @@ it('reads an unconfined assistant as every course, never as none', function (): 
     $this->getJson("/api/v1/courses/{$this->near->uuid}/tree")->assertOk();
     $this->getJson("/api/v1/courses/{$this->far->uuid}/tree")->assertOk();
 });
+
+it('reads a confined assistant\'s courses in two queries — the live assignment, then its scope rows', function (): void {
+    /*
+    | The assignment id is already proved live and in this workspace by the first
+    | read, so the scope rows are read through it directly. Fetching the
+    | assignment row again only to walk `scopes()` was a third query on every
+    | request an assistant makes that reaches a scope check.
+    */
+    $directory = app(AssistantScopeDirectory::class);
+    $workspaceId = (int) $this->workspace->getKey();
+
+    [$queries, $scoped] = countingQueries(
+        fn () => $directory->scopedCourseIdsFor($this->assistant, $workspaceId),
+    );
+
+    expect($scoped)->toBe([(int) $this->near->getKey()])
+        ->and($queries)->toBe(2);
+});

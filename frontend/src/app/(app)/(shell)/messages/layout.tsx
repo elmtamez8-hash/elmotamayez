@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ChatSoundToggle } from "@/components/community/ChatSoundToggle";
 import { ConversationList } from "@/components/community/ConversationList";
+import { ConversationRowsContext } from "@/components/community/ConversationRowsContext";
 import { MessagesIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/Alert";
 import { ErrorState } from "@/components/ui/states/ErrorState";
@@ -27,7 +28,9 @@ import { userMessage } from "@/lib/errors";
  * ⚠️ AND THE LIST IS FETCHED ONCE, HERE. A layout does not re-mount when the
  * child route changes, so moving between threads costs no second request and the
  * sidebar does not blink — which is the whole reason the list lives at this level
- * rather than inside each page.
+ * rather than inside each page. The thread takes its own row from these rows
+ * (`ConversationRowsContext`) and asks the server by name only for a row the list
+ * leaves out.
  *
  * The mobile rule is one pane at a time and it is expressed in CSS, not in a
  * media-query hook: `hidden md:block` renders both on the server and lets the
@@ -146,6 +149,11 @@ export default function MessagesLayout({ children }: { children: React.ReactNode
     return () => window.removeEventListener(CHAT_PRESENCE_CHANGED, onPresence);
   }, []);
 
+  const listed = useMemo(
+    () => ({ rows, failed: rows === null && problem !== null }),
+    [rows, problem],
+  );
+
   const onlineRows = useMemo(() => {
     if (threadPresence === null || !threadPresence.present) return platformOnline;
 
@@ -165,8 +173,10 @@ export default function MessagesLayout({ children }: { children: React.ReactNode
    * ⚠️ AND THE SENDER IS NOT A RECIPIENT OF THEIR OWN MESSAGE, by design — which
    * would leave a preview stale on the one screen whose owner just caused the
    * change. `conversations:changed` is the composer saying so directly: a window
-   * event rather than shared state, because the two live on opposite sides of a
-   * route boundary and a context spanning them would exist for this one line.
+   * event rather than a callback in `ConversationRowsContext`: that context carries
+   * the rows DOWN to the thread, read-only, and the composer's signal is also heard
+   * by `refreshOnline` above — one event, two listeners, no setter handed across
+   * the route boundary.
    */
   useEffect(() => {
     let cancelled = false;
@@ -279,7 +289,7 @@ export default function MessagesLayout({ children }: { children: React.ReactNode
       {/* `min-h-0`: the thread's message box is the only thing that scrolls, and
           a flex child without it grows to its content instead. */}
       <main className={(openUuid === null ? "hidden" : "flex") + " min-h-0 min-w-0 flex-1 md:flex"}>
-        {children}
+        <ConversationRowsContext.Provider value={listed}>{children}</ConversationRowsContext.Provider>
       </main>
     </div>
   );
