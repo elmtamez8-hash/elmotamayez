@@ -11,6 +11,7 @@ import { Alert } from "@/components/ui/Alert";
 import { ErrorState } from "@/components/ui/states/ErrorState";
 import { RowsSkeleton } from "@/components/ui/states/LoadingSkeleton";
 import { useAuth } from "@/lib/auth-context";
+import { coalesce } from "@/lib/chat-refresh";
 import { CHAT_PRESENCE_CHANGED, conversations, type Conversation } from "@/lib/conversations";
 import { listen } from "@/lib/echo";
 import { userMessage } from "@/lib/errors";
@@ -58,13 +59,14 @@ export default function MessagesLayout({ children }: { children: React.ReactNode
    */
   const [rows, setRows] = useState<Conversation[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // Two refreshes in flight answer in any order; only the newest may land.
+  // Kept as a guard: `load` below lets one read out at a time, but should two
+  // ever overlap, only the newest may land.
   const latest = useRef(0);
 
-  const load = useCallback(() => {
+  const read = useCallback(() => {
     const request = ++latest.current;
 
-    conversations
+    return conversations
       .list()
       .then((response) => {
         if (request !== latest.current) return;
@@ -81,6 +83,16 @@ export default function MessagesLayout({ children }: { children: React.ReactNode
         setProblem(userMessage(error));
       });
   }, []);
+
+  /*
+   * ⚠️ ONE READ AT A TIME, AND ONE MORE FOR WHATEVER ARRIVED DURING IT. Every
+   * frame on `user.{uuid}` and every send re-reads the whole list; a burst of N
+   * messages inside one round-trip used to be N list builds on the server, of
+   * which only the newest answer was kept. The frame still only decides WHEN to
+   * read — the rows always come from the API (community.md «The broadcast
+   * payload is two identifiers»).
+   */
+  const load = useMemo(() => coalesce(read), [read]);
 
   // The retry from the error box: back to the skeleton, since there is nothing
   // else to show while it asks.
@@ -110,14 +122,19 @@ export default function MessagesLayout({ children }: { children: React.ReactNode
   const [platformOnline, setPlatformOnline] = useState<ReadonlySet<string>>(new Set());
   const [threadPresence, setThreadPresence] = useState<{ uuid: string; present: boolean } | null>(null);
 
-  const refreshOnline = useCallback(() => {
-    conversations
-      .online()
-      .then((response) => setPlatformOnline(new Set(response.online ?? [])))
-      // A dot that cannot be fetched is a dot that stays dark — not a banner
-      // over a list that is otherwise working.
-      .catch(() => undefined);
-  }, []);
+  // Coalesced like the list: a burst of frames asks the dots once more, not N times.
+  const refreshOnline = useMemo(
+    () =>
+      coalesce(() =>
+        conversations
+          .online()
+          .then((response) => setPlatformOnline(new Set(response.online ?? [])))
+          // A dot that cannot be fetched is a dot that stays dark — not a banner
+          // over a list that is otherwise working.
+          .catch(() => undefined),
+      ),
+    [],
+  );
 
   useEffect(() => {
     refreshOnline();

@@ -108,7 +108,7 @@ describe("MessagesLayout — the conversation list", () => {
     expect(screen.queryByText("أهلاً")).toBeNull();
   });
 
-  it("lets only the newest of two overlapping refreshes land", async () => {
+  it("answers two changes during one read with one trailing read, and the newest rows land", async () => {
     render(
       <MessagesLayout>
         <div />
@@ -122,8 +122,14 @@ describe("MessagesLayout — the conversation list", () => {
       window.dispatchEvent(new CustomEvent("conversations:changed"));
     });
 
-    await answer(2, [row("c-1", "سلمى", "الأحدث")]);
+    // One read is out; the second change waits for it rather than racing it.
+    expect(calls.list).toHaveLength(2);
+
     await answer(1, [row("c-1", "سلمى", "القديمة")]);
+
+    expect(calls.list).toHaveLength(3);
+
+    await answer(2, [row("c-1", "سلمى", "الأحدث")]);
 
     expect(screen.getByText("الأحدث")).toBeTruthy();
     expect(screen.queryByText("القديمة")).toBeNull();
