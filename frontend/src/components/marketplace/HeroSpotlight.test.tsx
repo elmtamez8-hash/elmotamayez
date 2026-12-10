@@ -52,6 +52,22 @@ describe("HeroSpotlight", () => {
     expect(screen.getByRole("link", { name: "عرض ملف المدرّس" }).getAttribute("href")).toBe("/teachers/teacher-3");
   });
 
+  it("fetches the first slide's photo, the home page's largest paint, ahead of the rest", () => {
+    const withPhoto = (n: number) => ({ ...teacher(n), photo_url: `https://api.test/p/${n}.jpg` });
+    const { container } = render(
+      <HeroSpotlight teachers={[withPhoto(1), withPhoto(2), withPhoto(3)]} total={3} />,
+    );
+
+    const slides = [...container.querySelectorAll('article[aria-roledescription="slide"] img')];
+    expect(slides).toHaveLength(3);
+    expect(slides[0].getAttribute("fetchpriority")).toBe("high");
+    expect(slides[0].getAttribute("loading")).not.toBe("lazy");
+    for (const img of slides.slice(1)) {
+      expect(img.getAttribute("fetchpriority")).toBeNull();
+      expect(img.getAttribute("loading")).toBe("lazy");
+    }
+  });
+
   it("offers no controls when there is only one teacher", () => {
     render(<HeroSpotlight teachers={[teacher(1)]} total={1} />);
 

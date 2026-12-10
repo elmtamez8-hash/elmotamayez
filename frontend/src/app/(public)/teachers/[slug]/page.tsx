@@ -180,11 +180,6 @@ export default async function TeacherProfilePage({
   const { tab, reviews_page } = await searchParams;
 
   const teacher = await loadTeacher(slug, Math.max(1, Number(reviews_page) || 1));
-  // Best-effort: the profile renders without its shelf rather than failing.
-  const storeItems = await publicApi
-    .storeItems({ teacher: teacher.uuid })
-    .then((page) => page.data)
-    .catch(() => []);
   const active: ProfileTabId = isProfileTab(tab) ? tab : "about";
   const stats = shownStats(teacher.stats);
   // The shared subject map, as the chips below use it — never a second one.
@@ -199,6 +194,14 @@ export default async function TeacherProfilePage({
       `/teachers/${teacher.slug}${active === "about" ? "" : `?tab=${active}`}`,
     );
   }
+
+  // Read only once the redirect above did not fire: an old uuid link would
+  // otherwise pay for a shelf the 308 throws away. Best-effort: the profile
+  // renders without its shelf rather than failing.
+  const storeItems = await publicApi
+    .storeItems({ teacher: teacher.uuid })
+    .then((page) => page.data)
+    .catch(() => []);
 
   return (
     // pb-28 on mobile keeps the fixed booking bar from covering the last section.
