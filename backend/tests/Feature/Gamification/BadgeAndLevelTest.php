@@ -199,3 +199,37 @@ it('queues one badge evaluation for awards that land while one is still waiting'
 
     Queue::assertPushed(EvaluateBadgesJob::class, 3);
 });
+
+/*
+ * ⚠️ AND THE LOCK IS GONE BEFORE THE EVALUATION RUNS, not after it — on the real
+ * queue, no fake. An award committed WHILE the job evaluates must queue its own
+ * evaluation, or a badge it earns waits for the student's next award. Under
+ * `ShouldBeUnique` (held until done) the dispatch below is swallowed.
+ */
+it('queues a fresh evaluation for an award that lands while one is running', function (): void {
+    $studentId = (int) $this->student->getKey();
+
+    $stub = new class($studentId) extends EvaluateBadges
+    {
+        public int $calls = 0;
+
+        public function __construct(private readonly int $studentId) {}
+
+        public function handle(User $student): array
+        {
+            $this->calls++;
+
+            if ($this->calls === 1) {
+                EvaluateBadgesJob::dispatch($this->studentId);
+            }
+
+            return [];
+        }
+    };
+
+    $this->app->instance(EvaluateBadges::class, $stub);
+
+    EvaluateBadgesJob::dispatch($studentId);
+
+    expect($stub->calls)->toBe(2);
+});
