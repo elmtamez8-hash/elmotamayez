@@ -90,9 +90,20 @@ class CreditAccounts
      */
     public function existingBalanceFor(User $student, Course $course): ?CreditBalance
     {
+        return $this->existingBalanceInCourse($student, (int) $course->getKey());
+    }
+
+    /**
+     * The same read keyed by the course id, for a caller that holds no model —
+     * `AccountStanding::refusalFor()` is asked with an id at every booking, at
+     * the room and before every high-value file, and needs this ONE row, never
+     * the account plus every balance the student holds with every teacher.
+     */
+    public function existingBalanceInCourse(User $student, int $courseId): ?CreditBalance
+    {
         return CreditBalance::query()
             ->withoutWorkspaceScope()
-            ->where('course_id', $course->getKey())
+            ->where('course_id', $courseId)
             ->where('student_user_id', $student->getKey())
             ->first();
     }
