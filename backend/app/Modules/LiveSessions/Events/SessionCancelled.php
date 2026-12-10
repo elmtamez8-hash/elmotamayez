@@ -6,6 +6,7 @@ namespace App\Modules\LiveSessions\Events;
 
 use App\Modules\LiveSessions\Models\ClassSession;
 use Illuminate\Foundation\Events\Dispatchable;
+use Illuminate\Queue\SerializesModels;
 
 /**
  * A session will not happen — cancelled outright, or suspended by a freeze.
@@ -25,7 +26,9 @@ use Illuminate\Foundation\Events\Dispatchable;
  */
 class SessionCancelled
 {
-    use Dispatchable;
+    // `NotifySeatHolders` is queued: the job carries the session's id, not its
+    // in-memory graph. The seat holders stay plain ids, read at dispatch.
+    use Dispatchable, SerializesModels;
 
     /** @param list<int> $seatHolderIds */
     public function __construct(

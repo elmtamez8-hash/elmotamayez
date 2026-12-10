@@ -68,7 +68,9 @@ use App\Shared\Support\GuardianPermission;
 use App\Shared\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Broadcasting\BroadcastManager;
+use Illuminate\Events\CallQueuedListener;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
@@ -1947,4 +1949,29 @@ function receiptUploaded(Order $order): Order
         ->update(['status' => 'under_review']);
 
     return $order->refresh();
+}
+
+/**
+ * Runs every `CallQueuedListener` for `$listener` that a `Queue::fake()` caught,
+ * the way a worker would: through `serialize()` first, so an event's models are
+ * restored from their ids rather than handed over in memory. Returns how many ran.
+ *
+ * @param  class-string  $listener
+ */
+function runFakedQueuedListener(string $listener): int
+{
+    $jobs = Queue::pushed(
+        CallQueuedListener::class,
+        static fn (CallQueuedListener $job): bool => $job->class === $listener,
+    );
+
+    foreach ($jobs as $job) {
+        /** @var CallQueuedListener $restored */
+        $restored = unserialize(serialize($job));
+        // `handle()` hands the queue job to the listener, so it must have one.
+        $restored->setJob(new SyncJob(app(), '', 'sync', 'default'));
+        $restored->handle(app());
+    }
+
+    return $jobs->count();
 }
