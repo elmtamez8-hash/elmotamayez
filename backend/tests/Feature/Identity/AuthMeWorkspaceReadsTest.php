@@ -158,17 +158,42 @@ it('keys the workspace summary by id, so forWorkspace() switches the answer and 
     expect($context->summaryOf((int) $context->id())['name'])->toBe('مكان أ');
 });
 
-it('never remembers a miss, and a fresh context reads a renamed workspace afresh', function (): void {
-    [$a, $teacher] = $this->createWorkspaceWithOwner(['name' => 'قبل']);
+it('never remembers a miss, and keeps the entry it held across one', function (): void {
+    [$a] = $this->createWorkspaceWithOwner(['name' => 'مكان أ']);
 
+    $this->asGuest();
     $context = app(WorkspaceContext::class);
 
-    expect($context->summaryOf(999_999))->toBeNull();
+    [$log] = loggingQueries(function () use ($context, $a): void {
+        expect($context->summaryOf((int) $a->getKey())['name'])->toBe('مكان أ');
+        expect($context->summaryOf(999_999))->toBeNull();
+        expect($context->summaryOf(999_999))->toBeNull();
+    });
+
+    // One read for $a, then one per miss: a stored miss would answer the second without a read.
+    expect(workspaceReadsIn($log)['row'])->toBe(3);
+
+    // …and the miss did not displace the entry for $a.
+    [$log] = loggingQueries(fn () => expect($context->summaryOf((int) $a->getKey())['name'])->toBe('مكان أ'));
+    expect(workspaceReadsIn($log)['row'])->toBe(0);
+});
+
+it('keeps a name for the life of its context, and a fresh context reads a rename afresh', function (): void {
+    [$a] = $this->createWorkspaceWithOwner(['name' => 'قبل']);
+
+    $this->asGuest();
+    $old = app(WorkspaceContext::class);
+    expect($old->summaryOf((int) $a->getKey())['name'])->toBe('قبل');
 
     $a->forceFill(['name' => 'بعد'])->save();
-    $this->asGuest();
 
-    expect(app(WorkspaceContext::class)->summaryOf((int) $a->getKey())['name'])->toBe('بعد');
+    // The limit the docblock names: the same context still answers what it read.
+    expect($old->summaryOf((int) $a->getKey())['name'])->toBe('قبل');
+
+    $this->asGuest();
+    $fresh = app(WorkspaceContext::class);
+    expect($fresh)->not->toBe($old)
+        ->and($fresh->summaryOf((int) $a->getKey())['name'])->toBe('بعد');
 });
 
 /*
