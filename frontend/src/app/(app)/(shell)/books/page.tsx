@@ -223,7 +223,6 @@ function ShelfView({
   onRetry: () => void;
   childName?: string;
 }) {
-  const [open, setOpen] = useState<string | null>(null);
 
   if (error !== null) {
     return (
@@ -295,18 +294,7 @@ function ShelfView({
         </Section>
       )}
 
-      {school !== undefined && school.books.length > 0 && (
-        <Section title="كتب PDF" count={counted(school.books.length, SHELF_NOUNS.books)}>
-          {school.books.map((book) => (
-            <BookRow
-              key={book.uuid}
-              book={book}
-              open={open === book.uuid}
-              onToggle={() => setOpen((current) => (current === book.uuid ? null : book.uuid))}
-            />
-          ))}
-        </Section>
-      )}
+      {school !== undefined && school.books.length > 0 && <BookList books={school.books} />}
 
       {shelf.general_links.length > 0 && (
         <Section title="روابط عامة لكل الطلاب" count={counted(shelf.general_links.length, SHELF_NOUNS.links)}>
@@ -328,7 +316,6 @@ function ShelfView({
  * guardian's (research A10), and it refuses a teacher.
  */
 function TeacherShelfView({ title, shelf }: { title: string; shelf: Shelf }) {
-  const [open, setOpen] = useState<string | null>(null);
   const note = shelfStateNote(shelf.state, undefined, "teacher");
 
   return (
@@ -374,19 +361,7 @@ function TeacherShelfView({ title, shelf }: { title: string; shelf: Shelf }) {
                 </Section>
               )}
 
-              {school.books.length > 0 && (
-                <Section title="كتب PDF" count={counted(school.books.length, SHELF_NOUNS.books)}>
-                  {school.books.map((book) => (
-                    <BookRow
-                      key={book.uuid}
-                      book={book}
-                      open={open === book.uuid}
-                      onToggle={() => setOpen((current) => (current === book.uuid ? null : book.uuid))}
-                      showYear
-                    />
-                  ))}
-                </Section>
-              )}
+              {school.books.length > 0 && <BookList books={school.books} showYear />}
             </>
           )}
         </section>
@@ -463,6 +438,58 @@ function LinkRow({ link, reportable = true }: { link: ShelfLink | GeneralLink; r
   );
 }
 
+/** A book with no subject serves every subject (FR-015), so every filter keeps it. */
+const ALL_SUBJECTS = "كل المواد";
+
+/**
+ * «كتب PDF» with one filter button per subject, drawn once the books span two
+ * or more subjects. The filter is display only: the server already chose what
+ * is on the shelf (`BookShelf`), this narrows what the reader is looking at.
+ */
+function BookList({ books: list, showYear = false }: { books: ShelfBook[]; showYear?: boolean }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [subject, setSubject] = useState<string | null>(null);
+  const subjects = [...new Set(list.map((book) => book.subject_name).filter((name): name is string => name !== null))].sort(
+    (left, right) => left.localeCompare(right, "ar"),
+  );
+  const shown = subject === null ? list : list.filter((book) => book.subject_name === subject || book.subject_name === null);
+
+  return (
+    <Section title="كتب PDF" count={counted(shown.length, SHELF_NOUNS.books)}>
+      {subjects.length > 1 && (
+        <li className="flex flex-wrap gap-2" role="group" aria-label="تصفية الكتب بالمادة">
+          <Button size="sm" variant={subject === null ? "primary" : "secondary"} pressed={subject === null} onClick={() => setSubject(null)}>
+            الكل
+          </Button>
+          {subjects.map((name) => (
+            <Button
+              key={name}
+              size="sm"
+              variant={subject === name ? "primary" : "secondary"}
+              pressed={subject === name}
+              onClick={() => {
+                setSubject(name);
+                setOpen(null);
+              }}
+            >
+              {name}
+            </Button>
+          ))}
+        </li>
+      )}
+      {shown.map((book) => (
+        <BookRow
+          key={book.uuid}
+          book={book}
+          open={open === book.uuid}
+          onToggle={() => setOpen((current) => (current === book.uuid ? null : book.uuid))}
+          showYear={showYear}
+        />
+      ))}
+    </Section>
+  );
+}
+
 function BookRow({
   book,
   open,
@@ -482,9 +509,10 @@ function BookRow({
         <div className="min-w-0 flex-1">
           <p className="truncate font-bold text-ink">{book.title}</p>
           <p className="text-xs text-ink-muted">
-            {[showYear ? book.school_year_name : null, book.subject_name, book.track_name, formatBookSize(book.size_bytes)].filter(Boolean).join(" · ")}
+            {[showYear ? book.school_year_name : null, book.track_name, formatBookSize(book.size_bytes)].filter(Boolean).join(" · ")}
           </p>
         </div>
+        <Badge tone={book.subject_name === null ? "neutral" : "info"}>{book.subject_name ?? ALL_SUBJECTS}</Badge>
         <Button variant={open ? "secondary" : "primary"} size="sm" onClick={onToggle} expanded={open}>
           {open ? "إغلاق الكتاب" : "اقرأ الكتاب"}
         </Button>
