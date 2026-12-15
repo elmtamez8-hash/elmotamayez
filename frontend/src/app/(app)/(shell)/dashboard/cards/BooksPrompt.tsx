@@ -57,7 +57,12 @@ export function BooksPrompt({ mode, onSaved }: { mode: PromptMode; onSaved: () =
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [year, setYear] = useState(storedYear);
-  const [school, setSchool] = useState<SchoolValue>(EMPTY_SCHOOL);
+  // The stored track rides along: a student re-picking their school after a
+  // rejected suggestion should not have to pick their «علمي» again.
+  const [school, setSchool] = useState<SchoolValue>({
+    ...EMPTY_SCHOOL,
+    school_year_track_slug: profile?.school_year_track?.slug ?? "",
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
