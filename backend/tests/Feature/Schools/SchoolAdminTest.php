@@ -190,6 +190,7 @@ it('lets the super admin edit a link inline, and the student opens the new one',
     | ⚠️ Against US2's `GET /books` contract (`contracts/api.md`):
     | `data.schools.0.links.*.url`. Run once US2 has landed.
     */
+    app()->forgetInstance(WorkspaceContext::class);
     Sanctum::actingAs($student);
     $urls = collect($this->getJson('/api/v1/books')->assertOk()->json('data.schools.0.links'))->pluck('url')->all();
 
@@ -282,6 +283,24 @@ it('creates a link under the owner school, deriving its country and stage from t
         ->and($created->grade_level_id)->toBe((int) $this->link->grade_level_id);
 });
 
+it('moves a link with a track to a year without tracks from the edit form', function (): void {
+    $this->actingAs($this->admin);
+    $science = SchoolYearTrack::query()->where('slug', 'science')->firstOrFail(); // a year-11 track
+    $year10 = (int) DB::table('school_years')->where('slug', 'year-10')->value('id');
+    $this->link->forceFill([
+        'school_year_id' => $science->school_year_id,
+        'school_year_track_id' => $science->getKey(),
+    ])->save();
+
+    // Year 10 has no tracks, so the track field is hidden and never sent.
+    Livewire::test(LinksRelationManager::class, adminLinksManager($this->school))
+        ->callTableAction('edit', $this->link, data: ['school_year_id' => $year10])
+        ->assertHasNoTableActionErrors();
+
+    expect($this->link->refresh()->school_year_id)->toBe($year10)
+        ->and($this->link->school_year_track_id)->toBeNull();
+});
+
 it('refuses a year outside the stage and a track outside the year', function (): void {
     $this->actingAs($this->admin);
     $preparatoryYear = (int) DB::table('school_years')
@@ -362,6 +381,7 @@ it('hides a school from signup and keeps it for the students already linked to i
     expect($this->school->refresh()->is_active)->toBeFalse()
         ->and(adminSignupSchoolUuids())->not->toContain($this->school->uuid);
 
+    app()->forgetInstance(WorkspaceContext::class);
     Sanctum::actingAs($student);
     $this->getJson('/api/v1/auth/me')
         ->assertOk()

@@ -121,8 +121,7 @@ class SaveSchoolLink extends Action
         if (strlen($url) > self::MAX_URL
             || ! str_starts_with(strtolower($url), 'https://')
             || preg_match('/[\s\x00-\x1F\x7F]/', $url) === 1
-            || ! is_string($host) || $host === ''
-            || filter_var($url, FILTER_VALIDATE_URL) === false) {
+            || ! is_string($host) || $host === '') {
             throw new DomainException('الرابط يجب أن يبدأ بـ https:// وأن يكون صالحاً.');
         }
 

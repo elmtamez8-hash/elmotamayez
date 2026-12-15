@@ -154,6 +154,16 @@ final class SchoolLinkScreen
      */
     public static function save(Action $action, array $data, ?SchoolLink $link, ?School $school): SchoolLink
     {
+        /*
+        | ⚠️ A FORM SAVE IS THE WHOLE ROW. The track select is hidden while the
+        | chosen year has no tracks, and a hidden field is not in `$data` — so
+        | without this the Action would merge the link's OLD track back over a
+        | new year and refuse with a message about a field nobody can see. The
+        | inline path keeps the merge: there, one column really is all that
+        | changed.
+        */
+        $data += ['school_year_id' => null, 'school_year_track_id' => null];
+
         try {
             return app(SaveSchoolLink::class)->handle(self::actor(), $data, $link, $school);
         } catch (DomainException $e) {
