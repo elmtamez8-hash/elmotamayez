@@ -400,6 +400,128 @@ describe("a student's own data", () => {
   });
 });
 
+describe("a Qatari student's school (spec 041 · US4)", () => {
+  /*
+  | The save is PARTIAL (research A6): the school keys go only once the student
+  | touched the school, so a student with no school — or with a hidden one —
+  | still saves their region alone.
+  */
+  const QA_CATALOGUES: Record<string, unknown> = {
+    "/signup/school-years": {
+      data: [
+        { slug: "year-8", name: "الصف الثامن", grade_level_slug: "preparatory", tracks: [] },
+        { slug: "year-10", name: "الصف العاشر", grade_level_slug: "secondary", tracks: [] },
+      ],
+    },
+    "/marketplace/regions": { data: [{ slug: "doha", name: "الدوحة" }] },
+    "/signup/schools": {
+      required_countries: ["QA"],
+      schools: [{ uuid: "osama", name: "أسامة بن زيد", country: "QA", stages: ["preparatory"] }],
+    },
+  };
+
+  function qatari(profile: Record<string, unknown> = {}) {
+    currentUser = {
+      name: "أحمد",
+      photo_url: null,
+      student_profile: {
+        grade_level_slug: "preparatory",
+        school_year_slug: "year-8",
+        school_year_name: "الصف الثامن",
+        region_slug: "doha",
+        registered_by_parent: false,
+        school: null,
+        school_year_track: null,
+        school_required: true,
+        school_country: "QA",
+        school_suggestion: null,
+        ...profile,
+      },
+    } as Partial<User>;
+  }
+
+  beforeEach(() => {
+    teacher.mockRejectedValue(Object.assign(new Error("forbidden"), { status: 403 }));
+    get.mockImplementation((path: string) => Promise.resolve(QA_CATALOGUES[path] ?? { data: [] }));
+    saveStudent.mockResolvedValue({});
+  });
+
+  async function openForm() {
+    render(<ProfileSettingsPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("بياناتي الدراسية")).toBeDefined();
+    });
+  }
+
+  it("saves the region of a student with no school without naming one", async () => {
+    qatari();
+    await openForm();
+
+    fireEvent.click(screen.getByRole("button", { name: "احفظ بياناتي" }));
+
+    await waitFor(() => {
+      expect(saveStudent).toHaveBeenCalledWith({ school_year_slug: "year-8", region_slug: "doha" });
+    });
+  });
+
+  it("sends the school the student picked", async () => {
+    qatari();
+    await openForm();
+
+    const box = screen.getByPlaceholderText("ابحث باسم مدرستك…");
+    fireEvent.focus(box);
+    fireEvent.click(screen.getByRole("option", { name: "أسامة بن زيد" }));
+    fireEvent.click(screen.getByRole("button", { name: "احفظ بياناتي" }));
+
+    await waitFor(() => {
+      expect(saveStudent).toHaveBeenCalledWith({
+        school_year_slug: "year-8",
+        region_slug: "doha",
+        school_uuid: "osama",
+      });
+    });
+    await waitFor(() => {
+      expect(refreshUser).toHaveBeenCalled();
+    });
+  });
+
+  it("keeps showing a school the platform hid, and does not resend it untouched", async () => {
+    qatari({ school: { uuid: "hidden-1", name: "مدرسة مخفية" } });
+    await openForm();
+
+    expect(screen.getByDisplayValue("مدرسة مخفية")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "احفظ بياناتي" }));
+
+    await waitFor(() => {
+      expect(saveStudent).toHaveBeenCalledWith({ school_year_slug: "year-8", region_slug: "doha" });
+    });
+  });
+
+  it("still opens when the school list cannot be read, and lets the name be typed", async () => {
+    qatari();
+    get.mockImplementation((path: string) =>
+      path === "/signup/schools"
+        ? Promise.reject(new Error("down"))
+        : Promise.resolve(QA_CATALOGUES[path] ?? { data: [] }),
+    );
+
+    await openForm();
+
+    fireEvent.change(screen.getByLabelText(/اسم مدرستك/), { target: { value: "مدرسة الوكرة" } });
+    fireEvent.click(screen.getByRole("button", { name: "احفظ بياناتي" }));
+
+    await waitFor(() => {
+      expect(saveStudent).toHaveBeenCalledWith({
+        school_year_slug: "year-8",
+        region_slug: "doha",
+        school_name: "مدرسة الوكرة",
+      });
+    });
+  });
+});
+
 describe("telling the teacher whether it saved", () => {
   /*
   | ⚠️ IT WAS AN `<Alert>` AT THE TOP OF THE DOCUMENT, AND THIS PAGE IS LONG —

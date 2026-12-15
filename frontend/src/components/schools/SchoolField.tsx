@@ -25,6 +25,29 @@ export const EMPTY_SCHOOL: SchoolValue = {
 export const SCHOOL_ERROR_KEYS = ["school_uuid", "school_name", "school_year_track_slug"] as const;
 
 /**
+ * The keys a PARTIAL save sends for this field (spec 041 · US4): the pick OR
+ * the typed name — never both, and nothing for an empty answer — plus the track
+ * when the year has tracks and one is chosen. An empty answer sends no key at
+ * all: `PATCH /me/student-profile` reads a sent school key as «I am naming my
+ * school now», and refuses an empty one.
+ */
+export function schoolKeys(value: SchoolValue, hasTracks: boolean): Record<string, string> {
+  const sent: Record<string, string> = {};
+
+  if (value.typing || value.school_uuid === "") {
+    if (value.school_name.trim() !== "") sent.school_name = value.school_name.trim();
+  } else {
+    sent.school_uuid = value.school_uuid;
+  }
+
+  if (hasTracks && value.school_year_track_slug !== "") {
+    sent.school_year_track_slug = value.school_year_track_slug;
+  }
+
+  return sent;
+}
+
+/**
  * «مدرستك» — the student's school, in a country where it is required (spec 041).
  *
  * The list is narrowed to the student's COUNTRY and to the STAGE derived from
@@ -46,6 +69,7 @@ export function SchoolField({
   value,
   onChange,
   errors,
+  required = true,
 }: {
   schools: SignupSchool[];
   /** The broad stage of the chosen year; empty until a year is picked. */
@@ -55,6 +79,12 @@ export function SchoolField({
   value: SchoolValue;
   onChange: (value: SchoolValue) => void;
   errors: Record<string, string>;
+  /**
+   * False on the settings form: there the school is one field among several,
+   * and a student with no school must still be able to save their region alone
+   * (US4) — the server decides what a save that names a school must carry.
+   */
+  required?: boolean;
 }) {
   const options = useMemo(
     () =>
@@ -80,7 +110,7 @@ export function SchoolField({
             label="اسم مدرستك"
             value={value.school_name}
             onChange={(name) => onChange({ ...value, school_uuid: "", school_name: name })}
-            required
+            required={required}
             maxLength={120}
             autoComplete="off"
             hint="سنراجع الاسم ونضيف مدرستك إلى القائمة."
@@ -100,7 +130,7 @@ export function SchoolField({
         <Combobox
           id="school_uuid"
           label="المدرسة"
-          required
+          required={required}
           disabled={!yearChosen}
           hint={yearChosen ? undefined : "اختر الصف أولاً."}
           options={options}
@@ -125,7 +155,7 @@ export function SchoolField({
         <SelectField
           id="school_year_track_slug"
           label="المسار"
-          required
+          required={required}
           value={value.school_year_track_slug}
           onChange={(slug) => onChange({ ...value, school_year_track_slug: slug })}
           placeholder="اختر المسار"

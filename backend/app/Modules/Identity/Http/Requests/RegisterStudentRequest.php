@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Identity\Http\Requests;
 
 use App\Modules\Identity\Models\ReferralCode;
+use App\Modules\Identity\Rules\OfferedSchool;
+use App\Modules\Identity\Rules\TrackOfYear;
 use App\Modules\Marketplace\Actions\Public\ListSchoolYears;
 use App\Modules\Marketplace\Models\Region;
 use App\Modules\Marketplace\Models\SchoolYear;
-use App\Modules\Marketplace\Models\SchoolYearTrack;
 use App\Modules\Marketplace\Support\SchoolYearDirectory;
 use App\Shared\Contracts\SchoolDirectory;
 use Carbon\CarbonImmutable;
@@ -182,17 +183,7 @@ class RegisterStudentRequest extends FormRequest
                 'string',
                 'uuid',
                 'prohibits:school_name',
-                function (string $attribute, mixed $value, Closure $fail): void {
-                    $stage = $this->stage();
-
-                    if (! is_string($value) || $stage === null) {
-                        return;
-                    }
-
-                    if (! app(SchoolDirectory::class)->isOffered($value, $this->country(), $stage)) {
-                        $fail('اختر مدرستك من القائمة.');
-                    }
-                },
+                new OfferedSchool($this->country(), $this->stage()),
             ],
             'school_name' => ['nullable', 'string', 'min:2', 'max:120', 'prohibits:school_uuid'],
             /*
@@ -205,7 +196,7 @@ class RegisterStudentRequest extends FormRequest
                 Rule::requiredIf(fn (): bool => $this->schoolRequired() && $this->yearTrackSlugs() !== []),
                 'nullable',
                 'string',
-                Rule::in($this->yearTrackSlugs()),
+                new TrackOfYear($this->yearTrackSlugs()),
             ],
         ];
     }
@@ -296,18 +287,7 @@ class RegisterStudentRequest extends FormRequest
 
         $year = $this->input('school_year_slug');
 
-        if (! is_string($year) || $year === '') {
-            return $this->trackSlugs = [];
-        }
-
-        /** @var list<string> $slugs */
-        $slugs = SchoolYearTrack::query()
-            ->where('is_active', true)
-            ->whereHas('schoolYear', fn ($query) => $query->where('slug', $year))
-            ->pluck('slug')
-            ->all();
-
-        return $this->trackSlugs = $slugs;
+        return $this->trackSlugs = TrackOfYear::slugsFor(is_string($year) ? $year : null);
     }
 
     /**

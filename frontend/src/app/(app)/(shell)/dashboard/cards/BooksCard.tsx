@@ -7,6 +7,7 @@ import { BookIcon, DocumentIcon, ExternalLinkIcon } from "@/components/icons";
 import { useAuth } from "@/lib/auth-context";
 import { books, isSafeLink, shelfStateNote, type Shelf } from "@/lib/books";
 import { userMessage } from "@/lib/errors";
+import { BooksPrompt, promptMode } from "./BooksPrompt";
 import { DashboardCard, ROW_CLASS, ROW_LINK_CLASS, RowIcon } from "./DashboardCard";
 
 const SHOWN = 3;
@@ -35,8 +36,9 @@ function firstItems(shelf: Shelf): Item[] {
  * Egyptian student has no shelf, and a card telling them so on every visit is
  * noise (scenario 8). The page itself still answers a typed `/books`.
  *
- * The choosing itself (school, year, track) arrives inline with US4 · T049; until
- * then the prompt states say what is missing.
+ * A prompt state carries its fix-it control (US4 · T049, `BooksPrompt`): the
+ * school, the year or the track, saved from here — after which the shelf is
+ * read again and the card turns into the books.
  */
 export function BooksCard() {
   const { user } = useAuth();
@@ -62,6 +64,7 @@ export function BooksCard() {
 
   const items = shelf === null ? [] : firstItems(shelf);
   const note = shelf === null ? null : shelfStateNote(shelf.state);
+  const mode = shelf === null ? null : promptMode(shelf.state);
 
   return (
     <DashboardCard
@@ -83,6 +86,7 @@ export function BooksCard() {
           {note.body}
         </p>
       )}
+      {mode !== null && <BooksPrompt key={mode} mode={mode} onSaved={load} />}
       <ul className="space-y-2">
         {items.map((item) => (
           <li key={item.key}>

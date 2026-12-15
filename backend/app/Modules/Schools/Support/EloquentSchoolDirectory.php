@@ -40,6 +40,11 @@ class EloquentSchoolDirectory implements SchoolDirectory
         app(SuggestSchool::class)->handle($student, $name, $country, $stageSlug);
     }
 
+    public function dropPendingSuggestion(int $studentUserId): void
+    {
+        SchoolSuggestion::query()->where('pending_student_user_id', $studentUserId)->delete();
+    }
+
     public function pendingSuggestion(int $studentUserId): ?array
     {
         $suggestion = SchoolSuggestion::query()

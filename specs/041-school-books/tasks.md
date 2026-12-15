@@ -328,7 +328,7 @@ Migration filenames are dated in this order (A8).
 
 **Independent test**: an existing QA student with no school picks one from the dashboard card. Changing only their region in settings still works.
 
-- [ ] T047 [US4] `B/Identity/Http/Requests/UpdateStudentStudiesRequest.php` + `B/Identity/Actions/UpdateStudentStudies.php`, a **partial PATCH** (A6):
+- [X] T047 [US4] `B/Identity/Http/Requests/UpdateStudentStudiesRequest.php` + `B/Identity/Actions/UpdateStudentStudies.php`, a **partial PATCH** (A6):
   - A key that isn't sent stays unchanged.
   - The school rules apply when school keys are sent, or when the year moves to another stage.
   - Resending the current `school_uuid` is accepted even when that school is hidden.
@@ -336,15 +336,15 @@ Migration filenames are dated in this order (A8).
   - Picking a school deletes the pending suggestion.
   - Reuse T020's rule objects.
   - `StudentProfileController::update` becomes request → DTO → Action.
-- [ ] T048 [US4] Settings «بياناتي الدراسية»:
+- [X] T048 [US4] Settings «بياناتي الدراسية»:
   - `SchoolField` plus the track.
   - The page's local `SchoolYear` type gains `grade_level_slug` and `tracks`.
   - The `saveStudent` type in `F/lib/profile.ts`.
   - `refreshUser` after a save.
-- [ ] T049 [US4] `BooksCard` prompt:
+- [X] T049 [US4] `BooksCard` prompt:
   - An inline `SchoolField` that sends **only** the school keys, using `school_country` from `/auth/me`.
   - A student without a year is asked for the year first.
-- [ ] T050 [P] [US4] `T/Identity/UpdateStudentStudiesTest.php`:
+- [X] T050 [P] [US4] `T/Identity/UpdateStudentStudiesTest.php`:
   - The old year/region behaviour still holds.
   - A region-only change by a QA student without a school → 200.
   - A school of another stage → 422.
@@ -353,7 +353,7 @@ Migration filenames are dated in this order (A8).
   - The school is kept after a stage move, and the shelf says `needs_school`.
   - The pending suggestion is dropped.
   - A country that isn't required ignores the school fields.
-- [ ] T051 [P] [US4] Vitest:
+- [X] T051 [P] [US4] Vitest:
   - The `BooksCard` prompt.
   - `settings/profile/page.test.tsx`: update the exact `saveStudent` assertion at `:390`.
 

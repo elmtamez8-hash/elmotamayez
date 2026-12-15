@@ -41,6 +41,15 @@ interface SchoolDirectory
     public function suggest(User $student, string $name, string $country, string $stageSlug): void;
 
     /**
+     * The student picked a school from the list, so their pending suggestion has
+     * nothing left to do (spec 041 · contracts «PATCH /me/student-profile»).
+     * Deleted rather than decided: nobody reviewed it, and a row left pending
+     * would keep the student in the admin's queue — and, approved later, would
+     * relink them to the school they just stopped naming.
+     */
+    public function dropPendingSuggestion(int $studentUserId): void;
+
+    /**
      * The student-facing description of a stored school and track, either of
      * which may be absent. A hidden school is still described: a linked student
      * keeps it (US5-2).

@@ -5,12 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Identity\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Identity\Actions\UpdateStudentStudies;
+use App\Modules\Identity\Data\UpdateStudentStudiesData;
+use App\Modules\Identity\Http\Requests\UpdateStudentStudiesRequest;
 use App\Modules\Identity\Http\Resources\UserResource;
-use App\Modules\Marketplace\Models\Region;
-use App\Modules\Marketplace\Models\SchoolYear;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
  * ما يُصحِّحُه الطالبُ في بياناتِه الدراسيّةِ بعدَ التسجيل.
@@ -29,39 +28,19 @@ use Illuminate\Validation\Rule;
  */
 class StudentProfileController extends Controller
 {
-    public function update(Request $request): JsonResponse
+    /**
+     * Request → DTO → Action (spec 041 · T047). The request refuses an account
+     * with no student profile (403, with a sentence) and validates a PARTIAL
+     * payload; `UpdateStudentStudies` writes it and enforces the school rules
+     * again.
+     */
+    public function update(UpdateStudentStudiesRequest $request, UpdateStudentStudies $action): JsonResponse
     {
-        $user = $this->currentUser($request);
-        $profile = $user->studentProfile;
+        $user = $action->handle(
+            $this->currentUser($request),
+            UpdateStudentStudiesData::fromArray($request->validated()),
+        );
 
-        // 403 لا 404: الحسابُ قائمٌ وموقَّع، وإنّما لا ملفَّ طالبٍ له.
-        abort_if($profile === null, 403, 'لا يوجد ملف طالب لهذا الحساب.');
-
-        /*
-        | ⚠️ نفسُ محمولَي التسجيل: `activelyOffered()` للسنةِ و`is_active`
-        | للمنطقة. لو صدَّقَ هذا البابُ قائمةً وصدَّقتِ الشاشةُ أخرى لعادَ عطبُ
-        | «جوابانِ لسؤالٍ واحدٍ من جهتَينِ متقابلتَين» الذي دفعتْه ٠٢٢ مرّةً.
-        */
-        $validated = $request->validate([
-            'school_year_slug' => ['required', 'string', Rule::in(
-                SchoolYear::query()->activelyOffered()->pluck('slug')->all(),
-            )],
-            'region_slug' => ['required', 'string', Rule::in(
-                Region::query()->where('is_active', true)->pluck('slug')->all(),
-            )],
-        ], [
-            'school_year_slug.in' => 'اختر الصف الدراسي من القائمة.',
-            'region_slug.in' => 'اختر المنطقة من القائمة.',
-            'required' => 'هذا الحقل مطلوب.',
-        ]);
-
-        $profile->forceFill([
-            'school_year_slug' => $validated['school_year_slug'],
-            // الـFK هو `region_id`، والحمولةُ تحملُ السلَغ — نفسُ الفصلِ الذي
-            // يقيمُه `RegisterStudent`، والحلُّ في الإجراءِ لا في الحمولة.
-            'region_id' => Region::query()->where('slug', $validated['region_slug'])->value('id'),
-        ])->save();
-
-        return response()->json(UserResource::make($user->fresh()));
+        return response()->json(UserResource::make($user));
     }
 }

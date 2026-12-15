@@ -5,6 +5,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AccountPhotoCard } from "@/components/settings/AccountPhotoCard";
 import {
+  EMPTY_SCHOOL,
+  SCHOOL_ERROR_KEYS,
+  SchoolField,
+  schoolKeys,
+  type SchoolValue,
+} from "@/components/schools/SchoolField";
+import {
   DAYS,
   WeeklyAvailabilityEditor,
   type Slot,
@@ -33,7 +40,17 @@ import { useAuth } from "@/lib/auth-context";
 import { P, can } from "@/lib/permissions";
 import { CoTeacherApplyButton } from "@/components/marketplace/CoTeacherApplyButton";
 import { userMessage } from "@/lib/errors";
-import { profileApi, type Faq, type TeacherProfile } from "@/lib/profile";
+import {
+  profileApi,
+  type Faq,
+  type StudentStudiesInput,
+  type TeacherProfile,
+} from "@/lib/profile";
+import type {
+  SchoolYearTrackOption,
+  SignupSchool,
+  SignupSchools,
+} from "@/lib/public-api";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import {
@@ -47,7 +64,13 @@ import { TEACHING_LANGUAGES } from "@/lib/teaching-languages";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 
 type Option = { slug: string; name: string };
-type SchoolYear = { slug: string; name: string };
+/** `/signup/school-years` — the stage narrows the school list, and the tracks are the year's (spec 041). */
+type SchoolYear = {
+  slug: string;
+  name: string;
+  grade_level_slug: string;
+  tracks?: SchoolYearTrackOption[];
+};
 
 /**
  * «ملفّي» — حيثُ يصفُ المدرّسُ نفسَه ويُصحِّحُ الطالبُ بياناتِه.
@@ -134,6 +157,21 @@ export default function ProfileSettingsPage() {
     region_slug: "",
   });
 
+  /*
+   * Spec 041 · US4 — the school and the track, in a country where they are
+   * asked (`school_required` on `/auth/me`).
+   *
+   * ⚠️ THE SCHOOL KEYS ARE SENT ONLY ONCE THE STUDENT TOUCHED THE SCHOOL (or a
+   * new year moved them to another stage). The save is PARTIAL, and a sent school
+   * key means «I am naming my school now» — so a student with no school, or one
+   * whose suggestion is pending, saving only their region would otherwise be
+   * refused, or would file their suggestion again.
+   */
+  const schoolAsked = user?.student_profile?.school_required === true;
+  const [schools, setSchools] = useState<SignupSchool[]>([]);
+  const [school, setSchool] = useState<SchoolValue>(EMPTY_SCHOOL);
+  const [schoolTouched, setSchoolTouched] = useState(false);
+
   const [fields, setFields] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -201,18 +239,63 @@ export default function ProfileSettingsPage() {
     }
 
     if (user?.student_profile != null) {
-      setStudent({
-        school_year_slug: user.student_profile.school_year_slug ?? "",
-        region_slug: user.student_profile.region_slug ?? "",
-      });
+      const profile = user.student_profile;
 
-      const [y, r] = await Promise.all([
+      setStudent({
+        school_year_slug: profile.school_year_slug ?? "",
+        region_slug: profile.region_slug ?? "",
+      });
+      setSchool({
+        ...EMPTY_SCHOOL,
+        school_uuid: profile.school?.uuid ?? "",
+        school_year_track_slug: profile.school_year_track?.slug ?? "",
+      });
+      setSchoolTouched(false);
+
+      /*
+       * ⚠️ A FAILED SCHOOL LIST IS AN EMPTY ONE, never a broken page (A6): the
+       * student can still type their school's name, and their year and region
+       * still save.
+       */
+      const noSchools: SignupSchools = { required_countries: [], schools: [] };
+      const [y, r, s] = await Promise.all([
         api.get<{ data: SchoolYear[] }>("/signup/school-years"),
         api.get<{ data: Option[] }>("/marketplace/regions"),
+        profile.school_required === true
+          ? api.get<SignupSchools>("/signup/schools").catch(() => noSchools)
+          : Promise.resolve(noSchools),
       ]);
 
       setYears(y.data);
       setRegions(r.data);
+
+      /*
+       * ⚠️ THE SCHOOL THE STUDENT HOLDS MAY BE MISSING FROM THE LIST — the
+       * platform hid it, and a hidden school keeps its linked students (US5-2).
+       * Put it back for this student alone, or the field would read empty and
+       * look as if their school had been lost. The server accepts it resent.
+       */
+      const held = profile.school;
+      const stage =
+        y.data.find((year) => year.slug === profile.school_year_slug)
+          ?.grade_level_slug ?? profile.grade_level_slug ?? "";
+      const list = s.schools ?? [];
+
+      setSchools(
+        held !== null &&
+          held !== undefined &&
+          !list.some((entry) => entry.uuid === held.uuid)
+          ? [
+              ...list,
+              {
+                uuid: held.uuid,
+                name: held.name,
+                country: profile.school_country ?? "",
+                stages: [stage],
+              },
+            ]
+          : list,
+      );
     }
 
     setLoading(false);
@@ -272,6 +355,56 @@ export default function ProfileSettingsPage() {
   if (loading) return <RowsSkeleton />;
 
   const hasProfile = teacher !== null || user?.student_profile != null;
+
+  const chosenYear = years.find((year) => year.slug === student.school_year_slug);
+  const yearTracks = chosenYear?.tracks ?? [];
+
+  /*
+   * A new year: its own tracks, so the old track goes; and a new STAGE narrows
+   * the school list differently, so the school picked for the old one goes too
+   * (and the school keys will be sent). A name the student chose to type stays.
+   */
+  const setYear = (slug: string) => {
+    const before = chosenYear?.grade_level_slug;
+    const after = years.find((year) => year.slug === slug)?.grade_level_slug;
+
+    setStudent({ ...student, school_year_slug: slug });
+
+    if (!schoolAsked) return;
+
+    if (before !== after) {
+      setSchool((current) => ({
+        ...current,
+        school_uuid: "",
+        school_year_track_slug: "",
+        school_name: current.typing ? current.school_name : "",
+      }));
+      setSchoolTouched(true);
+    } else {
+      setSchool((current) => ({ ...current, school_year_track_slug: "" }));
+    }
+  };
+
+  /** The partial body: the year and the region, and the school only when touched. */
+  const studentBody = (): StudentStudiesInput => {
+    if (!schoolAsked) return student;
+
+    const keys = schoolKeys(school, yearTracks.length > 0);
+
+    if (!schoolTouched) {
+      delete keys.school_uuid;
+      delete keys.school_name;
+    }
+
+    return { ...student, ...keys };
+  };
+
+  const schoolErrors = Object.fromEntries(
+    SCHOOL_ERROR_KEYS.filter((key) => fields[key] !== undefined).map((key) => [
+      key,
+      fields[key],
+    ]),
+  );
 
   return (
     <div className="space-y-8">
@@ -663,7 +796,11 @@ export default function ProfileSettingsPage() {
               id="profile-study"
               Icon={AcademicCapIcon}
               title="بياناتي الدراسية"
-              description="صفّك ومنطقتك. مرحلتك تُحسب من صفّك، فلا تُكتب بجانبه."
+              description={
+                schoolAsked
+                  ? "صفّك ومنطقتك ومدرستك. مرحلتك تُحسب من صفّك، فلا تُكتب بجانبه."
+                  : "صفّك ومنطقتك. مرحلتك تُحسب من صفّك، فلا تُكتب بجانبه."
+              }
             />
           </div>
 
@@ -679,7 +816,7 @@ export default function ProfileSettingsPage() {
                * second save from it) put the old value straight back.
                */
               void save(
-                profileApi.saveStudent(student).then(() => refreshUser()),
+                profileApi.saveStudent(studentBody()).then(() => refreshUser()),
               );
             }}
           >
@@ -699,9 +836,7 @@ export default function ProfileSettingsPage() {
               label="الصف الدراسي"
               placeholder="اختر الصف"
               value={student.school_year_slug}
-              onChange={(value) =>
-                setStudent({ ...student, school_year_slug: value })
-              }
+              onChange={setYear}
               options={years.map((year) => ({
                 value: year.slug,
                 label: year.name,
@@ -725,6 +860,22 @@ export default function ProfileSettingsPage() {
               error={fields.region_slug}
               required
             />
+
+            {schoolAsked && (
+              <SchoolField
+                schools={schools}
+                gradeLevelSlug={chosenYear?.grade_level_slug ?? ""}
+                country={user?.student_profile?.school_country ?? ""}
+                tracks={yearTracks}
+                value={school}
+                onChange={(next) => {
+                  setSchool(next);
+                  setSchoolTouched(true);
+                }}
+                errors={schoolErrors}
+                required={false}
+              />
+            )}
 
             {/*
               ⛔ تاريخُ الميلادِ ورقمُ وليِّ الأمرِ ليسا هنا عمداً: الأوّلُ يقودُ
