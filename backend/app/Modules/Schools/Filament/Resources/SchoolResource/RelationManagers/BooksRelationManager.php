@@ -69,7 +69,7 @@ class BooksRelationManager extends RelationManager
             Select::make('school_year_track_id')->label('المسار (اختياري)')
                 ->options(fn (Get $get): array => SchoolLinkScreen::trackOptions($get('school_year_id')))
                 ->visible(fn (Get $get): bool => SchoolLinkScreen::trackOptions($get('school_year_id')) !== []),
-            Select::make('subject_id')->label('المادة (اختياري)')->searchable()
+            Select::make('subject_id')->label('المادة')->required()->searchable()
                 ->options(fn (): array => Subject::query()->where('is_active', true)->orderBy('sort_order')
                     ->get(['id', 'name'])
                     ->mapWithKeys(fn (Subject $row): array => [(int) $row->id => (string) $row->name])

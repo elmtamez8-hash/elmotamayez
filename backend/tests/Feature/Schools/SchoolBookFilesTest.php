@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Modules\Marketplace\Models\Subject;
 use App\Modules\Schools\Actions\DeleteSchoolBook;
 use App\Modules\Schools\Actions\ReplaceSchoolBookFile;
 use App\Modules\Schools\Actions\StoreSchoolBook;
@@ -56,7 +57,10 @@ function bookUpload(string $bytes = BOOK_PDF_BYTES, ?string $name = null): Tempo
 /** @return array<string, mixed> */
 function bookFields(int $yearId, array $overrides = []): array
 {
-    return ['title' => 'مراجعة الفيزياء', 'school_year_id' => $yearId, ...$overrides];
+    // The subject is required (owner decision 2026-12-16); one subject serves every book here.
+    $subjectId = Subject::query()->value('id') ?? Subject::factory()->create()->getKey();
+
+    return ['title' => 'مراجعة الفيزياء', 'school_year_id' => $yearId, 'subject_id' => $subjectId, ...$overrides];
 }
 
 /** @return list<string> sorted */
@@ -133,6 +137,17 @@ it('refuses a year the school does not teach, before any file is written', funct
     expect(fn () => storeBook($this->admin, $this->school, $preparatoryYear))->toThrow(DomainException::class);
 
     expect(bookFilesOnDisk())->toBe([]);
+});
+
+it('refuses a book with no subject, on upload and on edit (owner decision 2026-12-16)', function (): void {
+    expect(fn () => app(StoreSchoolBook::class)->handle($this->admin, $this->school, bookFields($this->yearId, ['subject_id' => null]), bookUpload()))
+        ->toThrow(DomainException::class, 'اختر مادة الكتاب.');
+    expect(bookFilesOnDisk())->toBe([]);
+
+    $book = storeBook($this->admin, $this->school, $this->yearId);
+    expect(fn () => app(UpdateSchoolBook::class)->handle($this->admin, $book, bookFields($this->yearId, ['subject_id' => null])))
+        ->toThrow(DomainException::class, 'اختر مادة الكتاب.');
+    expect($book->refresh()->subject_id)->not->toBeNull();
 });
 
 // ─── Replace ────────────────────────────────────────────────────────────────

@@ -91,7 +91,12 @@ class StoreSchoolBook extends Action
         }
 
         $subjectId = is_numeric($data['subject_id'] ?? null) ? (int) $data['subject_id'] : null;
-        if ($subjectId !== null && ! Subject::query()->whereKey($subjectId)->exists()) {
+        // Required (owner decision 2026-12-16): a book with no subject named none on
+        // the shelf, and served every teacher of every subject.
+        if ($subjectId === null) {
+            throw new DomainException('اختر مادة الكتاب.');
+        }
+        if (! Subject::query()->whereKey($subjectId)->exists()) {
             throw new DomainException('المادة المختارة غير موجودة.');
         }
 
