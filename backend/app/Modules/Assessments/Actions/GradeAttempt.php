@@ -259,6 +259,8 @@ class GradeAttempt extends Action
             return $attempt;
         }
 
-        return app(FinalizeAttempt::class)->handle($attempt);
+        // The totals this loop just added up from the rows it wrote — the same
+        // sums `FinalizeAttempt` would re-read for an essay-bearing paper.
+        return app(FinalizeAttempt::class)->handle($attempt, (float) $earnedPoints, $totalPoints);
     }
 }
