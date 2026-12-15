@@ -286,7 +286,7 @@ Migration filenames are dated in this order (A8).
 
 **Independent test**: three students suggest «مدرسة الوكرة», «مدرسه الوكره» and «الوكرة». They show as one group; approving it as a preparatory school links all three and notifies them.
 
-- [ ] T043 [US3] `ApproveSchoolSuggestion` / `MergeSchoolSuggestion` / `RejectSchoolSuggestion`, per A7:
+- [X] T043 [US3] `ApproveSchoolSuggestion` / `MergeSchoolSuggestion` / `RejectSchoolSuggestion`, per A7:
   - Re-check the permission inside the Action.
   - Inside one transaction:
     - Link the students: an UPDATE whose subselect keeps pending suggestions only.
@@ -295,12 +295,12 @@ Migration filenames are dated in this order (A8).
   - Merge: the target school is read inside the Action.
   - `MarketplaceCache::flush()`.
   - After commit, fire an event carrying only the students who were linked.
-- [ ] T044 [US3] Notification `NotificationType::SchoolSuggestionDecided`:
+- [X] T044 [US3] Notification `NotificationType::SchoolSuggestionDecided`:
   - All six match arms.
   - `NotificationCategory`.
   - A template in `NotificationTemplateSeeder` (`{{ outcome }}`), plus its backfill migration.
   - A Schools listener that sends it through `DispatchNotification`, with `actionUrl` `/books`.
-- [ ] T045 [US3] `BM/Filament/Resources/SchoolSuggestionResource.php`:
+- [X] T045 [US3] `BM/Filament/Resources/SchoolSuggestionResource.php`:
   - `AuthorizesPagesWithCanMethods`, `AwaitsDecision`.
   - `decisionQueueVisible()` → `canViewAny()`; registered in `DecisionQueueWidget`.
   - The grouped `selectRaw` query (A7).
@@ -309,7 +309,7 @@ Migration filenames are dated in this order (A8).
     - «دمج»: a school select.
     - «رفض»: a reason.
   - Each action has `->authorize()` and calls its Action inside a try/catch on `DomainException`, shown as a Filament Notification.
-- [ ] T046 [P] [US3] `T/Schools/SchoolSuggestionReviewTest.php`:
+- [X] T046 [P] [US3] `T/Schools/SchoolSuggestionReviewTest.php`:
   - Names group after normalisation.
   - Approve creates the school and links all three students.
   - A student who still holds an **old** school, then suggests a new one, gets linked, not skipped.

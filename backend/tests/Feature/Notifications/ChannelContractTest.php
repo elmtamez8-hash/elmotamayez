@@ -248,6 +248,8 @@ function dispatchOf(User $user, NotificationType $type): void
             'order' => 'الفيزياء',
             // A SIXTEENTH time, with `workspace_member_joined` (78 against 79).
             'role' => 'مدرّس',
+            // A SEVENTEENTH time, with spec 041's `school_suggestion_decided`.
+            'outcome' => 'أُضيفت مدرستك إلى القائمة.',
         ],
     ));
 }

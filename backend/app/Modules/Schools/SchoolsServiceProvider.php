@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Schools;
 
 use App\Modules\Marketplace\Support\MarketplaceCache;
+use App\Modules\Schools\Events\SchoolSuggestionsDecided;
+use App\Modules\Schools\Listeners\NotifyStudentsSchoolDecided;
 use App\Modules\Schools\Models\School;
 use App\Modules\Schools\Models\SchoolBook;
 use App\Modules\Schools\Models\SchoolLink;
@@ -19,6 +21,7 @@ use App\Modules\Schools\Support\EloquentSchoolDirectory;
 use App\Modules\Schools\Support\SchoolsPersonalData;
 use App\Shared\Contracts\SchoolDirectory;
 use App\Shared\Modules\Module;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -66,5 +69,8 @@ class SchoolsServiceProvider extends Module
         | of several. The stages flush through `SchoolStage`'s own events.
         */
         School::saved(fn () => MarketplaceCache::flush());
+
+        // Spec 041 · FR-013 — the student learns what became of their school.
+        Event::listen(SchoolSuggestionsDecided::class, NotifyStudentsSchoolDecided::class);
     }
 }
