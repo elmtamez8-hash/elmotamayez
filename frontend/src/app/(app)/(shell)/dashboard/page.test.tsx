@@ -349,7 +349,7 @@ describe("DashboardPage · كتب الطالب (041)", () => {
     qatari();
     get.mockImplementation(
       studentAnswer({
-        "/enrollments": Promise.resolve({ data: [], meta: { total: 0 } }),
+        "/enrollments?per_page=1": Promise.resolve({ data: [], meta: { total: 0 } }),
         "/orders": Promise.resolve({ data: [], meta: { total: 0 } }),
       }),
     );

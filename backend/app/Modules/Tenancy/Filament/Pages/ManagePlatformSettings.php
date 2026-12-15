@@ -278,7 +278,6 @@ class ManagePlatformSettings extends Page
                             TagsInput::make('schools_required_countries')
                                 ->label('دول المدرسة الإجبارية')
                                 ->helperText('رمز الدولة بحرفين لاتينيين، مثل QA. الطالب من دولة خارج القائمة لا يُسأل عن مدرسته.')
-                                ->placeholder('QA')
                                 ->nestedRecursiveRules(['string', 'regex:/^[A-Za-z]{2}$/']),
                         ]),
                     Section::make('عدد العناصر في كل صفحة')
