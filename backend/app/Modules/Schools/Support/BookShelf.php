@@ -6,6 +6,7 @@ namespace App\Modules\Schools\Support;
 
 use App\Models\User;
 use App\Modules\Identity\Models\StudentProfile;
+use App\Modules\Identity\Support\PlatformRole;
 use App\Modules\Marketplace\Models\GradeLevel;
 use App\Modules\Marketplace\Models\SchoolYearTrack;
 use App\Modules\Marketplace\Models\Subject;
@@ -14,9 +15,13 @@ use App\Modules\Schools\Models\School;
 use App\Modules\Schools\Models\SchoolBook;
 use App\Modules\Schools\Models\SchoolLink;
 use App\Modules\Schools\Models\SchoolSuggestion;
+use App\Shared\Contracts\GuardianDirectory;
 use App\Shared\Contracts\SchoolDirectory;
+use App\Shared\Support\GuardianPermission;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * «Which books and links does this person see» — THE ONE SHELF PREDICATE
@@ -35,30 +40,63 @@ use Illuminate\Support\Facades\DB;
  * required country (or, later, a guardian with the permission or an approved
  * teacher) sees any book at all.
  *
- * ⚠️ BUILT IN PIECES. The guardian branch is US6 · T060 and the teacher branch
- * US7 · T064 (`teacherProfileOf()`); each lands HERE, beside these methods, so
- * the sidebar's answer ({@see available()}) and the page's answer can never be
- * two spellings of one rule. Until then a guardian or a teacher is answered
- * `not_offered` — never a guess at their branch.
+ * ⚠️ BUILT IN PIECES. The guardian branch (US6 · T060) asks each child who
+ * granted `books` the STUDENT predicate — never a second one — in
+ * {@see available()}, {@see forChild()}, {@see allows()} and {@see showsLink()}.
+ * The teacher branch is US7 · T064 (`teacherProfileOf()`) and lands here too,
+ * so the sidebar's answer and the page's answer can never be two spellings of
+ * one rule. Until then a teacher is answered `not_offered`, and so is a
+ * guardian asking `/books` for THEMSELVES (their shelf is `/books/child`).
  */
 class BookShelf
 {
     public function __construct(
         private readonly SchoolDirectory $schools,
         private readonly SchoolYearDirectory $years,
+        private readonly GuardianDirectory $guardians,
     ) {}
 
     /**
      * Whether «كتبي» has anything to say to this account (research A4).
      *
      * A student of a country where the school is required: yes — even with no
-     * school yet, because the page then asks for one (`needs_school`). And
-     * exactly `! not_offered`: {@see resolve()} starts by asking this.
+     * school yet, because the page then asks for one (`needs_school`) — exactly
+     * `! not_offered`, since {@see resolve()} starts with the same student
+     * predicate. Or a guardian with such a child who granted `books` (US6).
      */
     public function available(User $user): bool
     {
-        return $user->studentProfile !== null
-            && $this->schools->required($user->country);
+        if ($this->offeredToStudent($user)) {
+            return true;
+        }
+
+        // US6 · A5: a guardian with at least one child who granted `books` and
+        // whose own shelf is offered — a guardian of non-Qatari children gets no
+        // «كتب أبنائي», exactly as a non-Qatari student gets no «كتبي».
+        return $this->booksChildren($user)->contains(fn (User $child): bool => $this->offeredToStudent($child));
+    }
+
+    /**
+     * One child's shelf, read by their guardian (US6 · T060, `GET /books/child`).
+     *
+     * ⚠️ ONE 404 FOR EVERY REFUSAL (research A11): no such account, not this
+     * guardian's child, a pending or revoked relation, or `books` withheld by
+     * the student — the same answer, so the route never confirms which uuids
+     * are students. The child is found ONLY among
+     * `childrenOf($guardian, GuardianPermission::Books)`, never looked up first
+     * and checked after.
+     */
+    public function forChild(User $guardian, string $studentUuid): Shelf
+    {
+        $child = $this->booksChildren($guardian)->first(
+            fn (User $candidate): bool => (string) $candidate->uuid === $studentUuid,
+        );
+
+        if ($child === null) {
+            throw new NotFoundHttpException;
+        }
+
+        return $this->forStudent($child);
     }
 
     /**
@@ -129,6 +167,17 @@ class BookShelf
      */
     public function allows(User $user, SchoolBook $book): bool
     {
+        if ($this->studentAllows($user, $book)) {
+            return true;
+        }
+
+        // US6: a guardian opens a book on the shelf of any child who granted
+        // `books` — each child asked through the SAME student predicate.
+        return $this->booksChildren($user)->contains(fn (User $child): bool => $this->studentAllows($child, $book));
+    }
+
+    private function studentAllows(User $user, SchoolBook $book): bool
+    {
         $context = $this->resolve($user);
 
         return $context !== null
@@ -139,10 +188,53 @@ class BookShelf
     /** Whether this link is on this account's shelf — the report door (FR-018). */
     public function showsLink(User $user, SchoolLink $link): bool
     {
+        if ($this->studentShowsLink($user, $link)) {
+            return true;
+        }
+
+        // US6: a guardian reports a link on their child's shelf.
+        return $this->booksChildren($user)->contains(fn (User $child): bool => $this->studentShowsLink($child, $link));
+    }
+
+    private function studentShowsLink(User $user, SchoolLink $link): bool
+    {
         $context = $this->resolve($user);
 
         return $context !== null
             && $this->linksQuery($context)->whereKey($link->getKey())->exists();
+    }
+
+    /**
+     * Whether this account is a student of a required country — the student
+     * branch of {@see available()}, and the first question {@see resolve()}
+     * asks. Kept apart because `resolve()` reads the student profile next: a
+     * guardian passing {@see available()} has none.
+     */
+    private function offeredToStudent(User $user): bool
+    {
+        return $user->studentProfile !== null
+            && $this->schools->required($user->country);
+    }
+
+    /**
+     * The guardian's children who granted `books` (research A5), each with
+     * their profile loaded in one query.
+     *
+     * @return EloquentCollection<int, User>
+     */
+    private function booksChildren(User $guardian): EloquentCollection
+    {
+        // Only a parent account is ever a guardian (`LinkGuardian`), so nobody
+        // else pays the relation query — `/auth/me` asks this on every load.
+        if ($guardian->platform_role !== PlatformRole::Parent) {
+            return new EloquentCollection;
+        }
+
+        // The contract answers a base Collection; wrapped to eager-load the
+        // profiles in one query rather than one per child.
+        return (new EloquentCollection(
+            $this->guardians->childrenOf($guardian, GuardianPermission::Books)->all(),
+        ))->load('studentProfile');
     }
 
     /**
@@ -169,7 +261,7 @@ class BookShelf
      */
     private function resolve(User $user): ?array
     {
-        if (! $this->available($user)) {
+        if (! $this->offeredToStudent($user)) {
             return null;
         }
 

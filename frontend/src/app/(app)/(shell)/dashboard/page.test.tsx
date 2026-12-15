@@ -547,6 +547,7 @@ const ALL_PERMISSIONS = [
   { key: "attendance", label: "الحضور والغياب" },
   { key: "payments", label: "المدفوعات والمستحقّات" },
   { key: "results", label: "النتائج والدرجات" },
+  { key: "books", label: "الكتب" },
 ];
 
 function relation(over: Record<string, unknown> = {}) {
@@ -607,6 +608,17 @@ function guardianAnswer(relations: unknown[]) {
     }
     if (path.startsWith("/billing/children/balance")) return Promise.resolve({ data: [] });
     if (path.startsWith("/report-cards")) return Promise.resolve({ data: [] });
+    // ٠٤١ · `US6`: رفٌّ فيه كتابٌ واحدٌ لكلِّ ابن.
+    if (path.startsWith("/books/child")) {
+      return Promise.resolve({
+        data: {
+          audience: "student",
+          state: "ready",
+          schools: [{ uuid: "s-1", name: "الفرقان", links: [], books: [{ uuid: `book-${student}`, title: "كتاب الفيزياء", subject_name: null, school_year_name: null, track_name: null, size_bytes: 2048 }] }],
+          general_links: [],
+        },
+      });
+    }
 
     return Promise.reject(new Error("403"));
   };
@@ -641,6 +653,9 @@ describe("DashboardPage · وليّ الأمر", () => {
     );
     expect(paths.some((p) => p.startsWith("/billing/children/balance?student=child-1"))).toBe(true);
     expect(paths.some((p) => p.startsWith("/report-cards?student=child-1"))).toBe(true);
+    // ٠٤١ · `US6`: كتبُ الابنِ من بابِ وليِّ الأمر، لا من `/books` القارئ.
+    expect(paths.some((p) => p.startsWith("/books/child?student=child-1"))).toBe(true);
+    expect(paths).not.toContain("/books");
 
     /*
     | ⚠️ وهذه هي التوكيدةُ التي تسقطُ لو لم يُوجِّهْ `page.tsx` أصلاً: اللوحةُ
@@ -686,7 +701,9 @@ describe("DashboardPage · وليّ الأمر", () => {
     // إذنٌ لم يُمنَحْ لا حصّةٌ لم تُحضَر.
     expect(screen.queryByText("توزيع حضور كريم")).toBeNull();
     expect(screen.queryByText("رصيد حصص كريم")).toBeNull();
-    expect(screen.getAllByText(/غير ممنوح لك/).length).toBe(3);
+    // أربعٌ عمداً منذُ ٠٤١ · `US6`: «الكتب» إذنٌ رابعٌ غيرُ ممنوحٍ هنا.
+    expect(screen.getAllByText(/غير ممنوح لك/).length).toBe(4);
+    expect(calledPaths().some((p) => p.startsWith("/books/child"))).toBe(false);
 
     // ولا يُسأَلُ الخادمُ سؤالاً يعرفُ القارئُ أنّه سيُرفَض.
     expect(calledPaths().some((p) => p.startsWith("/attendance/children/summary"))).toBe(false);

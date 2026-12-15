@@ -6,6 +6,7 @@ namespace App\Modules\Schools\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Schools\Actions\ReportBrokenLink;
+use App\Modules\Schools\Http\Requests\ChildShelfRequest;
 use App\Modules\Schools\Http\Resources\ShelfResource;
 use App\Modules\Schools\Models\SchoolBook;
 use App\Modules\Schools\Models\SchoolLink;
@@ -35,6 +36,17 @@ class BooksController extends Controller
         // contract (and every reader in `frontend/src`) reads `data`.
         return response()->json([
             'data' => (new ShelfResource($shelf->forStudent($this->currentUser($request))))->resolve($request),
+        ]);
+    }
+
+    /**
+     * One child's shelf, for their guardian (US6 · T060) — the same payload the
+     * child reads at `/books`. Every refusal is `BookShelf::forChild()`'s one 404.
+     */
+    public function child(ChildShelfRequest $request, BookShelf $shelf): JsonResponse
+    {
+        return response()->json([
+            'data' => (new ShelfResource($shelf->forChild($this->currentUser($request), $request->studentUuid())))->resolve($request),
         ]);
     }
 

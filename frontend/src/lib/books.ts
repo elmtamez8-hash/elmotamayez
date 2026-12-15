@@ -51,7 +51,7 @@ function fileUrl(uuid: string): string {
 
 export const books = {
   mine: () => api.get<{ data: Shelf }>("/books"),
-  /** A guardian's view of one child (US6 · T061); the route lands with that story. */
+  /** A guardian's view of one child (US6) — the same payload; every refusal is one 404. */
   child: (studentUuid: string) => api.get<{ data: Shelf }>(`/books/child?student=${encodeURIComponent(studentUuid)}`),
   /** 201 when this opened a report, 200 when one was already open — both are «done». */
   report: (linkUuid: string) => api.post<{ reported: true }>(`/books/links/${linkUuid}/report`, {}),
@@ -89,10 +89,19 @@ export function formatBookSize(bytes: number): string {
 
 /**
  * The sentence for a state that is not «ready» — one spelling, read by the page
- * and the dashboard card, so the two never tell a student different things.
+ * and the dashboard cards, so the two never tell a reader different things.
  * `null` for «ready»: an empty ready shelf has its own sentence (FR-016).
+ *
+ * `childName` turns the voice to the guardian (US6): the fix is the CHILD's to
+ * make from their own account (US6-4 — the guardian picks nothing for them), so
+ * the guardian is told what is missing and whose step it is, never «اختر».
  */
-export function shelfStateNote(state: ShelfState): { tone: "info" | "warning"; title: string; body: string } | null {
+export function shelfStateNote(
+  state: ShelfState,
+  childName?: string,
+): { tone: "info" | "warning"; title: string; body: string } | null {
+  if (childName !== undefined) return childStateNote(state, childName);
+
   switch (state) {
     case "not_offered":
       return { tone: "info", title: "كتب المدارس غير متاحة لك", body: "هذه الخدمة لطلاب قطر حاليًا." };
@@ -108,6 +117,42 @@ export function shelfStateNote(state: ShelfState): { tone: "info" | "warning"; t
       return { tone: "warning", title: "اختر صفك الدراسي", body: "تظهر لك الآن روابط المرحلة فقط؛ اختر صفك لتظهر كتب صفك." };
     case "needs_track":
       return { tone: "warning", title: "اختر مسارك", body: "تظهر لك الآن الكتب المشتركة فقط؛ اختر مسارك لتظهر كتب مسارك." };
+    case "ready":
+      return null;
+  }
+}
+
+function childStateNote(
+  state: ShelfState,
+  name: string,
+): { tone: "info" | "warning"; title: string; body: string } | null {
+  switch (state) {
+    case "not_offered":
+      return { tone: "info", title: `كتب المدارس غير متاحة لـ${name}`, body: "هذه الخدمة لطلاب قطر حاليًا." };
+    case "needs_school":
+      return {
+        tone: "warning",
+        title: `لم تُحدَّد مدرسة ${name} بعد`,
+        body: `تظهر هنا كتب المدرسة وروابطها بعد اختيارها من حساب ${name}.`,
+      };
+    case "suggestion_pending":
+      return {
+        tone: "info",
+        title: `مدرسة ${name} قيد المراجعة`,
+        body: "نراجع اسم المدرسة المكتوب، وتظهر كتبها هنا فور اعتمادها.",
+      };
+    case "needs_year":
+      return {
+        tone: "warning",
+        title: `لم يُحدَّد صف ${name} بعد`,
+        body: `تظهر الآن روابط المرحلة فقط، وتظهر كتب الصف بعد اختياره من حساب ${name}.`,
+      };
+    case "needs_track":
+      return {
+        tone: "warning",
+        title: `لم يُحدَّد مسار ${name} بعد`,
+        body: `تظهر الآن الكتب المشتركة فقط، وتظهر كتب المسار بعد اختياره من حساب ${name}.`,
+      };
     case "ready":
       return null;
   }

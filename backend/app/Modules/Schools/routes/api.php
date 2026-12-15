@@ -29,6 +29,8 @@ Route::middleware('throttle:public')
 */
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/books', [BooksController::class, 'index'])->name('books.index');
+    // US6: a guardian's view of one child (`?student=`), the same payload.
+    Route::get('/books/child', [BooksController::class, 'child'])->name('books.child');
 
     // PDF.js reads a book in RANGES — one request per chunk while the reader
     // scrolls — so the file has its own generous limiter and drops the `api`

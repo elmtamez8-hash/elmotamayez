@@ -63,6 +63,22 @@ enum GuardianPermission: string
      */
     case Messages = 'messages';
 
+    /**
+     * The child's school books and links — «كتبي» seen from the guardian's side
+     * (spec 041 · US6 · FR-024, owner decision 2026-12-15).
+     *
+     * ⚠️ A PERMISSION OF ITS OWN, AND NOT `Results` OR `Schedule`: a shelf is
+     * neither a mark nor a timetable, and hanging it off either would make «may
+     * I see my daughter's textbooks» depend on a box ticked for another reason.
+     *
+     * Every ACTIVE relation received it on deploy
+     * (`2026_12_15_000600_grant_books_to_active_guardians`), a new link receives
+     * it by default (`values()`), and the student removes it on /family like any
+     * other. Read through `GuardianDirectory::childrenOf($guardian, self::Books)`
+     * inside `Schools\Support\BookShelf`, never re-derived beside it.
+     */
+    case Books = 'books';
+
     public function label(): string
     {
         return match ($this) {
@@ -73,6 +89,7 @@ enum GuardianPermission: string
             self::AcademicWarnings => 'الإنذارات الأكاديمية',
             self::DataRights => 'الموافقة على معالجة البيانات وطلب حقوقها',
             self::Messages => 'مراسلة المدرّسين باسم الطالب',
+            self::Books => 'الكتب',
         };
     }
 

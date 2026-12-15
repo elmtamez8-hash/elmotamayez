@@ -16,10 +16,13 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   api: { get: (path: string) => get(path), post: (path: string, body: unknown) => post(path, body) },
 }));
 
+const STUDENT = { platform_role: "student", books_available: true };
+let mockUser: Record<string, unknown> = STUDENT;
+
 vi.mock("@/lib/auth-context", async () => {
   const actual = await vi.importActual<typeof import("@/lib/auth-context")>("@/lib/auth-context");
 
-  return { ...actual, useAuth: () => ({ user: { platform_role: "student", books_available: true } }) };
+  return { ...actual, useAuth: () => ({ user: mockUser }) };
 });
 
 // The viewer fetches the PDF the moment it mounts; here it only says it did.
@@ -52,6 +55,7 @@ function shelf(over: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockUser = STUDENT;
 });
 
 describe("BooksPage", () => {
@@ -135,5 +139,75 @@ describe("BooksPage", () => {
 
     expect(await screen.findByRole("button", { name: /إعادة|أعد/ })).toBeDefined();
     expect(screen.queryByText("boom")).toBeNull();
+  });
+});
+
+/*
+| «كتب أبنائي» (041 · US6 · T061) — the guardian picks a child and reads that
+| child's shelf from `/books/child`; a withheld grant is a note, never a request.
+*/
+describe("BooksPage · وليّ الأمر", () => {
+  function relation(over: Record<string, unknown> = {}) {
+    return {
+      uuid: "r-1",
+      status: "active",
+      student_name: "كريم",
+      student_uuid: "child-1",
+      student_has_account: true,
+      permissions: [{ key: "books", label: "الكتب" }],
+      ...over,
+    };
+  }
+
+  function answer(relations: unknown[]) {
+    get.mockImplementation((path: string) => {
+      if (path.startsWith("/family/relations")) return Promise.resolve({ data: relations });
+      if (path.startsWith("/books/child")) {
+        const student = new URLSearchParams(path.split("?")[1] ?? "").get("student");
+
+        return Promise.resolve({
+          data: shelf({
+            schools: [{ uuid: "s-1", name: `مدرسة ${student}`, links: [], books: [] }],
+            general_links: [],
+          }),
+        });
+      }
+
+      return Promise.reject(new Error("unexpected " + path));
+    });
+  }
+
+  beforeEach(() => {
+    mockUser = { platform_role: "parent", books_available: true };
+  });
+
+  it("opens on the child named in ?student= and reads that child's shelf, never /books", async () => {
+    window.history.replaceState({}, "", "/books?student=child-2");
+
+    try {
+      answer([relation(), relation({ uuid: "r-2", student_name: "أحمد", student_uuid: "child-2" })]);
+
+      render(<BooksPage />);
+
+      expect(await screen.findByText(/مدرسة child-2/)).toBeDefined();
+      expect(get).toHaveBeenCalledWith("/books/child?student=child-2");
+      expect(get).not.toHaveBeenCalledWith("/books");
+      expect(screen.getByLabelText("الابن المعروضة كتبه")).toBeDefined();
+    } finally {
+      window.history.replaceState({}, "", "/");
+    }
+  });
+
+  it("names a withheld grant instead of asking the server, and says a name-only child has no shelf yet", async () => {
+    answer([
+      relation({ permissions: [{ key: "schedule", label: "المواعيد والحصص" }] }),
+      relation({ uuid: "r-3", student_name: "آلاء", student_uuid: undefined, student_has_account: false }),
+    ]);
+
+    render(<BooksPage />);
+
+    expect(await screen.findByText(/«الكتب» غير ممنوح لك/)).toBeDefined();
+    expect(screen.getByText(/آلاء: تظهر الكتب بعد أن يكون للابن حساب/)).toBeDefined();
+    expect(get.mock.calls.some((call) => String(call[0]).startsWith("/books"))).toBe(false);
   });
 });

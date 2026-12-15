@@ -12,10 +12,13 @@ import { DashboardCard, ROW_CLASS, ROW_LINK_CLASS, RowIcon } from "./DashboardCa
 
 const SHOWN = 3;
 
-type Item = { key: string; label: string; href: string; external: boolean };
+export type ShelfPreviewItem = { key: string; label: string; href: string; external: boolean };
 
-/** The shelf in the page's order — year links, stage links, books, general links — cut to {@link SHOWN}. */
-function firstItems(shelf: Shelf): Item[] {
+/**
+ * The shelf in the page's order — year links, stage links, books, general links
+ * — cut to {@link SHOWN}. A book links to `bookHref`, the page that opens it.
+ */
+export function shelfPreviewItems(shelf: Shelf, bookHref = "/books"): ShelfPreviewItem[] {
   const school = shelf.schools[0];
   const links = (school?.links ?? []).filter((link) => isSafeLink(link.url));
   const general = shelf.general_links.filter((link) => isSafeLink(link.url));
@@ -23,7 +26,7 @@ function firstItems(shelf: Shelf): Item[] {
   return [
     ...links.map((link) => ({ key: link.uuid, label: link.title ?? "فتح المجلد", href: link.url, external: true })),
     // A book opens on «كتبي», where the reader is — never a second viewer here.
-    ...(school?.books ?? []).map((book) => ({ key: book.uuid, label: book.title, href: "/books", external: false })),
+    ...(school?.books ?? []).map((book) => ({ key: book.uuid, label: book.title, href: bookHref, external: false })),
     ...general.map((link) => ({ key: link.uuid, label: link.title ?? "رابط عام", href: link.url, external: true })),
   ].slice(0, SHOWN);
 }
@@ -62,7 +65,7 @@ export function BooksCard() {
 
   if (!asked) return null;
 
-  const items = shelf === null ? [] : firstItems(shelf);
+  const items = shelf === null ? [] : shelfPreviewItems(shelf);
   const note = shelf === null ? null : shelfStateNote(shelf.state);
   const mode = shelf === null ? null : promptMode(shelf.state);
 
@@ -87,28 +90,38 @@ export function BooksCard() {
         </p>
       )}
       {mode !== null && <BooksPrompt key={mode} mode={mode} onSaved={load} />}
-      <ul className="space-y-2">
-        {items.map((item) => (
-          <li key={item.key}>
-            {item.external ? (
-              <a
-                href={item.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`${ROW_CLASS} ${ROW_LINK_CLASS} items-center`}
-              >
-                <RowIcon icon={<ExternalLinkIcon className="h-4 w-4" />} />
-                <span className="min-w-0 flex-1 truncate text-sm font-bold text-ink">{item.label}</span>
-              </a>
-            ) : (
-              <Link href={item.href} className={`${ROW_CLASS} ${ROW_LINK_CLASS} items-center`}>
-                <RowIcon icon={<DocumentIcon className="h-4 w-4" />} />
-                <span className="min-w-0 flex-1 truncate text-sm font-bold text-ink">{item.label}</span>
-              </Link>
-            )}
-          </li>
-        ))}
-      </ul>
+      <ShelfPreview items={items} />
     </DashboardCard>
+  );
+}
+
+/**
+ * The first items of a shelf as dashboard rows — the student's card and the
+ * guardian's (`ChildBooksCard`, US6) draw the same list from one spelling.
+ */
+export function ShelfPreview({ items }: { items: ShelfPreviewItem[] }) {
+  return (
+    <ul className="space-y-2">
+      {items.map((item) => (
+        <li key={item.key}>
+          {item.external ? (
+            <a
+              href={item.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${ROW_CLASS} ${ROW_LINK_CLASS} items-center`}
+            >
+              <RowIcon icon={<ExternalLinkIcon className="h-4 w-4" />} />
+              <span className="min-w-0 flex-1 truncate text-sm font-bold text-ink">{item.label}</span>
+            </a>
+          ) : (
+            <Link href={item.href} className={`${ROW_CLASS} ${ROW_LINK_CLASS} items-center`}>
+              <RowIcon icon={<DocumentIcon className="h-4 w-4" />} />
+              <span className="min-w-0 flex-1 truncate text-sm font-bold text-ink">{item.label}</span>
+            </Link>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

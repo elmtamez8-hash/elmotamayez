@@ -26,7 +26,10 @@ import {
 } from "@/lib/books";
 import { userMessage } from "@/lib/errors";
 import { counted } from "@/lib/labels";
+import { family, GUARDIAN_PERMISSIONS, type GuardianRelation } from "@/lib/notifications";
 import { navLabel } from "@/lib/panel-nav";
+import { ChildSwitcher, selectableChildren } from "@/components/family/ChildSwitcher";
+import { PermissionMissingNote } from "../dashboard/cards/DashboardCard";
 
 /**
  * «كتبي» (spec 041 · US2 · T035) — the student's links and PDF books.
@@ -34,15 +37,25 @@ import { navLabel } from "@/lib/panel-nav";
  * Sections in the order FR-017 names: the year's links, the stage's, the PDF
  * books, then the general links of the student's country. What is on the shelf
  * is the server's answer (`BookShelf`); this page draws it and adds no filter.
+ * A guardian reads each child's shelf here too (US6 · `GuardianBooks`).
  *
  * ⚠️ A BOOK IS OPENED ON DEMAND, NEVER ON LOAD. `PdfBookViewer` starts fetching
  * the moment it mounts, so mounting one per book would pull every PDF at once.
  */
 export default function BooksPage() {
   const { user } = useAuth();
+  const title = navLabel("/books", user) ?? "كتبي";
+
+  // US6: a guardian reads their children's shelves, never one of their own —
+  // the same predicate `navLabel` names the item «كتب أبنائي» by.
+  if (user?.platform_role === "parent") return <GuardianBooks title={title} />;
+
+  return <StudentBooks title={title} />;
+}
+
+function StudentBooks({ title }: { title: string }) {
   const [shelf, setShelf] = useState<Shelf | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setError(null);
@@ -55,18 +68,56 @@ export default function BooksPage() {
 
   useEffect(load, [load]);
 
-  const title = navLabel("/books", user) ?? "كتبي";
+  return (
+    <div className="space-y-6">
+      <ShelfView title={title} shelf={shelf} error={error} onRetry={load} />
+    </div>
+  );
+}
 
-  if (error !== null) {
+/**
+ * «كتب أبنائي» (US6 · T061): a child switcher, then that child's shelf — the
+ * same sections the child reads, from `GET /books/child`.
+ *
+ * ⚠️ THE GRANT IS READ FROM THE RELATION before the shelf is asked, the
+ * dashboard's rule: a child who withheld `books` gets `PermissionMissingNote`,
+ * never a request the server is known to refuse.
+ *
+ * ⚠️ `?student=` IS READ AFTER MOUNT (the dashboard card links here with it):
+ * the page renders on the server first, where there is no `window`.
+ */
+function GuardianBooks({ title }: { title: string }) {
+  const [relations, setRelations] = useState<GuardianRelation[] | null>(null);
+  const [relationsError, setRelationsError] = useState<string | null>(null);
+  const [selected, setSelected] = useState("");
+
+  const loadRelations = useCallback(() => {
+    setRelationsError(null);
+    setRelations(null);
+    family
+      .list()
+      .then((res) => setRelations(res.data ?? []))
+      .catch((err: unknown) => setRelationsError(userMessage(err)));
+  }, []);
+
+  useEffect(loadRelations, [loadRelations]);
+
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("student");
+
+    if (wanted) setSelected(wanted);
+  }, []);
+
+  if (relationsError !== null) {
     return (
       <div className="space-y-6">
         <PageHeader Icon={BookIcon} title={title} />
-        <ErrorState title={error} onRetry={load} />
+        <ErrorState title={relationsError} onRetry={loadRelations} />
       </div>
     );
   }
 
-  if (shelf === null) {
+  if (relations === null) {
     return (
       <div className="space-y-6">
         <PageHeader Icon={BookIcon} title={title} />
@@ -75,14 +126,128 @@ export default function BooksPage() {
     );
   }
 
-  const note = shelfStateNote(shelf.state);
+  const children = selectableChildren(relations);
+  const current = children.find((child) => child.student_uuid === selected) ?? children[0];
+  // A child added by name alone has no account, so no school and no shelf (spec
+  // edge case «AddChildForm»): said once, never offered in the switcher.
+  const nameOnly = relations.filter((relation) => relation.status !== "revoked" && !relation.student_uuid);
+
+  return (
+    <div className="space-y-6">
+      {nameOnly.length > 0 && (
+        <Alert tone="info" title="تظهر الكتب لكل ابن له حساب على المنصّة">
+          {`${nameOnly.map((relation) => relation.student_name).join("، ")}: تظهر الكتب بعد أن يكون للابن حساب ويُربَط بحسابك.`}
+        </Alert>
+      )}
+
+      {current === undefined ? (
+        <>
+          <PageHeader Icon={BookIcon} title={title} />
+          <EmptyState
+            Icon={BookIcon}
+            title="لا يوجد ابن مرتبط بحساب بعد"
+            description="تظهر كتب مدرسة ابنك هنا بعد ربط حسابه واعتماد الربط من صفحة «إدارة المرتبطين»."
+          />
+        </>
+      ) : (
+        <>
+          <ChildSwitcher
+            id="books-child"
+            label="الابن المعروضة كتبه"
+            options={children}
+            value={current.student_uuid as string}
+            onChange={setSelected}
+          />
+          {/* The key remounts per child: no open PDF, report or stale shelf of
+              one child survives under another's name. */}
+          <ChildShelf key={current.student_uuid} title={title} child={current} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function ChildShelf({ title, child }: { title: string; child: GuardianRelation }) {
+  const studentUuid = child.student_uuid as string;
+  const granted = child.permissions.some((permission) => permission.key === "books");
+  const [shelf, setShelf] = useState<Shelf | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    if (!granted) return;
+
+    setError(null);
+    setShelf(null);
+    books
+      .child(studentUuid)
+      .then((res) => setShelf(res.data))
+      .catch((err: unknown) => setError(userMessage(err)));
+  }, [granted, studentUuid]);
+
+  useEffect(load, [load]);
+
+  if (!granted) {
+    return (
+      <>
+        <PageHeader Icon={BookIcon} title={title} />
+        <PermissionMissingNote label={guardianPermissionLabel("books")} />
+      </>
+    );
+  }
+
+  return <ShelfView title={title} shelf={shelf} error={error} onRetry={load} childName={child.student_name} />;
+}
+
+function guardianPermissionLabel(key: string): string {
+  return GUARDIAN_PERMISSIONS.find((permission) => permission.key === key)?.label ?? key;
+}
+
+/**
+ * One shelf, drawn — the student's own and a guardian's view of a child's are
+ * the same sections (FR-024: «نفس اللي ابنه بيشوفه بالظبط»). `childName` only
+ * turns the state sentence to the guardian's voice.
+ */
+function ShelfView({
+  title,
+  shelf,
+  error,
+  onRetry,
+  childName,
+}: {
+  title: string;
+  shelf: Shelf | null;
+  error: string | null;
+  onRetry: () => void;
+  childName?: string;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+
+  if (error !== null) {
+    return (
+      <>
+        <PageHeader Icon={BookIcon} title={title} />
+        <ErrorState title={error} onRetry={onRetry} />
+      </>
+    );
+  }
+
+  if (shelf === null) {
+    return (
+      <>
+        <PageHeader Icon={BookIcon} title={title} />
+        <RowsSkeleton count={4} />
+      </>
+    );
+  }
+
+  const note = shelfStateNote(shelf.state, childName);
   const school = shelf.schools[0];
   const yearLinks = school?.links.filter((link) => link.scope === "year") ?? [];
   const stageLinks = school?.links.filter((link) => link.scope === "stage") ?? [];
   const schoolEmpty = school !== undefined && school.links.length === 0 && school.books.length === 0;
 
   return (
-    <div className="space-y-6">
+    <>
       <PageHeader
         Icon={BookIcon}
         title={title}
@@ -100,13 +265,17 @@ export default function BooksPage() {
         // books yet — and the general links below still show.
         <EmptyState
           Icon={BookIcon}
-          title="لم تُضَف كتب مدرستك بعد"
-          description="نضيف روابط مدرستك وكتبها قريبًا. تجد تحت الروابط العامة لكل الطلاب إن وُجدت."
+          title={childName === undefined ? "لم تُضَف كتب مدرستك بعد" : `لم تُضَف كتب مدرسة ${childName} بعد`}
+          description={
+            childName === undefined
+              ? "نضيف روابط مدرستك وكتبها قريبًا. تجد تحت الروابط العامة لكل الطلاب إن وُجدت."
+              : "نضيف روابط المدرسة وكتبها قريبًا. تجد تحت الروابط العامة لكل الطلاب إن وُجدت."
+          }
         />
       )}
 
       {yearLinks.length > 0 && (
-        <Section title={`روابط ${yearLinks[0]?.school_year_name ?? "صفك"}`} count={counted(yearLinks.length, SHELF_NOUNS.links)}>
+        <Section title={`روابط ${yearLinks[0]?.school_year_name ?? (childName === undefined ? "صفك" : "الصف")}`} count={counted(yearLinks.length, SHELF_NOUNS.links)}>
           {yearLinks.map((link) => (
             <LinkRow key={link.uuid} link={link} />
           ))}
@@ -141,7 +310,7 @@ export default function BooksPage() {
           ))}
         </Section>
       )}
-    </div>
+    </>
   );
 }
 

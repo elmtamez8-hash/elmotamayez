@@ -428,29 +428,29 @@ Migration filenames are dated in this order (A8).
 
 **Independent test**: a guardian holding `books` sees the child's shelf. Without it, or with a pending or revoked relation, they get the same 404.
 
-- [ ] T059 [US6] `GuardianPermission::Books` (A5):
+- [X] T059 [US6] `GuardianPermission::Books` (A5):
   - The enum case and its label; `values()` includes it.
   - A migration grants it to every `active` relation (copy `2026_09_28_000600`).
   - Add it to the label map in the guardian permission editing UI.
-- [ ] T060 [US6] `BookShelf::forChild(User $guardian, string $studentUuid)`:
+- [X] T060 [US6] `BookShelf::forChild(User $guardian, string $studentUuid)`:
   - Resolves through `GuardianDirectory::childrenOf($guardian, GuardianPermission::Books)`.
   - The same 404 for «not yours» and «doesn't exist».
   - The guardian branch of `SchoolBookPolicy::view`: allowed when any child who granted `books` has a shelf that allows the book.
   - `GET /books/child?student=`, 422 when `student` is missing.
   - A guardian may report a link for their child.
-- [ ] T061 [US6] Frontend:
+- [X] T061 [US6] Frontend:
   - `ChildBooksCard.tsx` goes into `ChildCards` with the key `books`, so the existing grant gate and `PermissionMissingNote` apply. Add its label.
   - `/books` for a guardian:
     - A `ChildSwitcher`. Move it and `selectableChildren` to a shared location first.
     - `?student=` preselects the child.
     - A note for children added by name only.
-- [ ] T062 [P] [US6] `T/Schools/GuardianShelfTest.php`:
+- [X] T062 [P] [US6] `T/Schools/GuardianShelfTest.php`:
   - With the grant → the same payload as the child.
   - The student revoked `books` → 404.
   - A pending or revoked relation, or another family's child → 404.
   - Opening a PDF: own child's → 200; another track's → 404.
   - The migration grants `books` to existing active relations only.
-- [ ] T063 [P] [US6] Vitest:
+- [X] T063 [P] [US6] Vitest:
   - `ChildBooksCard`.
   - `dashboard/page.test.tsx`: the guardian answer includes `/books/child`, and the «غير ممنوح» count is updated on purpose.
 

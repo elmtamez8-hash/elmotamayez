@@ -217,6 +217,7 @@ it('invites the parent who confirms the email the child named, with the viewing 
             GuardianPermission::Results->value,
             GuardianPermission::Payments->value,
             GuardianPermission::AcademicWarnings->value,
+            GuardianPermission::Books->value,
         ]);
 });
 

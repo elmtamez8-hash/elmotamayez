@@ -291,4 +291,10 @@ export const GUARDIAN_PERMISSIONS: { key: string; label: string }[] = [
    * deploy — see `GuardianPermission::Messages` — and removable here.
    */
   { key: "messages", label: "مراسلة المدرّسين باسم الطالب" },
+  /*
+   * The eighth (spec 041 · US6, 2026-12-15): the child's school books and links
+   * — «كتب أبنائي». Granted to every active relation on deploy — see
+   * `GuardianPermission::Books` — and removable here.
+   */
+  { key: "books", label: "الكتب" },
 ];
