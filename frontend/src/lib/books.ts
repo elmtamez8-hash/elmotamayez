@@ -1,0 +1,121 @@
+import { api } from "@/lib/api";
+import { arabicDecimal, arabicNumber } from "@/lib/numerals";
+
+/**
+ * «كتبي» (spec 041 · US2) — the shelf `GET /books` answers, and the doors beside it.
+ *
+ * ⚠️ THE SERVER DECIDES WHAT IS ON THE SHELF (`BookShelf`), and this file only
+ * reads it: a filter written here beside it would be a second spelling of the
+ * rule, and the file door would refuse what the screen shows.
+ */
+
+export type ShelfState =
+  | "ready"
+  | "needs_school"
+  | "needs_year"
+  | "needs_track"
+  | "suggestion_pending"
+  | "not_offered";
+
+export type ShelfLink = {
+  uuid: string;
+  title: string | null;
+  scope: "year" | "stage";
+  url: string;
+  school_year_name: string | null;
+  track_name: string | null;
+};
+
+export type ShelfBook = {
+  uuid: string;
+  title: string;
+  subject_name: string | null;
+  school_year_name: string | null;
+  track_name: string | null;
+  size_bytes: number;
+};
+
+export type GeneralLink = { uuid: string; title: string | null; url: string };
+
+export type Shelf = {
+  audience: "student" | "teacher";
+  state: ShelfState;
+  schools: { uuid: string; name: string; links: ShelfLink[]; books: ShelfBook[] }[];
+  general_links: GeneralLink[];
+};
+
+/** The path PDF.js and the download read — never a `file_path`, which the API never sends. */
+function fileUrl(uuid: string): string {
+  return `/books/${uuid}/file`;
+}
+
+export const books = {
+  mine: () => api.get<{ data: Shelf }>("/books"),
+  /** A guardian's view of one child (US6 · T061); the route lands with that story. */
+  child: (studentUuid: string) => api.get<{ data: Shelf }>(`/books/child?student=${encodeURIComponent(studentUuid)}`),
+  /** 201 when this opened a report, 200 when one was already open — both are «done». */
+  report: (linkUuid: string) => api.post<{ reported: true }>(`/books/links/${linkUuid}/report`, {}),
+  fileUrl,
+  download: (uuid: string, title: string) => api.download(fileUrl(uuid), `${title}.pdf`),
+};
+
+/**
+ * A link is drawn only when it is `https:` (research A3). The panel refuses any
+ * other scheme on the way in, and this is the second fence: a `javascript:` url
+ * in an anchor is a script on our origin.
+ */
+export function isSafeLink(url: string): boolean {
+  try {
+    return new URL(url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/** How many items the shelf holds — links, books and general links together. */
+export function shelfItems(shelf: Shelf): number {
+  return (
+    shelf.schools.reduce((sum, school) => sum + school.links.length + school.books.length, 0) +
+    shelf.general_links.length
+  );
+}
+
+const MB = 1024 * 1024;
+
+/** «12٫4 ميجا» · «320 كيلو» — Latin digits (`numerals.ts`), never a bare `toLocaleString`. */
+export function formatBookSize(bytes: number): string {
+  return bytes >= MB ? `${arabicDecimal(bytes / MB)} ميجا` : `${arabicNumber(Math.max(1, Math.round(bytes / 1024)))} كيلو`;
+}
+
+/**
+ * The sentence for a state that is not «ready» — one spelling, read by the page
+ * and the dashboard card, so the two never tell a student different things.
+ * `null` for «ready»: an empty ready shelf has its own sentence (FR-016).
+ */
+export function shelfStateNote(state: ShelfState): { tone: "info" | "warning"; title: string; body: string } | null {
+  switch (state) {
+    case "not_offered":
+      return { tone: "info", title: "كتب المدارس غير متاحة لك", body: "هذه الخدمة لطلاب قطر حاليًا." };
+    case "needs_school":
+      return { tone: "warning", title: "اختر مدرستك", body: "تظهر هنا كتب مدرستك وروابطها بعد أن تختار مدرستك." };
+    case "suggestion_pending":
+      return {
+        tone: "info",
+        title: "مدرستك قيد المراجعة",
+        body: "نراجع اسم المدرسة الذي كتبته، وتظهر كتبها هنا فور اعتمادها.",
+      };
+    case "needs_year":
+      return { tone: "warning", title: "اختر صفك الدراسي", body: "تظهر لك الآن روابط المرحلة فقط؛ اختر صفك لتظهر كتب صفك." };
+    case "needs_track":
+      return { tone: "warning", title: "اختر مسارك", body: "تظهر لك الآن الكتب المشتركة فقط؛ اختر مسارك لتظهر كتب مسارك." };
+    case "ready":
+      return null;
+  }
+}
+
+/** «رابط واحد» · «٣ روابط» — through `counted()`, never a template literal. */
+export const SHELF_NOUNS = {
+  links: { one: "رابط واحد", two: "رابطان", few: "روابط", many: "رابطاً", other: "رابط" },
+  books: { one: "كتاب واحد", two: "كتابان", few: "كتب", many: "كتاباً", other: "كتاب" },
+  items: { zero: "لا عناصر بعد", one: "عنصر واحد", two: "عنصران", few: "عناصر", many: "عنصراً", other: "عنصر" },
+} as const;

@@ -319,6 +319,36 @@ describe("the platform panel is reachable from the product", () => {
 });
 
 /*
+| «كتبي» (spec 041) — gated by the server's `books_available`, never by a role,
+| a permission or a teaching profile (research A10), and never in quick access.
+*/
+describe("«كتبي» follows the server's books_available", () => {
+  const hrefs = (over: Partial<User>) => allowedNav(mainNav, person(over)).map((item) => item.href);
+
+  it("offers it to a student the server says has a shelf, under «دراستي»", () => {
+    const user = person({ books_available: true });
+    const study = groupNav(allowedNav(mainNav, user)).find((section) => section.title === "دراستي");
+
+    expect(study?.items.map((item) => item.href)).toContain("/books");
+    expect(navLabel("/books", user)).toBe("كتبي");
+  });
+
+  it("hides it when the server says no, or says nothing", () => {
+    expect(hrefs({ books_available: false })).not.toContain("/books");
+    expect(hrefs({})).not.toContain("/books");
+  });
+
+  it("names it for a guardian and a teacher in their own words", () => {
+    expect(navLabel("/books", person({ platform_role: "parent", books_available: true }))).toBe("كتب أبنائي");
+    expect(navLabel("/books", person({ platform_role: "teacher", books_available: true }))).toBe("كتب مدارسي");
+  });
+
+  it("stays out of quick access", () => {
+    expect(quickAccessFor(person({ books_available: true })).map((item) => item.href)).not.toContain("/books");
+  });
+});
+
+/*
 | The top bar's title — measured on production 2026-09-24: «لوحة التحكم» over a
 | group's page and a session room, and «لوحة التصحيح» over «أوزان التقدير»,
 | because `/manage/grading-schemes` starts with `/manage/grading`.

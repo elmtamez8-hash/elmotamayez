@@ -15,7 +15,7 @@ import { PdfBookViewer } from "./PdfBookViewer";
 
 describe("PdfBookViewer", () => {
   beforeEach(() => {
-    download.mockReset();
+    download.mockReset().mockResolvedValue(undefined);
     openPdf.mockReset();
   });
 
@@ -30,7 +30,7 @@ describe("PdfBookViewer", () => {
     expect(screen.getByRole("status").textContent).toContain("جارٍ تحميل");
     await waitFor(() => expect(container.querySelectorAll("canvas")).toHaveLength(3));
     expect(container.querySelector("iframe")).toBeNull();
-    expect(openPdf).toHaveBeenCalledWith({ url: "/api/v1/books/b1/file", httpHeaders: { Authorization: "Bearer t" } });
+    expect(openPdf.mock.calls[0]?.[0]).toEqual({ url: "/api/v1/books/b1/file", httpHeaders: { Authorization: "Bearer t" } });
   });
 
   it("shows a retryable error when the file cannot be fetched", async () => {
@@ -44,6 +44,30 @@ describe("PdfBookViewer", () => {
     await screen.findByText("تعذّر فتح الكتاب");
     fireEvent.click(screen.getByRole("button", { name: /إعادة|أعد/ }));
     await waitFor(() => expect(container.querySelectorAll("canvas")).toHaveLength(1));
+  });
+
+  it("shows how much of the file has arrived while page one waits", async () => {
+    let report: ((loaded: number, total: number) => void) | undefined;
+    openPdf.mockImplementation((_source: unknown, onProgress: (loaded: number, total: number) => void) => {
+      report = onProgress;
+      return new Promise(() => undefined);
+    });
+
+    render(<PdfBookViewer path="/books/b1/file" title="رياضيات" />);
+    report?.(25, 100);
+
+    expect((await screen.findByText(/جارٍ تحميل الكتاب… 25%/)).textContent).toContain("25");
+    expect(screen.getByRole("progressbar")).toBeDefined();
+  });
+
+  it("says so when the download fails, never in silence", async () => {
+    openPdf.mockReturnValue(new Promise(() => undefined));
+    download.mockRejectedValueOnce(new Error("boom"));
+    render(<PdfBookViewer path="/books/b1/file" title="رياضيات" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "تنزيل" }));
+
+    expect(await screen.findByText("تعذّر تنزيل الكتاب")).toBeDefined();
   });
 
   it("downloads under the book's title", () => {

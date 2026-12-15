@@ -8,10 +8,10 @@ declare(strict_types=1);
 | Auto-prefixed `/api/v1` with the `api` middleware group by
 | `App\Shared\Modules\Module::registerRoutes()`.
 |
-| `/books` arrives with US2 and `/teacher/schools` with US7
-| (specs/041-school-books/tasks.md).
+| `/teacher/schools` arrives with US7 (specs/041-school-books/tasks.md).
 */
 
+use App\Modules\Schools\Http\Controllers\BooksController;
 use App\Modules\Schools\Http\Controllers\SignupSchoolsController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,3 +22,22 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('throttle:public')
     ->get('/signup/schools', SignupSchoolsController::class)
     ->name('signup.schools');
+
+/*
+| «كتبي» (US2). Every refusal on the file and report doors is one 404
+| (research A11), answered by `BooksController`.
+*/
+Route::middleware('auth:sanctum')->group(function (): void {
+    Route::get('/books', [BooksController::class, 'index'])->name('books.index');
+
+    // PDF.js reads a book in RANGES — one request per chunk while the reader
+    // scrolls — so the file has its own generous limiter and drops the `api`
+    // group's floor, which runs first and would cap it (the `whiteboard-files`
+    // and `chat-media` shape, `http-and-security.md`).
+    Route::get('/books/{book}/file', [BooksController::class, 'file'])
+        ->middleware('throttle:books-files')
+        ->withoutMiddleware('throttle:api')
+        ->name('books.file');
+
+    Route::post('/books/links/{link}/report', [BooksController::class, 'report'])->name('books.links.report');
+});

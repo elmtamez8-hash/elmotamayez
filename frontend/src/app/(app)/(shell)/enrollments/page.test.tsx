@@ -15,9 +15,22 @@ import EnrollmentsPage from "./page";
 
 const get = vi.fn();
 
-vi.mock("@/lib/api", () => ({
+// ⚠️ `importOriginal`: the books card above the list reaches `userMessage()`,
+// which asks `instanceof ApiError` — a factory exporting `api` alone throws there.
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
   api: { get: (path: string) => get(path) },
 }));
+
+// The books card reads the account; by default a student outside a required
+// country, for whom it renders nothing and asks nothing.
+let mockUser: Record<string, unknown> = { platform_role: "student", student_profile: { school_required: false } };
+
+vi.mock("@/lib/auth-context", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/auth-context")>("@/lib/auth-context");
+
+  return { ...actual, useAuth: () => ({ user: mockUser }) };
+});
 
 vi.mock("@/lib/conversations", () => ({
   conversations: { start: vi.fn() },
@@ -45,6 +58,7 @@ function enrollment(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockUser = { platform_role: "student", student_profile: { school_required: false } };
 });
 
 describe("EnrollmentsPage", () => {
@@ -110,5 +124,54 @@ describe("EnrollmentsPage", () => {
     // hand-rolled per screen — «40» with nothing to compare it to.
     expect(bar.getAttribute("aria-valuenow")).toBe("40");
     expect(bar.getAttribute("aria-valuemax")).toBe("100");
+  });
+
+  it("asks for no shelf outside a required country", async () => {
+    get.mockResolvedValue({ data: [enrollment()] });
+
+    render(<EnrollmentsPage />);
+
+    expect(await screen.findByText("جارية")).toBeTruthy();
+    expect(get.mock.calls.map((call) => call[0])).not.toContain("/books");
+    expect(screen.queryByText("كتب صفّك")).toBeNull();
+  });
+
+  it("puts a Qatari student's books at the top of the page (spec 041)", async () => {
+    mockUser = { platform_role: "student", student_profile: { school_required: true } };
+    get.mockImplementation((path: string) =>
+      path === "/books"
+        ? Promise.resolve({
+            data: {
+              audience: "student",
+              state: "ready",
+              schools: [
+                {
+                  uuid: "s-1",
+                  name: "الفرقان",
+                  links: [
+                    {
+                      uuid: "l-1",
+                      title: "مراجعات الصف التاسع",
+                      scope: "year",
+                      url: "https://example.com/f",
+                      school_year_name: "التاسع",
+                      track_name: null,
+                    },
+                  ],
+                  books: [],
+                },
+              ],
+              general_links: [],
+            },
+          })
+        : Promise.resolve({ data: [enrollment()] }),
+    );
+
+    render(<EnrollmentsPage />);
+
+    expect(await screen.findByText("كتب صفّك")).toBeTruthy();
+    expect((await screen.findByRole("link", { name: /مراجعات الصف التاسع/ })).getAttribute("href")).toBe(
+      "https://example.com/f",
+    );
   });
 });

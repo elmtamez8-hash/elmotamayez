@@ -36,6 +36,9 @@ const NO_FLOATING_CHROME_PREFIXES = [
   // The whiteboard (spec 039) is the tab a teacher SHARES with the class: a
   // WhatsApp button on it is painted into every student's video and the recording.
   "/whiteboard",
+  // «كتبي» (spec 041): a book is read page after page down to the last one, and
+  // the button would sit on every page's bottom corner — and on «تنزيل» on a phone.
+  "/books",
 ];
 
 /** Whether this screen keeps the bottom corner for its own controls. */

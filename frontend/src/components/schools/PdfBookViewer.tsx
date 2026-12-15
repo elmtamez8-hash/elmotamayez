@@ -2,10 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
+import { ProgressBar } from "@/components/ui/ProgressBar";
 import { ErrorState } from "@/components/ui/states/ErrorState";
 import { api } from "@/lib/api";
 import { userMessage } from "@/lib/errors";
+import { arabicNumber } from "@/lib/numerals";
 import { openPdf } from "@/lib/whiteboard/pdf-pages";
 
 /**
@@ -20,21 +23,29 @@ import { openPdf } from "@/lib/whiteboard/pdf-pages";
  * — the token lives in localStorage, so it must go out as a header — and asks
  * for byte ranges, which the route answers (`response()->file()`, T031), so
  * page one shows before a 50 MB book has arrived. Pages are drawn only as they
- * scroll into view.
+ * scroll into view, and the share of the file already in hand shows while the
+ * first page waits (`onProgress`).
  */
 export function PdfBookViewer({ path, title }: { path: string; title: string }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // 0–100, or null while the server has not said how big the file is.
+  const [progress, setProgress] = useState<number | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     let destroy: (() => Promise<void>) | null = null;
     setPdf(null);
     setError(null);
+    setProgress(null);
 
     (async () => {
-      const { pdf: doc, task } = await openPdf(api.fileSource(path));
+      const { pdf: doc, task } = await openPdf(api.fileSource(path), (loaded, total) => {
+        if (!cancelled && total > 0) setProgress((loaded / total) * 100);
+      });
       destroy = () => task.destroy();
       if (cancelled) return void destroy();
       setPdf(doc);
@@ -48,21 +59,40 @@ export function PdfBookViewer({ path, title }: { path: string; title: string }) 
     };
   }, [path, attempt]);
 
+  // Never a swallowed error (`frontend.md`): a failed download says so, in a sentence.
+  const download = () => {
+    setDownloading(true);
+    setDownloadError(null);
+    api
+      .download(path, `${title}.pdf`)
+      .catch((err: unknown) => setDownloadError(userMessage(err)))
+      .finally(() => setDownloading(false));
+  };
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-ink">{title}</h3>
-        <Button variant="secondary" size="sm" onClick={() => void api.download(path, `${title}.pdf`)}>
-          تنزيل
+        <Button variant="secondary" size="sm" disabled={downloading} onClick={download}>
+          {downloading ? "جارٍ التنزيل…" : "تنزيل"}
         </Button>
       </div>
+
+      {downloadError !== null && (
+        <Alert tone="danger" title="تعذّر تنزيل الكتاب">
+          {downloadError}
+        </Alert>
+      )}
 
       {error ? (
         <ErrorState title="تعذّر فتح الكتاب" description={error} onRetry={() => setAttempt((n) => n + 1)} />
       ) : pdf === null ? (
-        <p className="text-sm text-ink-muted" role="status">
-          جارٍ تحميل الكتاب…
-        </p>
+        <div className="space-y-2" role="status">
+          <p className="text-sm text-ink-muted">
+            {progress === null ? "جارٍ تحميل الكتاب…" : `جارٍ تحميل الكتاب… ${arabicNumber(Math.round(progress))}%`}
+          </p>
+          {progress !== null && <ProgressBar value={progress} label="تحميل الكتاب" size="sm" />}
+        </div>
       ) : (
         <div className="space-y-2">
           {Array.from({ length: pdf.numPages }, (_, i) => (

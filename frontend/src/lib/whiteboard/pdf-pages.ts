@@ -11,7 +11,12 @@ export type PdfPage = { number: number; total: number; inFile: number; file: Fil
  * Bytes already in hand, or a `{url, httpHeaders}` PDF.js fetches itself — in
  * ranges when the server answers them, so page one shows before the file ends.
  */
-export async function openPdf(source: Uint8Array | { url: string; httpHeaders: Record<string, string> }) {
+export async function openPdf(
+  source: Uint8Array | { url: string; httpHeaders: Record<string, string> },
+  // How much of the file has arrived — a 50 MB book is read in ranges, and a
+  // reader with no indicator taps «تنزيل» thinking the page is stuck (spec 041).
+  onProgress?: (loaded: number, total: number) => void,
+) {
   const pdfjs = await import("pdfjs-dist");
   // One worker for the tab; `destroy()` below leaves a port it was given alive.
   // PDF.js skips its own handshake for a port it is given, so a worker that
@@ -28,6 +33,7 @@ export async function openPdf(source: Uint8Array | { url: string; httpHeaders: R
     }),
   );
   const task = pdfjs.getDocument(source instanceof Uint8Array ? { data: source } : source);
+  if (onProgress) task.onProgress = ({ loaded, total }: { loaded: number; total: number }) => onProgress(loaded, total);
   const pdf = await Promise.race([task.promise, failed]).catch(async (error: unknown) => {
     await task.destroy();
     throw error;

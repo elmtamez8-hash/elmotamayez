@@ -25,6 +25,7 @@ import {
 import { contactTarget, conversations } from "@/lib/conversations";
 import { userMessage } from "@/lib/errors";
 import { arabicNumber } from "@/lib/numerals";
+import { BooksCard } from "../dashboard/cards/BooksCard";
 
 /**
  * The student's own courses.
@@ -243,6 +244,10 @@ export default function EnrollmentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader Icon={LearningIcon} title="تعلّمي" />
+
+      {/* Spec 041 — «لوحتي» sends a student here, so their books are at the top
+          of this screen as well as on the dashboard (research A10). */}
+      <BooksCard />
 
       {chatProblem !== null && (
         <Alert tone="danger" title="تعذّر فتح المحادثة">

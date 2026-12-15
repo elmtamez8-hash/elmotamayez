@@ -211,7 +211,7 @@ Migration filenames are dated in this order (A8).
 
 **Independent test**: a student in Al-Furqan, year 11 science, sees the science link, not the literary one, plus the general link. Another track's PDF returns 404.
 
-- [ ] T029 [US2] `BM/Support/BookShelf.php`, the one predicate from data-model:
+- [X] T029 [US2] `BM/Support/BookShelf.php`, the one predicate from data-model:
   - `forStudent(User)`: state plus items, in a fixed number of queries.
     - Slug → id goes through `SchoolYearDirectory`.
     - Names come from eager loads or the map.
@@ -219,62 +219,62 @@ Migration filenames are dated in this order (A8).
   - A student with a stage but no year sees the stage links only, and is asked for the year.
   - `allows(User, SchoolBook)`.
   - `teacherProfileOf(User)` comes in US7.
-- [ ] T030 [US2] `BooksController::index` → `ShelfResource`:
+- [X] T030 [US2] `BooksController::index` → `ShelfResource`:
   - Every link and book carries a nullable `title` and `track_name`.
   - No `file_path`.
-- [ ] T031 [US2] `BooksController::file`:
+- [X] T031 [US2] `BooksController::file`:
   - Every refusal is the same 404: missing, not yours, hidden.
   - `response()->file(Storage::disk('local')->path(...), [...])` — a `BinaryFileResponse`, which answers `Range` (206), so PdfBookViewer (`api.fileSource` → PDF.js `{url, httpHeaders}`) shows page one before the file ends. NOT `Storage::response()`: a `StreamedResponse` ignores `Range`. Test a `Range: bytes=0-99` request → 206.
   - Headers: `application/pdf`, `nosniff`, `Cache-Control: private, no-cache`, `ETag` = the file name.
   - No CSP sandbox (A1).
   - Limiter `books-files`.
-- [ ] T032 [US2] `POST /books/links/{link}/report` → `BM/Actions/ReportBrokenLink.php`:
+- [X] T032 [US2] `POST /books/links/{link}/report` → `BM/Actions/ReportBrokenLink.php`:
   - `insertOrIgnore` with an explicit `created_at`, then read the row: 201 if new, 200 if it already existed.
   - Every refusal → 404.
-- [ ] T033 [P] [US2] `F/lib/books.ts`: types plus `mine()`, `child(uuid)`, `report(uuid)`, `fileUrl(uuid)`, `download(uuid)` (via `api.blob()`).
-- [ ] T034 [US2] `F/components/schools/PdfBookViewer.tsx` (A1), plus a test:
+- [X] T033 [P] [US2] `F/lib/books.ts`: types plus `mine()`, `child(uuid)`, `report(uuid)`, `fileUrl(uuid)`, `download(uuid)` (via `api.blob()`).
+- [X] T034 [US2] `F/components/schools/PdfBookViewer.tsx` (A1), plus a test:
   - `pdfjs-dist` `getDocument({url, httpHeaders: {Authorization}})`.
   - Pages render lazily as the reader scrolls.
   - A progress indicator.
   - Errors through `userMessage()`.
   - A «تنزيل» button.
   - Reuse the worker setup in `lib/whiteboard/pdf-pages.ts`.
-- [ ] T035 [US2] `F/app/(app)/(shell)/books/page.tsx` («كتبي»):
+- [X] T035 [US2] `F/app/(app)/(shell)/books/page.tsx` («كتبي»):
   - Sections in order: year links, stage links, PDF books (`PdfBookViewer` inline), general links.
   - A link renders only for `https:`, with `rel="noopener noreferrer"`.
   - A report button.
   - A message for each `state`.
   - Counts through `counted()`, sizes in Latin digits.
   - Add `/books` to `hidesFloatingChrome()`.
-- [ ] T036 [US2] `F/lib/panel-nav.tsx`:
+- [X] T036 [US2] `F/lib/panel-nav.tsx`:
   - A «كتبي» item gated by `user.books_available`. That's a new `NavItem` predicate; don't reuse `needsTeacherProfile` (A10).
   - It goes in «دراستي», with per-audience `labels` for guardian and teacher.
   - It stays out of `QUICK_ACCESS`.
   - Extend `panel-nav.test.ts`.
-- [ ] T037 [US2] `F/app/(app)/(shell)/dashboard/cards/BooksCard.tsx`:
+- [X] T037 [US2] `F/app/(app)/(shell)/dashboard/cards/BooksCard.tsx`:
   - The first 3 items, plus a link to `/books`.
   - A prompt state for `needs_school` / `needs_track`.
   - Not rendered at all when `school_required` is false, and `/books` isn't requested.
   - Placed in **both** branches of `StudentDashboard`, and at the top of `/enrollments`.
-- [ ] T038 [P] [US2] `T/Schools/StudentShelfTest.php`:
+- [X] T038 [P] [US2] `T/Schools/StudentShelfTest.php`:
   - Filtering by stage, year and track; the order of items.
   - General links for the student's own country only.
   - A hidden school still shows for a linked student.
   - A year in another stage → `needs_school`. EG → `not_offered`.
   - Query budget for 1 vs 30 items, warmed until steady.
-- [ ] T039 [P] [US2] `T/Schools/BookFileAccessTest.php`:
+- [X] T039 [P] [US2] `T/Schools/BookFileAccessTest.php`:
   - Own school, year and track → 200, with the headers and the ETag.
   - Another track, another school, another year, an inactive book, or an unknown uuid → the same 404.
   - Admin → 200.
-- [ ] T040 [P] [US2] `T/Schools/StudentSchoolPrivacyTest.php` (FR-021, constitution أ):
+- [X] T040 [P] [US2] `T/Schools/StudentSchoolPrivacyTest.php` (FR-021, constitution أ):
   - Give the student's school a name with an ASCII marker, since `getContent()` escapes Arabic.
   - Assert the marker is absent from every door a teacher reads: `ReadCohortRoster`, `ReadSessionRoster`, `ParentStudentRelationResource`, `ConversationResource`, the workspace members list.
   - The student has one school across two teachers.
-- [ ] T041 [P] [US2] `T/Schools/ReportBrokenLinkTest.php`:
+- [X] T041 [P] [US2] `T/Schools/ReportBrokenLinkTest.php`:
   - A double tap is deduplicated.
   - A link that isn't on the reader's shelf → 404.
   - The open count.
-- [ ] T042 [P] [US2] Vitest:
+- [X] T042 [P] [US2] Vitest:
   - `books/page.test.tsx`.
   - `BooksCard.test.tsx`.
   - `dashboard/page.test.tsx`: add `/books` to `studentAnswer`, and keep the `UNKNOWN_MESSAGE` and «غير ممنوح» counts intact.

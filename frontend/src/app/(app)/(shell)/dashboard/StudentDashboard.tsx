@@ -9,6 +9,7 @@ import type { Order } from "@/lib/types";
 import { useAuth } from "@/lib/auth-context";
 import { LearningIcon } from "@/components/icons";
 import { DashboardHero } from "./DashboardHero";
+import { BooksCard } from "./cards/BooksCard";
 import { CourseBalancesCard } from "./cards/CourseBalancesCard";
 import { LatestNotificationsCard } from "./cards/LatestNotificationsCard";
 import { LatestOrdersCard } from "./cards/LatestOrdersCard";
@@ -90,6 +91,9 @@ export function StudentDashboard() {
       <div>
         <DashboardHero greeting={`أهلاً بك، ${name}`} line="حسابك جاهز. هذه أسرع طريق إلى أول درس." Icon={LearningIcon} />
         <StartStepsCard />
+        {/* Spec 041 — in BOTH branches: a new student's books are the first
+            thing they can use before buying anything (research A10). */}
+        <BooksCard />
         <LatestNotificationsCard />
       </div>
     );
@@ -135,6 +139,7 @@ export function StudentDashboard() {
         {/* الحصّةُ القادمةُ أوّلاً: «متى حصّتي؟» هو السؤالُ الذي تُفتَحُ به هذه
             الشاشةُ، والرصيدُ بعدَه لأنّه ما يمنعُ حجزَ التالية. */}
         <UpcomingSessionsCard />
+        <BooksCard />
         <CourseBalancesCard />
         {/* الرسمُ تحتَ رقمِ «كورسات جارية» مباشرةً ومن ردِّه نفسِه: الرقمُ يقولُ
             كم، والأشرطةُ تقولُ أين وصلَ في كلٍّ منها. */}

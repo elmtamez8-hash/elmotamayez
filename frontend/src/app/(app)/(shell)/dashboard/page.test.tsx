@@ -130,6 +130,29 @@ function balanceRow(over: Record<string, unknown> = {}) {
   return { available_credits: row.remaining_credits, ...row };
 }
 
+const BOOKS_SHELF = {
+  audience: "student",
+  state: "ready",
+  schools: [
+    {
+      uuid: "sch-1",
+      name: "الفرقان",
+      links: [
+        {
+          uuid: "l-1",
+          title: "مراجعات الحادي عشر علمي",
+          scope: "year",
+          url: "https://example.com/sci",
+          school_year_name: "الحادي عشر",
+          track_name: "علمي",
+        },
+      ],
+      books: [],
+    },
+  ],
+  general_links: [],
+};
+
 function studentAnswer(overrides: Record<string, unknown> = {}) {
   return (path: string) => {
     if (path in overrides) return overrides[path] as Promise<unknown>;
@@ -166,6 +189,12 @@ function studentAnswer(overrides: Record<string, unknown> = {}) {
     }
     if (path.startsWith("/certificates")) {
       return Promise.resolve({ data: [], meta: { total: 2 } });
+    }
+    // Spec 041 — the shelf. Asked only by a student whose country requires a
+    // school; the default student here has no profile, so the card is absent and
+    // the error and «غير ممنوح» counts below are untouched by it.
+    if (path === "/books") {
+      return Promise.resolve({ data: BOOKS_SHELF });
     }
     if (path.startsWith("/schedule")) {
       return Promise.resolve({ data: [{ uuid: "b-1", status: "booked", session: SESSION }] });
@@ -296,6 +325,49 @@ describe("DashboardPage · الطالب الجديد", () => {
 
     expect(await screen.findByText("حصصك القادمة")).toBeDefined();
     expect(screen.queryByText("ابدأ من هنا")).toBeNull();
+  });
+});
+
+describe("DashboardPage · كتب الطالب (041)", () => {
+  const qatari = () => {
+    asStudent();
+    mockUser = { ...mockUser, student_profile: { school_required: true } };
+  };
+
+  it("shows a Qatari student their books on the full dashboard", async () => {
+    qatari();
+
+    render(<DashboardPage />);
+
+    expect(await screen.findByText("كتب صفّك")).toBeDefined();
+    expect((await screen.findByRole("link", { name: /مراجعات الحادي عشر علمي/ })).getAttribute("href")).toBe(
+      "https://example.com/sci",
+    );
+  });
+
+  it("shows them to a new student too", async () => {
+    qatari();
+    get.mockImplementation(
+      studentAnswer({
+        "/enrollments": Promise.resolve({ data: [], meta: { total: 0 } }),
+        "/orders": Promise.resolve({ data: [], meta: { total: 0 } }),
+      }),
+    );
+
+    render(<DashboardPage />);
+
+    expect(await screen.findByText("ابدأ من هنا")).toBeDefined();
+    expect(await screen.findByText("كتب صفّك")).toBeDefined();
+  });
+
+  it("neither draws the card nor asks for the shelf outside a required country", async () => {
+    asStudent();
+
+    render(<DashboardPage />);
+
+    expect(await screen.findByText("حصصك القادمة")).toBeDefined();
+    expect(get.mock.calls.map((call) => call[0])).not.toContain("/books");
+    expect(screen.queryByText("كتب صفّك")).toBeNull();
   });
 });
 
