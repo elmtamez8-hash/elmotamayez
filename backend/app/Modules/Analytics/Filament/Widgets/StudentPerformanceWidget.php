@@ -14,6 +14,7 @@ use App\Modules\Marketplace\Models\Subject;
 use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Shared\Support\Countries;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Indicator;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
@@ -105,23 +106,56 @@ class StudentPerformanceWidget extends BaseWidget
                     ->label('المادّة')
                     ->options(fn (): array => Subject::query()->where('is_active', true)->pluck('name', 'id')->all())
                     ->query(fn (Builder $query, array $data): Builder => $this->enrolledIn($query, 'subject_id', $data['value'] ?? null)),
+                /*
+                | ⚠️ Searched, never listed: a native select renders every option
+                | inline, so these read every course, every teacher with their
+                | account and a DISTINCT over users on each render — every sort,
+                | page and search included. `withoutWorkspaceScope()` stays in the
+                | search, the label and the chip alike: the reader's context falls
+                | back to `last_workspace_id`, and a scoped lookup finds one
+                | academy's courses and names nobody else's.
+                */
                 SelectFilter::make('course')
                     ->label('الكورس')
-                    ->options(fn (): array => Course::query()->withoutWorkspaceScope()->pluck('title', 'id')->all())
+                    ->searchable()
+                    ->getSearchResultsUsing(fn (string $search): array => Course::query()->withoutWorkspaceScope()
+                        ->where('title', 'like', '%'.$search.'%')
+                        ->limit(20)
+                        ->pluck('title', 'id')
+                        ->all())
+                    ->getOptionLabelUsing(fn (mixed $value): ?string => $this->courseTitle($value))
+                    ->indicateUsing(fn (array $state): array => $this->chip('الكورس', $this->courseTitle($state['value'] ?? null)))
                     ->query(fn (Builder $query, array $data): Builder => $this->enrolledIn($query, 'id', $data['value'] ?? null)),
                 SelectFilter::make('teacher')
                     ->label('المدرّس')
-                    ->options(fn (): array => TeacherProfile::query()->withoutWorkspaceScope()
-                        ->with('user:id,first_name,last_name')->get()
+                    ->searchable()
+                    ->getSearchResultsUsing(fn (string $search): array => TeacherProfile::query()->withoutWorkspaceScope()
+                        ->whereHas('user', function (Builder $user) use ($search): void {
+                            foreach (preg_split('/\s+/u', trim($search), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+                                $user->where(fn (Builder $name): Builder => $name
+                                    ->where('first_name', 'like', '%'.$word.'%')
+                                    ->orWhere('last_name', 'like', '%'.$word.'%'));
+                            }
+                        })
+                        ->with('user:id,first_name,last_name')
+                        ->limit(20)
+                        ->get()
                         ->mapWithKeys(fn (TeacherProfile $profile): array => [
                             $profile->getKey() => trim((string) $profile->user?->name),
                         ])
                         ->all())
+                    ->getOptionLabelUsing(fn (mixed $value): ?string => $this->teacherName($value))
+                    ->indicateUsing(fn (array $state): array => $this->chip('المدرّس', $this->teacherName($state['value'] ?? null)))
                     ->query(fn (Builder $query, array $data): Builder => $this->enrolledIn($query, 'teacher_profile_id', $data['value'] ?? null)),
+                // The fixed country list, not a DISTINCT over users: stored codes
+                // are the two-letter ones signup and the panel write.
                 SelectFilter::make('country')
                     ->label('البلد')
-                    ->options(fn (): array => User::query()->whereNotNull('country')
-                        ->distinct()->orderBy('country')->pluck('country', 'country')->all()),
+                    ->searchable()
+                    ->getSearchResultsUsing(fn (string $search): array => Countries::search($search))
+                    ->getOptionLabelUsing(fn (mixed $value): ?string => Countries::name($value))
+                    ->indicateUsing(fn (array $state): array => ($name = Countries::name($state['value'] ?? null)) === null
+                        ? [] : [Indicator::make('البلد: '.$name)]),
             ]);
     }
 
@@ -145,6 +179,40 @@ class StudentPerformanceWidget extends BaseWidget
                 ->whereColumn('attendances.student_user_id', 'users.id')
                 ->where('status', 'absent')
                 ->selectRaw('COUNT(*)')->limit(1)]);
+    }
+
+    private function courseTitle(mixed $id): ?string
+    {
+        if ($id === null || $id === '') {
+            return null;
+        }
+
+        $title = Course::query()->withoutWorkspaceScope()->whereKey($id)->value('title');
+
+        return is_string($title) ? $title : null;
+    }
+
+    private function teacherName(mixed $id): ?string
+    {
+        if ($id === null || $id === '') {
+            return null;
+        }
+
+        $profile = TeacherProfile::query()->withoutWorkspaceScope()
+            ->with('user:id,first_name,last_name')->find($id);
+
+        return $profile instanceof TeacherProfile ? trim((string) $profile->user?->name) : null;
+    }
+
+    /**
+     * The active filter's chip. A searched filter has no option list for
+     * Filament to read the label from, so without this the chip disappears.
+     *
+     * @return list<Indicator>
+     */
+    private function chip(string $filter, ?string $label): array
+    {
+        return $label === null || $label === '' ? [] : [Indicator::make($filter.': '.$label)];
     }
 
     /**

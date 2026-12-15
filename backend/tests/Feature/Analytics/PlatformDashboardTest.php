@@ -15,9 +15,13 @@ use App\Modules\Analytics\Filament\Widgets\TrustPulseWidget;
 use App\Modules\Analytics\Filament\Widgets\ViolationsWidget;
 use App\Modules\Assessments\Models\Attempt;
 use App\Modules\Assessments\Models\Exam;
+use App\Modules\Community\Models\ModerationAction;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Learning\Models\Enrollment;
+use App\Modules\LiveSessions\Models\ClassSession;
+use App\Modules\LiveSessions\Models\ClassSessionFeedback;
 use App\Modules\Marketplace\Models\Complaint;
+use App\Modules\Marketplace\Models\Review;
 use App\Modules\Marketplace\Models\Subject;
 use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Modules\Payments\Models\CreditBalance;
@@ -27,6 +31,7 @@ use App\Modules\Tenancy\Models\Workspace;
 use App\Shared\Support\WorkspaceContext;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
+use Filament\Widgets\StatsOverviewWidget\Stat;
 use Filament\Widgets\Widget;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -464,5 +469,260 @@ it('registers every platform widget on the dashboard itself', function (): void 
 
     foreach (platformWidgets() as $widget) {
         expect($shared)->toContain($widget);
+    }
+});
+
+/**
+ * Every SQL statement the callback runs, as text.
+ *
+ * @return list<string>
+ */
+function sqlRunBy(Closure $callback): array
+{
+    $queries = [];
+
+    DB::listen(function ($event) use (&$queries): void {
+        $queries[] = $event->sql;
+    });
+
+    $callback();
+
+    return $queries;
+}
+
+/**
+ * The value and description of each stat a widget draws, in order.
+ *
+ * @return list<array{0: string, 1: string}>
+ */
+function statLines(string $widget): array
+{
+    $instance = Livewire::test($widget)->assertSuccessful()->instance();
+
+    /** @var list<Stat> $stats */
+    $stats = (fn (): array => $this->getStats())->call($instance);
+
+    return array_map(
+        fn (Stat $stat): array => [(string) $stat->getValue(), (string) $stat->getDescription()],
+        $stats,
+    );
+}
+
+/** A mixed platform: every count the pulse widgets draw has a part that differs from its whole. */
+function mixedPlatform(Workspace $alpha, Workspace $beta): void
+{
+    insightStudent($alpha);
+    insightStudent($beta);
+    $dropped = insightStudent($beta);
+    Enrollment::query()->withoutWorkspaceScope()->where('student_user_id', $dropped->getKey())
+        ->update(['status' => 'expired']);
+
+    foreach ([$alpha, $beta] as $workspace) {
+        app(WorkspaceContext::class)->forWorkspace($workspace, function () use ($workspace, $beta): void {
+            $id = ['workspace_id' => $workspace->getKey()];
+
+            $approved = TeacherProfile::factory()->create([...$id, 'approval_status' => TeacherProfile::STATUS_APPROVED]);
+            TeacherProfile::factory()->create($id);
+            TeacherProfile::factory()->create([...$id, 'approval_status' => TeacherProfile::STATUS_APPROVED])->delete();
+
+            Course::factory()->published()->create($id);
+            Course::factory()->published()->create($id)->delete();
+
+            ClassSession::factory()->create([...$id, 'teacher_profile_id' => $approved->getKey(), 'status' => 'completed',
+                'starts_at' => now()->subDays(2), 'ends_at' => now()->subDays(2)->addHour()]);
+            ClassSession::factory()->create([...$id, 'teacher_profile_id' => $approved->getKey()]);
+            ClassSession::factory()->create([...$id, 'teacher_profile_id' => $approved->getKey(), 'status' => 'scheduled',
+                'starts_at' => now()->subDay(), 'ends_at' => now()->subDay()->addHour()]);
+
+            foreach ([5, 4] as $rating) {
+                Review::factory()->create([...$id, 'teacher_profile_id' => $approved->getKey(), 'rating' => $rating]);
+            }
+            ClassSessionFeedback::factory()->create([...$id, 'rating' => $workspace->is($beta) ? 2 : 5]);
+
+            foreach (['confirmed', 'pending', 'pending', 'dismissed'] as $status) {
+                Complaint::factory()->create([...$id, 'teacher_profile_id' => $approved->getKey(), 'status' => $status]);
+            }
+            ModerationAction::factory()->create();
+        });
+    }
+
+    CreditBalance::factory()->create(['workspace_id' => $alpha->getKey(), 'student_user_id' => User::factory()->create()->getKey(),
+        'remaining_credits' => -3, 'negative_since' => now()->subDays(4)]);
+    $twice = User::factory()->create();
+    CreditBalance::factory()->create(['workspace_id' => $beta->getKey(), 'student_user_id' => $twice->getKey(),
+        'remaining_credits' => -2, 'negative_since' => now()->subDays(9)]);
+    CreditBalance::factory()->create(['workspace_id' => $alpha->getKey(), 'student_user_id' => $twice->getKey(),
+        'remaining_credits' => -1, 'negative_since' => now()->subDays(1)]);
+    CreditBalance::factory()->create(['workspace_id' => $beta->getKey(), 'student_user_id' => User::factory()->create()->getKey(),
+        'remaining_credits' => 6]);
+}
+
+/*
+| ⚠️ The pulse widgets fold each table's pair of counts into one conditional
+| aggregate. The numbers are pinned against the original one-count-per-number
+| form, run here beside the widget, over a platform where every part differs
+| from its whole — so a CASE that matches everything, or a dropped soft-delete
+| scope, shows up as a wrong number rather than passing over equal ones.
+*/
+it('draws the same pulse numbers from one query per table', function (): void {
+    mixedPlatform($this->alpha, $this->beta);
+
+    $pulse = statLines(PlatformPulseWidget::class);
+    $trust = statLines(TrustPulseWidget::class);
+    $money = statLines(MoneyPulseWidget::class);
+
+    $sessions = ClassSession::query()->withoutWorkspaceScope();
+    $upcoming = (clone $sessions)->where('status', 'scheduled')->where('starts_at', '>=', now())->count();
+
+    expect($pulse)->toBe([
+        [number_format(User::query()->where('platform_role', 'student')->count()),
+            Enrollment::query()->withoutWorkspaceScope()->where('status', 'active')->distinct()->count('student_user_id').' منهم يدرسون الآن'],
+        [number_format(TeacherProfile::query()->withoutWorkspaceScope()->count()),
+            TeacherProfile::query()->withoutWorkspaceScope()->where('approval_status', 'approved')->count().' معتمَدون'],
+        [number_format(Course::query()->withoutWorkspaceScope()->count()),
+            Course::query()->withoutWorkspaceScope()->where('status', 'published')->count().' منشورة'],
+        [number_format((clone $sessions)->where('status', 'completed')->count()), $upcoming.' حصّة قادمة'],
+    ])
+        // Not vacuous: each part differs from its whole and from zero.
+        ->and($pulse[1][1])->toBe('2 معتمَدون')
+        ->and($pulse[1][0])->not->toBe('2')
+        ->and($pulse[2][1])->toBe('2 منشورة')
+        ->and($pulse[2][0])->not->toBe('2')
+        ->and($upcoming)->toBeGreaterThan(0)
+        ->and($pulse[3][0])->toBe('2');
+
+    expect($trust)->toBe([
+        ['4.50 / 5', 'من 4 تقييماً'],
+        ['3.50 / 5', 'من 2 انطباعاً'],
+        ['2', '4 شكوى تنتظر البتّ'],
+        ['2', 'حذفُ رسالةٍ أو منعُ كتابةٍ أو حظر'],
+    ]);
+
+    expect(end($money))->toBe(['6 حصّة', '2 طالباً برصيد سالب']);
+});
+
+it('reads each table behind the pulse widgets once', function (): void {
+    mixedPlatform($this->alpha, $this->beta);
+
+    $touching = fn (array $queries, string $table): int => count(array_filter(
+        $queries,
+        fn (string $sql): bool => str_contains($sql, 'from "'.$table.'"'),
+    ));
+
+    $pulse = sqlRunBy(fn () => Livewire::test(PlatformPulseWidget::class)->assertSuccessful());
+    $trust = sqlRunBy(fn () => Livewire::test(TrustPulseWidget::class)->assertSuccessful());
+    $money = sqlRunBy(fn () => Livewire::test(MoneyPulseWidget::class)->assertSuccessful());
+
+    expect([
+        'teacher_profiles' => $touching($pulse, 'teacher_profiles'),
+        'courses' => $touching($pulse, 'courses'),
+        'class_sessions' => $touching($pulse, 'class_sessions'),
+        'reviews' => $touching($trust, 'reviews'),
+        'class_session_feedback' => $touching($trust, 'class_session_feedback'),
+        'complaints' => $touching($trust, 'complaints'),
+        'credit_balances' => $touching($money, 'credit_balances'),
+    ])->toBe([
+        'teacher_profiles' => 1,
+        'courses' => 1,
+        'class_sessions' => 1,
+        'reviews' => 1,
+        'class_session_feedback' => 1,
+        'complaints' => 1,
+        'credit_balances' => 1,
+    ]);
+});
+
+/*
+| ⚠️ A native select renders its whole option list inline, so the course,
+| teacher and country filters read every course, every teacher with their
+| account and a DISTINCT over users on every render of both student tables —
+| each sort, page and search included.
+*/
+it('renders the student tables without listing every course, teacher and country', function (): void {
+    insightStudent($this->alpha);
+    TeacherProfile::factory()->create(['workspace_id' => $this->beta->getKey()]);
+
+    $queries = [
+        ...sqlRunBy(fn () => Livewire::test(StudentPerformanceWidget::class)->loadTable()->assertSuccessful()),
+        ...sqlRunBy(fn () => Livewire::test(StudentMoneyWidget::class)->loadTable()->assertSuccessful()),
+    ];
+
+    $listings = array_values(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "teacher_profiles"')
+        || str_starts_with($sql, 'select "title", "id" from "courses"')
+        || (str_contains($sql, 'distinct') && str_contains($sql, '"country"'))));
+
+    expect($listings)->toBe([]);
+});
+
+it('finds a course and a teacher of any academy by search, and names the chosen one', function (): void {
+    $student = insightStudent($this->beta, 'باحث');
+    $other = insightStudent($this->alpha, 'آخر');
+
+    $course = Course::query()->withoutWorkspaceScope()
+        ->whereHas('enrollments', fn ($q) => $q->withoutWorkspaceScope()->where('student_user_id', $student->getKey()))
+        ->sole();
+    $course->forceFill(['title' => 'كيمياء عضويّة متقدّمة'])->save();
+
+    $teacher = User::factory()->create(['first_name' => 'منيرة', 'last_name' => 'السعدي']);
+    $profile = app(WorkspaceContext::class)->forWorkspace($this->beta, fn () => TeacherProfile::factory()
+        ->create(['workspace_id' => $this->beta->getKey(), 'user_id' => $teacher->getKey()]));
+    $course->forceFill(['teacher_profile_id' => $profile->getKey()])->save();
+
+    $table = Livewire::test(StudentPerformanceWidget::class)->instance()->getTable();
+
+    // ⚠️ Beta is not the reader's fallback academy: a scoped search finds nothing.
+    $courseFilter = $table->getFilter('course');
+    expect(($courseFilter->getSearchResultsUsingCallback())('عضويّة'))->toBe([$course->getKey() => 'كيمياء عضويّة متقدّمة'])
+        ->and(($courseFilter->getOptionLabelUsingCallback())($course->getKey()))->toBe('كيمياء عضويّة متقدّمة');
+
+    $teacherFilter = $table->getFilter('teacher');
+    expect(($teacherFilter->getSearchResultsUsingCallback())('السعدي'))->toBe([$profile->getKey() => 'منيرة السعدي'])
+        ->and(($teacherFilter->getOptionLabelUsingCallback())($profile->getKey()))->toBe('منيرة السعدي');
+
+    // The filter still narrows, and the active chip still names the choice.
+    $filtered = Livewire::test(StudentPerformanceWidget::class)
+        ->filterTable('course', $course->getKey())
+        ->loadTable()
+        ->assertCanSeeTableRecords([$student])
+        ->assertCanNotSeeTableRecords([$other]);
+
+    $labels = array_map(
+        fn ($indicator): string => $indicator->getLabel(),
+        $filtered->instance()->getTable()->getFilter('course')->getIndicators(),
+    );
+    expect($labels)->toBe(['الكورس: كيمياء عضويّة متقدّمة']);
+
+    Livewire::test(StudentPerformanceWidget::class)
+        ->filterTable('teacher', $profile->getKey())
+        ->loadTable()
+        ->assertCanSeeTableRecords([$student])
+        ->assertCanNotSeeTableRecords([$other]);
+});
+
+it('finds a country by its Arabic name or code without reading users', function (): void {
+    $qatari = insightStudent($this->alpha, 'قطري');
+    $qatari->forceFill(['country' => 'QA'])->save();
+    $egyptian = insightStudent($this->beta, 'مصري');
+    $egyptian->forceFill(['country' => 'EG'])->save();
+
+    foreach ([StudentPerformanceWidget::class, StudentMoneyWidget::class] as $widget) {
+        $filter = Livewire::test($widget)->instance()->getTable()->getFilter('country');
+
+        expect(($filter->getSearchResultsUsingCallback())('قطر'))->toBe(['QA' => 'قطر'])
+            ->and(($filter->getSearchResultsUsingCallback())('eg'))->toBe(['EG' => 'مصر'])
+            ->and(($filter->getSearchResultsUsingCallback())('عمان'))->toBe(['OM' => 'عُمان'])
+            ->and(($filter->getOptionLabelUsingCallback())('QA'))->toBe('قطر');
+
+        $filtered = Livewire::test($widget)
+            ->filterTable('country', 'QA')
+            ->loadTable()
+            ->assertCanSeeTableRecords([$qatari])
+            ->assertCanNotSeeTableRecords([$egyptian]);
+
+        $labels = array_map(
+            fn ($indicator): string => $indicator->getLabel(),
+            $filtered->instance()->getTable()->getFilter('country')->getIndicators(),
+        );
+        expect($labels)->toBe(['البلد: قطر']);
     }
 });

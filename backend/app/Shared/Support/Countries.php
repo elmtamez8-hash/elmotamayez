@@ -82,6 +82,29 @@ final class Countries
     }
 
     /**
+     * Countries whose Arabic name or code contains the search — for a searched
+     * picker that must not render the whole list inline.
+     *
+     * @return array<string, string>
+     */
+    public static function search(string $search, int $limit = 20): array
+    {
+        // Harakat ignored on both sides: «عمان» finds «عُمان».
+        $plain = fn (string $text): string => (string) preg_replace('/\p{Mn}/u', '', $text);
+        $needle = $plain(trim($search));
+
+        $found = array_filter(
+            self::all(),
+            fn (string $name, string $code): bool => $needle === ''
+                || mb_stripos($plain($name), $needle) !== false
+                || strcasecmp($code, $needle) === 0,
+            ARRAY_FILTER_USE_BOTH,
+        );
+
+        return array_slice($found, 0, $limit, true);
+    }
+
+    /**
      * Picker options — plus the stored code when it is not a country we know,
      * so an edit neither blanks it nor refuses a save that never touched it.
      *
