@@ -226,9 +226,21 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
      */
     public function dataSubjectRoles(): array
     {
+        return $this->dataSubjectRolesGiven($this->teachesOnPlatform());
+    }
+
+    /**
+     * {@see dataSubjectRoles()} with «teaches» already answered by the caller —
+     * for `UserResource`, which reads the same `role != student` rows for the
+     * places list and would otherwise ask the pivot twice in one payload.
+     *
+     * @return list<string>
+     */
+    public function dataSubjectRolesGiven(bool $teaches): array
+    {
         $roles = [];
 
-        if ($this->teachesOnPlatform()) {
+        if ($teaches) {
             $roles[] = PlatformRole::Teacher->value;
         }
 

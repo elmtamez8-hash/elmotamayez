@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Shared\Middleware;
 
-use App\Modules\Tenancy\Models\Workspace;
 use App\Shared\Support\WorkspaceContext;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -72,9 +71,11 @@ final class RefuseStaleWorkspace
 
         $resolvedId = $this->context->id();
 
+        // Through the context's per-id read, which `/auth/me` names the same row
+        // from — one query for the two of them.
         $resolvedUuid = $resolvedId === null
             ? null
-            : Workspace::query()->whereKey($resolvedId)->value('uuid');
+            : $this->context->summaryOf($resolvedId)['uuid'] ?? null;
 
         if ($resolvedUuid !== null && hash_equals((string) $resolvedUuid, $claimed)) {
             return $next($request);
