@@ -9,6 +9,7 @@ use App\Modules\Marketplace\Filament\Resources\SchoolYearResource\RelationManage
 use App\Modules\Marketplace\Models\SchoolYear;
 use App\Modules\Marketplace\Models\SchoolYearTrack;
 use App\Modules\Schools\Actions\DeleteSchoolBook;
+use App\Modules\Schools\Actions\Public\ListSignupSchools;
 use App\Modules\Schools\Actions\ReplaceSchoolBookFile;
 use App\Modules\Schools\Actions\ResolveLinkReports;
 use App\Modules\Schools\Actions\SaveSchoolLink;
@@ -369,8 +370,9 @@ it('writes a general link through the Action — no school, no stage, an upper-c
 it('hides a school from signup and keeps it for the students already linked to it', function (): void {
     $student = adminStudentAt($this->school);
 
-    // Read once, so the hide has a cached list to flush.
-    expect(adminSignupSchoolUuids())->toContain($this->school->uuid);
+    // Read once, so the hide has a cached list to flush — through the Action, not
+    // HTTP: a request before `Livewire::test()` leaves the page unable to mount.
+    expect(array_column(app(ListSignupSchools::class)->handle()['schools'], 'uuid'))->toContain($this->school->uuid);
 
     $this->actingAs($this->admin);
     Livewire::test(EditSchool::class, ['record' => $this->school->getRouteKey()])
@@ -420,9 +422,11 @@ it('offers no delete of a school or a track, and refuses one even to the super a
     expect($manager->getDeleteAuthorizationResponse($track)->allowed())->toBeFalse()
         ->and($manager->getDeleteAnyAuthorizationResponse()->allowed())->toBeFalse();
 
-    // Books are deleted one at a time through the Action — never in bulk.
-    Livewire::test(BooksRelationManager::class, adminLinksManager($this->school))
-        ->assertTableBulkActionDoesNotExist('delete');
+    // Books are deleted one at a time through the Action — never in bulk. Read off
+    // the table: the row «حذف» is also named `delete`, and Filament v5's
+    // `assertTableBulkActionDoesNotExist('delete')` finds it and fails.
+    $books = Livewire::test(BooksRelationManager::class, adminLinksManager($this->school));
+    expect($books->instance()->getTable()->getFlatBulkActions())->toBe([]);
 
     expect(School::query()->whereKey($this->school->getKey())->exists())->toBeTrue()
         ->and(SchoolYearTrack::query()->whereKey($track->getKey())->exists())->toBeTrue();
