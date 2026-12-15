@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, fieldErrors } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { userMessage } from "@/lib/errors";
-import type { Course, Exam } from "@/lib/types";
+import type { CourseOption, Exam } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -25,7 +25,7 @@ export default function NewExamPage() {
     everybody else keeps the course-less paper, which reaches every student.
   */
   const confined = user?.is_confined_assistant === true;
-  const [courses, setCourses] = useState<Course[]>([]);
+  const [courses, setCourses] = useState<CourseOption[]>([]);
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -42,7 +42,7 @@ export default function NewExamPage() {
   // failure leaves the list empty, which still offers «كل طلابي» to a teacher.
   useEffect(() => {
     api
-      .get<{ data: Course[] }>("/courses?per_page=200")
+      .get<{ data: CourseOption[] }>("/courses/options")
       .then((response) => setCourses(response.data ?? []))
       .catch(() => setCourses([]));
   }, []);

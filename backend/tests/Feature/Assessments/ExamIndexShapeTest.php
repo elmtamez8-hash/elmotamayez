@@ -99,3 +99,27 @@ it('answers the teacher with the same envelope', function (): void {
     expect(array_keys($payload))->toContain('data')
         ->and($payload['data'])->toHaveCount(3);
 });
+
+/*
+| A row of the list carries a plain-text excerpt in place of the Markdown source
+| and its render — the student's card reads two lines of it and nothing else.
+| The single read keeps both, for the manage form.
+*/
+it('sends a list row the excerpt and the single read the source and its render', function (): void {
+    $exam = Exam::query()->where('title', 'PAPER-1')->sole();
+    $exam->forceFill(['description' => "## عنوان\n\n*وصف* الورقة"])->save();
+
+    Sanctum::actingAs($this->teacher);
+
+    $row = collect($this->getJson('/api/v1/exams')->assertOk()->json('data'))->firstWhere('uuid', $exam->uuid);
+
+    expect($row)->not->toHaveKey('description')
+        ->and($row)->not->toHaveKey('description_html')
+        ->and($row['description_excerpt'])->toBe("عنوان\n\nوصف الورقة");
+
+    $this->getJson("/api/v1/exams/{$exam->uuid}")
+        ->assertOk()
+        ->assertJsonPath('description', "## عنوان\n\n*وصف* الورقة")
+        ->assertJsonPath('description_html', "<h2>عنوان</h2>\n<p><em>وصف</em> الورقة</p>\n")
+        ->assertJsonMissingPath('description_excerpt');
+});

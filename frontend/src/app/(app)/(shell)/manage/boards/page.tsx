@@ -72,7 +72,7 @@ function BoardsScreen() {
 
   useEffect(() => {
     api
-      .get<{ data: { uuid: string; title: string }[] }>("/courses?per_page=200")
+      .get<{ data: { uuid: string; title: string }[] }>("/courses/options")
       .then((page) => setCourses(page.data))
       .catch(() => setCourses([]));
   }, []);

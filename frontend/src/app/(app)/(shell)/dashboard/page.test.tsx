@@ -783,7 +783,7 @@ function teacherAnswer(path: string) {
       meta: { total: 2, current_page: 1, last_page: 1, anonymous: false },
     });
   }
-  if (path.startsWith("/courses?")) {
+  if (path.startsWith("/courses?") || path === "/courses/options") {
     return Promise.resolve({
       data: [
         { uuid: "c-1", title: "الفيزياء", status: "published" },

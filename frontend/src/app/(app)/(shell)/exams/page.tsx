@@ -12,7 +12,6 @@ import { ExamIcon } from "@/components/icons";
 import { RowsSkeleton } from "@/components/ui/states/LoadingSkeleton";
 import { EmptyState } from "@/components/ui/states/EmptyState";
 import { ErrorState } from "@/components/ui/states/ErrorState";
-import { htmlToText } from "@/lib/html-text";
 
 /**
  * The papers a student may SIT. The teacher's list is `/manage/exams`.
@@ -78,8 +77,8 @@ export default function ExamsPage() {
               </header>
 
               <div className="flex flex-1 flex-col p-5">
-                {exam.description_html && (
-                  <p className="mb-4 line-clamp-2 text-sm text-ink-muted">{htmlToText(exam.description_html)}</p>
+                {exam.description_excerpt && (
+                  <p className="mb-4 line-clamp-2 text-sm text-ink-muted">{exam.description_excerpt}</p>
                 )}
 
                 {/*

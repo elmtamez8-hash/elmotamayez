@@ -223,7 +223,8 @@ it('stores and updates the stage, and refuses one that is not a stage', function
 | `CourseResource::collection()`, throw its `data` away, and resolve every row a
 | second time with the groups and the teacher's name stamped in — so every
 | description went through CommonMark twice. No query is involved, so a budget
-| test cannot see it; the converter is counted instead.
+| test cannot see it; the converter is counted instead. A list row carries the
+| plain-text excerpt the card reads, not the source and its render.
 */
 it('renders each course description once on the management list', function (): void {
     [$course, $workspace, $owner] = manageListCourse();
@@ -278,6 +279,15 @@ it('renders each course description once on the management list', function (): v
     foreach ($response->json('data') as $row) {
         expect($row['teacher_name'])->toBe($owner->name)
             ->and($row['cohorts'])->toBe([])
-            ->and($row['description_html'])->toContain('<em>');
+            ->and($row)->not->toHaveKey('description')
+            ->and($row)->not->toHaveKey('description_html')
+            ->and($row['description_excerpt'])->toBeIn(['وصف الكورس', 'وصف آخر']);
     }
+
+    // The single read keeps the source and its render, for the edit form.
+    $this->getJson("/api/v1/courses/{$course->uuid}")
+        ->assertOk()
+        ->assertJsonPath('description', '*وصف* الكورس')
+        ->assertJsonPath('description_html', "<p><em>وصف</em> الكورس</p>\n")
+        ->assertJsonMissingPath('description_excerpt');
 });

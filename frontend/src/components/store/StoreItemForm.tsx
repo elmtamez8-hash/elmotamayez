@@ -78,7 +78,7 @@ export function StoreItemForm({
     // The same call the plans and announcements screens make; the server's
     // assistant scope narrows it, and a failure leaves «بدون كورس» only.
     api
-      .get<{ data: Array<{ uuid: string; title: string }> }>("/courses?per_page=200")
+      .get<{ data: Array<{ uuid: string; title: string }> }>("/courses/options")
       .then((res) => setCourses(res.data.map((course) => ({ value: course.uuid, label: course.title }))))
       .catch(() => setCourses([]));
 

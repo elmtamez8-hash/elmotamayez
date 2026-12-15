@@ -11,6 +11,7 @@ use App\Modules\Courses\Support\TrialLessonRule;
 use App\Modules\Learning\Http\Resources\CohortResource;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Str;
 
 /** @mixin Course */
 class CourseResource extends JsonResource
@@ -123,6 +124,22 @@ class CourseResource extends JsonResource
         return $this;
     }
 
+    /**
+     * A row of the index, read only as a two-line card summary
+     * (`/manage/courses`): `description_excerpt` (plain text, ≤ 200 characters)
+     * replaces the Markdown source and its full render. The single reads —
+     * show, store, update, publish — keep both, for the edit form and
+     * `MarkdownText`.
+     */
+    private bool $listRow = false;
+
+    public function asListRow(): static
+    {
+        $this->listRow = true;
+
+        return $this;
+    }
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -166,9 +183,10 @@ class CourseResource extends JsonResource
             */
             'grade_level' => $this->grade_level,
             'slug' => $this->slug,
-            'description' => $this->description,
+            'description' => $this->unless($this->listRow, fn (): ?string => $this->description),
             // Markdown (written in the rich editor), rendered per response — never stored.
-            'description_html' => MarkdownRenderer::toHtml($this->description),
+            'description_html' => $this->unless($this->listRow, fn (): string => MarkdownRenderer::toHtml($this->description)),
+            'description_excerpt' => $this->when($this->listRow, fn (): string => Str::limit(MarkdownRenderer::toPlainText($this->description), 200)),
             'price_minor' => $this->price_minor,
             'currency' => $this->currency,
             'status' => $this->status,

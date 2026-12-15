@@ -37,7 +37,7 @@ beforeEach(() => {
   post.mockResolvedValue({ uuid: "e-1" });
   get.mockImplementation((path: string) =>
     Promise.resolve(
-      path === "/courses?per_page=200"
+      path === "/courses/options"
         ? { data: [{ uuid: "c-near", title: "فيزياء ٣" }] }
         : { data: [] },
     ),
@@ -65,7 +65,7 @@ describe("the new exam form's course", () => {
   it("offers the reader's courses from the server's own list", async () => {
     await openPage();
 
-    expect(get).toHaveBeenCalledWith("/courses?per_page=200");
+    expect(get).toHaveBeenCalledWith("/courses/options");
     expect(screen.getByRole("option", { name: "فيزياء ٣" })).toBeTruthy();
   });
 

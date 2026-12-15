@@ -219,6 +219,18 @@ export interface StudentProfile {
   registered_by_parent: boolean;
 }
 
+/**
+ * A row of `GET /courses/options` — what a course PICKER reads. The same list
+ * the management index serves (one builder on the server), without the
+ * authoring row.
+ */
+export interface CourseOption {
+  uuid: string;
+  title: string;
+  status: string;
+  is_free: boolean;
+}
+
 export interface Course {
   uuid: string;
   title: string;
@@ -266,9 +278,12 @@ export interface Course {
    */
   cohorts?: CohortOption[];
   slug: string;
-  description: string;
-  /** The description rendered from Markdown by the server. */
+  /** The Markdown source — on a single read only; a list row omits it. */
+  description?: string;
+  /** The description rendered from Markdown by the server — single read only. */
   description_html?: string;
+  /** A list row's plain-text summary (≤ 200 characters), in place of the two above. */
+  description_excerpt?: string;
   /** Minor units — 4999 is 49.99. Format with formatMinorMoney, never directly. */
   price_minor: number;
   currency: string;
@@ -363,9 +378,12 @@ export interface Exam {
   uuid: string;
   course_id: number | null;
   title: string;
-  description: string;
-  /** The description rendered from Markdown by the server. */
+  /** The Markdown source — on a single read only; a list row omits it. */
+  description?: string;
+  /** The description rendered from Markdown by the server — single read only. */
   description_html?: string;
+  /** A list row's plain-text summary (≤ 200 characters), in place of the two above. */
+  description_excerpt?: string;
   duration_minutes: number;
   passing_score: number;
   max_attempts: number;

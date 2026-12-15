@@ -150,7 +150,10 @@ class ExamController extends Controller
         | على المصفوفةِ العاريةِ كما على المغلَّفة. الشكلُ يُكتَبُ مع الإصلاح
         | (`ExamIndexShapeTest`)، وإلّا عادَ بعدَ أوّلِ تعديل.
         */
-        return response()->json(ExamResource::collection($exams)->response()->getData(true));
+        $collection = ExamResource::collection($exams);
+        $collection->collection?->each(fn (ExamResource $row): ExamResource => $row->asListRow());
+
+        return response()->json($collection->response()->getData(true));
     }
 
     /**
