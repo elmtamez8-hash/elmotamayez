@@ -19,6 +19,7 @@ import {
   SHELF_NOUNS,
   shelfItems,
   shelfStateNote,
+  TEACHER_SCHOOLS_HREF,
   type GeneralLink,
   type Shelf,
   type ShelfBook,
@@ -37,7 +38,9 @@ import { PermissionMissingNote } from "../dashboard/cards/DashboardCard";
  * Sections in the order FR-017 names: the year's links, the stage's, the PDF
  * books, then the general links of the student's country. What is on the shelf
  * is the server's answer (`BookShelf`); this page draws it and adds no filter.
- * A guardian reads each child's shelf here too (US6 · `GuardianBooks`).
+ * A guardian reads each child's shelf here too (US6 · `GuardianBooks`), and an
+ * approved teacher reads theirs grouped by school (US7 · `TeacherShelfView`) —
+ * the server's `audience` decides which, never a role read here.
  *
  * ⚠️ A BOOK IS OPENED ON DEMAND, NEVER ON LOAD. `PdfBookViewer` starts fetching
  * the moment it mounts, so mounting one per book would pull every PDF at once.
@@ -240,6 +243,8 @@ function ShelfView({
     );
   }
 
+  if (shelf.audience === "teacher") return <TeacherShelfView title={title} shelf={shelf} />;
+
   const note = shelfStateNote(shelf.state, childName);
   const school = shelf.schools[0];
   const yearLinks = school?.links.filter((link) => link.scope === "year") ?? [];
@@ -314,6 +319,82 @@ function ShelfView({
   );
 }
 
+/**
+ * «كتب مدارسي» (US7 · T066): one block per school the teacher named, each with
+ * the links of their stages and the books of their stages and subjects — what
+ * the server put on the shelf, nothing filtered here.
+ *
+ * No «الرابط لا يعمل» button: the report door is the student's and the
+ * guardian's (research A10), and it refuses a teacher.
+ */
+function TeacherShelfView({ title, shelf }: { title: string; shelf: Shelf }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const note = shelfStateNote(shelf.state, undefined, "teacher");
+
+  return (
+    <>
+      <PageHeader
+        Icon={BookIcon}
+        title={title}
+        description={shelf.schools.length > 0 ? counted(shelfItems(shelf), SHELF_NOUNS.items) : undefined}
+      />
+
+      {note !== null && (
+        <Alert tone={note.tone} title={note.title}>
+          <p>{note.body}</p>
+          {shelf.state === "needs_school" && (
+            <div className="mt-3">
+              <Button href={TEACHER_SCHOOLS_HREF} size="sm">
+                اختر مدارسك
+              </Button>
+            </div>
+          )}
+        </Alert>
+      )}
+
+      {shelf.schools.map((school) => (
+        <section key={school.uuid} className="space-y-4" aria-labelledby={`school-${school.uuid}`}>
+          <h2 id={`school-${school.uuid}`} className="text-xl font-extrabold text-ink">
+            {school.name}
+          </h2>
+
+          {school.links.length === 0 && school.books.length === 0 ? (
+            <EmptyState
+              Icon={BookIcon}
+              title="لا كتب لموادك ومراحلك في هذه المدرسة بعد"
+              description="نضيف روابط المدرسة وكتبها قريبًا."
+            />
+          ) : (
+            <>
+              {school.links.length > 0 && (
+                <Section title="روابط المدرسة" count={counted(school.links.length, SHELF_NOUNS.links)}>
+                  {school.links.map((link) => (
+                    <LinkRow key={link.uuid} link={link} reportable={false} />
+                  ))}
+                </Section>
+              )}
+
+              {school.books.length > 0 && (
+                <Section title="كتب PDF" count={counted(school.books.length, SHELF_NOUNS.books)}>
+                  {school.books.map((book) => (
+                    <BookRow
+                      key={book.uuid}
+                      book={book}
+                      open={open === book.uuid}
+                      onToggle={() => setOpen((current) => (current === book.uuid ? null : book.uuid))}
+                      showYear
+                    />
+                  ))}
+                </Section>
+              )}
+            </>
+          )}
+        </section>
+      ))}
+    </>
+  );
+}
+
 function Section({ title, count, children }: { title: string; count: string; children: React.ReactNode }) {
   return (
     <section className="rounded-3xl border border-line bg-surface-raised p-5 shadow-sm">
@@ -332,12 +413,14 @@ function Section({ title, count, children }: { title: string; count: string; chi
  * ⚠️ DRAWN ONLY FOR `https:` (research A3), with `rel="noopener noreferrer"`:
  * the panel refuses any other scheme, and this is the second fence.
  */
-function LinkRow({ link }: { link: ShelfLink | GeneralLink }) {
+function LinkRow({ link, reportable = true }: { link: ShelfLink | GeneralLink; reportable?: boolean }) {
   const [reporting, setReporting] = useState(false);
   const [reported, setReported] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const label = link.title ?? "فتح المجلد";
   const track = "track_name" in link ? link.track_name : null;
+  // A teacher's link spans several years, so its year is named beside it.
+  const year = !reportable && "school_year_name" in link ? link.school_year_name : null;
 
   if (!isSafeLink(link.url)) return null;
 
@@ -363,8 +446,9 @@ function LinkRow({ link }: { link: ShelfLink | GeneralLink }) {
           <ExternalLinkIcon className="h-4 w-4 shrink-0" />
           <span className="truncate">{label}</span>
         </a>
+        {year !== null && <Badge tone="neutral">{year}</Badge>}
         {track !== null && <Badge tone="info">{track}</Badge>}
-        {reported ? (
+        {!reportable ? null : reported ? (
           <span className="text-xs text-ink-muted" role="status">
             وصلنا بلاغك، شكرًا.
           </span>
@@ -379,7 +463,18 @@ function LinkRow({ link }: { link: ShelfLink | GeneralLink }) {
   );
 }
 
-function BookRow({ book, open, onToggle }: { book: ShelfBook; open: boolean; onToggle: () => void }) {
+function BookRow({
+  book,
+  open,
+  onToggle,
+  showYear = false,
+}: {
+  book: ShelfBook;
+  open: boolean;
+  onToggle: () => void;
+  /** A teacher's books span several years (US7); a student's are all their own year's. */
+  showYear?: boolean;
+}) {
   return (
     <li className="rounded-2xl border border-line p-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -387,7 +482,7 @@ function BookRow({ book, open, onToggle }: { book: ShelfBook; open: boolean; onT
         <div className="min-w-0 flex-1">
           <p className="truncate font-bold text-ink">{book.title}</p>
           <p className="text-xs text-ink-muted">
-            {[book.subject_name, book.track_name, formatBookSize(book.size_bytes)].filter(Boolean).join(" · ")}
+            {[showYear ? book.school_year_name : null, book.subject_name, book.track_name, formatBookSize(book.size_bytes)].filter(Boolean).join(" · ")}
           </p>
         </div>
         <Button variant={open ? "secondary" : "primary"} size="sm" onClick={onToggle} expanded={open}>

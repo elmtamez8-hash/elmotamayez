@@ -35,7 +35,7 @@ class BooksController extends Controller
         // ⚠️ `data` WRAPPED BY HAND: resources are unwrapped app-wide, and the
         // contract (and every reader in `frontend/src`) reads `data`.
         return response()->json([
-            'data' => (new ShelfResource($shelf->forStudent($this->currentUser($request))))->resolve($request),
+            'data' => (new ShelfResource($shelf->forUser($this->currentUser($request))))->resolve($request),
         ]);
     }
 

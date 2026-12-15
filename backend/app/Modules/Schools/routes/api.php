@@ -7,12 +7,11 @@ declare(strict_types=1);
 |
 | Auto-prefixed `/api/v1` with the `api` middleware group by
 | `App\Shared\Modules\Module::registerRoutes()`.
-|
-| `/teacher/schools` arrives with US7 (specs/041-school-books/tasks.md).
 */
 
 use App\Modules\Schools\Http\Controllers\BooksController;
 use App\Modules\Schools\Http\Controllers\SignupSchoolsController;
+use App\Modules\Schools\Http\Controllers\TeacherSchoolsController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -42,4 +41,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->name('books.file');
 
     Route::post('/books/links/{link}/report', [BooksController::class, 'report'])->name('books.links.report');
+
+    // US7: «مدارسي» — the teacher's own schools, editable under review too.
+    Route::get('/teacher/schools', [TeacherSchoolsController::class, 'show'])->name('teacher.schools.show');
+    Route::put('/teacher/schools', [TeacherSchoolsController::class, 'update'])->name('teacher.schools.update');
 });

@@ -49,12 +49,27 @@ function fileUrl(uuid: string): string {
   return `/books/${uuid}/file`;
 }
 
+/** One of the teacher's schools, as `GET /teacher/schools` answers (US7). */
+export type TeacherSchool = { uuid: string; name: string; is_active: boolean };
+
+/**
+ * Where «مدارسي» lives — the anchor the teacher's `needs_school` state links to
+ * (US7 · T066). One spelling, read by the card and the page.
+ */
+export const TEACHER_SCHOOLS_ANCHOR = "profile-schools";
+export const TEACHER_SCHOOLS_HREF = `/settings/profile#${TEACHER_SCHOOLS_ANCHOR}`;
+
 export const books = {
   mine: () => api.get<{ data: Shelf }>("/books"),
   /** A guardian's view of one child (US6) — the same payload; every refusal is one 404. */
   child: (studentUuid: string) => api.get<{ data: Shelf }>(`/books/child?student=${encodeURIComponent(studentUuid)}`),
   /** 201 when this opened a report, 200 when one was already open — both are «done». */
   report: (linkUuid: string) => api.post<{ reported: true }>(`/books/links/${linkUuid}/report`, {}),
+  /** «مدارسي» — the teacher's own schools; an account with no teacher profile is 403. */
+  teacherSchools: () => api.get<{ data: TeacherSchool[] }>("/teacher/schools"),
+  /** Replaces the whole list; `[]` removes every school. */
+  saveTeacherSchools: (schoolUuids: string[]) =>
+    api.put<{ data: TeacherSchool[] }>("/teacher/schools", { school_uuids: schoolUuids }),
   fileUrl,
   download: (uuid: string, title: string) => api.download(fileUrl(uuid), `${title}.pdf`),
 };
@@ -99,8 +114,10 @@ export function formatBookSize(bytes: number): string {
 export function shelfStateNote(
   state: ShelfState,
   childName?: string,
+  audience: Shelf["audience"] = "student",
 ): { tone: "info" | "warning"; title: string; body: string } | null {
   if (childName !== undefined) return childStateNote(state, childName);
+  if (audience === "teacher") return teacherStateNote(state);
 
   switch (state) {
     case "not_offered":
@@ -119,6 +136,29 @@ export function shelfStateNote(
       return { tone: "warning", title: "اختر مسارك", body: "تظهر لك الآن الكتب المشتركة فقط؛ اختر مسارك لتظهر كتب مسارك." };
     case "ready":
       return null;
+  }
+}
+
+/**
+ * The teacher's voice (US7). A teacher's shelf has three states only: not
+ * offered (no approved profile), no school yet, or ready.
+ */
+function teacherStateNote(state: ShelfState): { tone: "info" | "warning"; title: string; body: string } | null {
+  switch (state) {
+    case "ready":
+      return null;
+    case "needs_school":
+      return {
+        tone: "warning",
+        title: "اختر مدارسك",
+        body: "تظهر هنا روابط مدارسك وكتب موادك ومراحلك بعد أن تختار مدارسك من ملفك.",
+      };
+    default:
+      return {
+        tone: "info",
+        title: "كتب المدارس غير متاحة لك بعد",
+        body: "تظهر كتب مدارسك هنا بعد اعتماد ملفك التدريسي.",
+      };
   }
 }
 

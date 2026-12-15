@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AccountPhotoCard } from "@/components/settings/AccountPhotoCard";
+import { TeacherSchoolsCard } from "@/components/schools/TeacherSchoolsCard";
 import {
   EMPTY_SCHOOL,
   SCHOOL_ERROR_KEYS,
@@ -723,6 +724,10 @@ export default function ProfileSettingsPage() {
           </form>
         </Card>
       )}
+
+      {/* Spec 041 · US7 — «مدارسي». Its own load and its own «saved»; the
+          teacher's «كتب مدارسي» empty state links to its anchor. */}
+      {teacher !== null && <TeacherSchoolsCard />}
 
       {teacher !== null && (
         <Card as="section">

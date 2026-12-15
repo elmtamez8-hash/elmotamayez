@@ -10,6 +10,7 @@ use App\Modules\Identity\Support\PlatformRole;
 use App\Modules\Marketplace\Models\GradeLevel;
 use App\Modules\Marketplace\Models\SchoolYearTrack;
 use App\Modules\Marketplace\Models\Subject;
+use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Modules\Marketplace\Support\SchoolYearDirectory;
 use App\Modules\Schools\Models\School;
 use App\Modules\Schools\Models\SchoolBook;
@@ -40,13 +41,19 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * required country (or, later, a guardian with the permission or an approved
  * teacher) sees any book at all.
  *
- * ⚠️ BUILT IN PIECES. The guardian branch (US6 · T060) asks each child who
- * granted `books` the STUDENT predicate — never a second one — in
- * {@see available()}, {@see forChild()}, {@see allows()} and {@see showsLink()}.
- * The teacher branch is US7 · T064 (`teacherProfileOf()`) and lands here too,
- * so the sidebar's answer and the page's answer can never be two spellings of
- * one rule. Until then a teacher is answered `not_offered`, and so is a
- * guardian asking `/books` for THEMSELVES (their shelf is `/books/child`).
+ * ⚠️ THREE BRANCHES, EACH ASKED THE SAME WAY BY EVERY DOOR. The guardian
+ * branch (US6 · T060) asks each child who granted `books` the STUDENT
+ * predicate — never a second one. The teacher branch (US7 · T064) is
+ * {@see teacherContext()}: an APPROVED profile (research A4), its schools,
+ * stages and subjects, read once through {@see teacherProfileOf()}. Both sit
+ * in {@see available()}, {@see forUser()} and {@see allows()}, so the sidebar's
+ * answer, the page's answer and the file door can never be two spellings of
+ * one rule. A guardian asking `/books` for THEMSELVES is `not_offered` (their
+ * shelf is `/books/child`).
+ *
+ * The report door ({@see showsLink()}) has NO teacher branch: the report button
+ * is the student's and the guardian's (research A10), and the teacher's view
+ * does not draw it.
  */
 class BookShelf
 {
@@ -70,10 +77,157 @@ class BookShelf
             return true;
         }
 
+        // US7 · A4: an approved teacher — even with no school yet, because the
+        // page then asks for one (`needs_school`).
+        if ($this->teacherProfileOf($user) !== null) {
+            return true;
+        }
+
         // US6 · A5: a guardian with at least one child who granted `books` and
         // whose own shelf is offered — a guardian of non-Qatari children gets no
         // «كتب أبنائي», exactly as a non-Qatari student gets no «كتبي».
         return $this->booksChildren($user)->contains(fn (User $child): bool => $this->offeredToStudent($child));
+    }
+
+    /**
+     * `GET /books` — the reader's own shelf: a student's, else an approved
+     * teacher's, else `not_offered`. The dispatch is HERE, never in the
+     * controller, so the route cannot spell the rule a second time.
+     */
+    public function forUser(User $user): Shelf
+    {
+        // A teacher profile in ANY state answers in the teacher's voice (a
+        // pending one is told why it is empty); every other account — a student
+        // outside a required country included — keeps the student's answer.
+        if (! $this->offeredToStudent($user) && $this->teacherProfileOf($user, approvedOnly: false) !== null) {
+            return $this->forTeacher($user);
+        }
+
+        return $this->forStudent($user);
+    }
+
+    /**
+     * The teacher's shelf (US7 · data-model «مدرس P»): every school they named,
+     * each with the links of their stages (every track) and the active books of
+     * their stages and subjects — a book with no subject included.
+     *
+     * A FIXED number of queries whatever the number of schools or items: the
+     * profile, its three pivots, the schools, the links, the books, the books'
+     * subjects and the items' tracks.
+     */
+    public function forTeacher(User $user): Shelf
+    {
+        $context = $this->teacherContext($user);
+
+        if ($context === null) {
+            return Shelf::notOffered('teacher');
+        }
+
+        if ($context['schools']->isEmpty()) {
+            return new Shelf(audience: 'teacher', state: Shelf::NEEDS_SCHOOL);
+        }
+
+        $links = $this->teacherLinksQuery($context)->orderBy('sort_order')->orderBy('id')->get();
+        $books = $this->teacherBooksQuery($context)->orderBy('sort_order')->orderBy('id')->get();
+
+        /** @var array<int, list<SchoolLink>> $yearLinks */
+        $yearLinks = [];
+        /** @var array<int, list<SchoolLink>> $stageLinks */
+        $stageLinks = [];
+        /** @var array<int, list<SchoolBook>> $schoolBooks */
+        $schoolBooks = [];
+
+        foreach ($links as $link) {
+            if ($link->school_year_id === null) {
+                $stageLinks[(int) $link->school_id][] = $link;
+            } else {
+                $yearLinks[(int) $link->school_id][] = $link;
+            }
+        }
+
+        foreach ($books as $book) {
+            $schoolBooks[(int) $book->school_id][] = $book;
+        }
+
+        $groups = [];
+
+        foreach ($context['schools'] as $school) {
+            $id = (int) $school->getKey();
+            $groups[] = [
+                'school' => $school,
+                'yearLinks' => $yearLinks[$id] ?? [],
+                'stageLinks' => $stageLinks[$id] ?? [],
+                'books' => $schoolBooks[$id] ?? [],
+            ];
+        }
+
+        $subjectIds = array_values(array_unique(array_filter($books->pluck('subject_id')->all())));
+        $trackIds = array_values(array_unique(array_filter([
+            ...$links->pluck('school_year_track_id')->all(),
+            ...$books->pluck('school_year_track_id')->all(),
+        ])));
+
+        /** @var array<int, string> $subjectNames */
+        $subjectNames = $subjectIds === []
+            ? []
+            : Subject::query()->whereIn('id', $subjectIds)->get(['id', 'name'])
+                ->mapWithKeys(fn (Subject $subject): array => [(int) $subject->id => (string) $subject->name])
+                ->all();
+
+        /** @var array<int, string> $trackNames */
+        $trackNames = $trackIds === []
+            ? []
+            : SchoolYearTrack::query()->whereIn('id', $trackIds)->get(['id', 'name'])
+                ->mapWithKeys(fn (SchoolYearTrack $track): array => [(int) $track->id => (string) $track->name])
+                ->all();
+
+        $yearNames = [];
+
+        foreach ($this->years->all() as $year) {
+            $yearNames[$year['id']] = $year['name'];
+        }
+
+        return new Shelf(
+            audience: 'teacher',
+            state: Shelf::READY,
+            trackNames: $trackNames,
+            subjectNames: $subjectNames,
+            groups: $groups,
+            yearNames: $yearNames,
+        );
+    }
+
+    /**
+     * THE ONE READ OF A TEACHER'S PROFILE for «كتبي» (research A4) — the shelf,
+     * the file door and `/teacher/schools` all come through here.
+     *
+     * ⚠️ `withoutWorkspaceScope()`, ON PURPOSE. `TeacherProfile` is
+     * workspace-owned, and `$user->teacherProfile` answers null for a co-teacher
+     * whose CURRENT workspace is not the profile's — they would lose their books
+     * for switching workspace. A profile belongs to one account (`user_id` is
+     * unique), and this reads the account's own row and nothing else.
+     *
+     * `$approvedOnly` (the default) is the shelf's rule: a pending, rejected or
+     * suspended teacher sees nothing. `/teacher/schools` passes false, so an
+     * applicant can name their schools before approval (T065).
+     *
+     * A student or a guardian pays NO query here — `/auth/me` asks
+     * {@see available()} on every load. Invited staff may carry a null
+     * `platform_role`, so the gate is «not a student and not a guardian», never
+     * «is a teacher».
+     */
+    public function teacherProfileOf(User $user, bool $approvedOnly = true): ?TeacherProfile
+    {
+        if (in_array($user->platform_role, [PlatformRole::Student, PlatformRole::Parent], true)
+            || $user->studentProfile !== null) {
+            return null;
+        }
+
+        return TeacherProfile::query()
+            ->withoutWorkspaceScope()
+            ->where('user_id', $user->getKey())
+            ->when($approvedOnly, fn (Builder $query) => $query->where('approval_status', TeacherProfile::STATUS_APPROVED))
+            ->first(['id', 'uuid', 'user_id', 'workspace_id', 'approval_status']);
     }
 
     /**
@@ -171,6 +325,14 @@ class BookShelf
             return true;
         }
 
+        // US7: an approved teacher opens a book of their schools, stages and
+        // subjects — the list's own query, narrowed to the one row.
+        $teacher = $this->teacherContext($user);
+
+        if ($teacher !== null && $this->teacherBooksQuery($teacher)->whereKey($book->getKey())->exists()) {
+            return true;
+        }
+
         // US6: a guardian opens a book on the shelf of any child who granted
         // `books` — each child asked through the SAME student predicate.
         return $this->booksChildren($user)->contains(fn (User $child): bool => $this->studentAllows($child, $book));
@@ -214,6 +376,100 @@ class BookShelf
     {
         return $user->studentProfile !== null
             && $this->schools->required($user->country);
+    }
+
+    /**
+     * Who this teacher is, for the shelf: their schools, stages and subjects
+     * (data-model «مدرس P») — null when the shelf is not offered to them.
+     *
+     * The pivots are read with `DB::table`: the profile is already proved the
+     * reader's own, and no scoped relation is involved.
+     *
+     * @return array{schools: EloquentCollection<int, School>, stage_ids: list<int>, year_ids: list<int>, subject_ids: list<int>}|null
+     */
+    private function teacherContext(User $user): ?array
+    {
+        $profile = $this->teacherProfileOf($user);
+
+        if ($profile === null) {
+            return null;
+        }
+
+        $profileId = $profile->getKey();
+
+        $stageIds = DB::table('teacher_profile_grade_level')
+            ->where('teacher_profile_id', $profileId)
+            ->pluck('grade_level_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        $subjectIds = DB::table('teacher_profile_subject')
+            ->where('teacher_profile_id', $profileId)
+            ->pluck('subject_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        // A HIDDEN school the teacher named still counts, as it does for a
+        // student linked to it (US5-2): hiding a school stops new picks only.
+        $schools = School::query()
+            ->whereIn('id', DB::table('school_teacher')->where('teacher_profile_id', $profileId)->select('school_id'))
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get(['id', 'uuid', 'name']);
+
+        // A book carries its YEAR, not its stage: the stage's years come off the
+        // year map (no query).
+        $yearIds = [];
+
+        foreach ($this->years->all() as $year) {
+            if (in_array($year['grade_level_id'], $stageIds, true)) {
+                $yearIds[] = $year['id'];
+            }
+        }
+
+        return [
+            'schools' => $schools,
+            'stage_ids' => array_values($stageIds),
+            'year_ids' => $yearIds,
+            'subject_ids' => array_values($subjectIds),
+        ];
+    }
+
+    /**
+     * The teacher's links: their schools × their stages, every track and every
+     * year of the stage. No general links — those are a country's, for its
+     * students.
+     *
+     * @param  array{schools: EloquentCollection<int, School>, stage_ids: list<int>}  $context
+     * @return Builder<SchoolLink>
+     */
+    private function teacherLinksQuery(array $context): Builder
+    {
+        return SchoolLink::query()
+            ->whereIn('school_id', $context['schools']->modelKeys())
+            ->whereIn('grade_level_id', $context['stage_ids']);
+    }
+
+    /**
+     * The teacher's books: active, in their schools, in a year of their stages,
+     * and of one of their subjects or of none.
+     *
+     * ⚠️ THE SUBJECT CONDITION IS GROUPED, for the same reason the track one is:
+     * an `orWhereNull` outside a group binds looser than every AND before it and
+     * would hand the teacher every subjectless book of every school.
+     *
+     * @param  array{schools: EloquentCollection<int, School>, year_ids: list<int>, subject_ids: list<int>}  $context
+     * @return Builder<SchoolBook>
+     */
+    private function teacherBooksQuery(array $context): Builder
+    {
+        return SchoolBook::query()
+            ->whereIn('school_id', $context['schools']->modelKeys())
+            ->whereIn('school_year_id', $context['year_ids'])
+            ->where('is_active', true)
+            ->where(fn (Builder $subject) => $subject
+                ->whereNull('subject_id')
+                ->orWhereIn('subject_id', $context['subject_ids']));
     }
 
     /**

@@ -460,24 +460,24 @@ Migration filenames are dated in this order (A8).
 
 **Independent test**: an **approved** preparatory maths teacher with two schools sees books from both. A pending, rejected or suspended teacher gets `not_offered`.
 
-- [ ] T064 [US7] `BookShelf::teacherProfileOf(User)`, the one read of the profile:
+- [X] T064 [US7] `BookShelf::teacherProfileOf(User)`, the one read of the profile:
   - `withoutWorkspaceScope()` plus a comment.
   - Requires `approval_status = approved` (A4).
   - Also `forTeacher(User)` and the teacher branch of the policy.
-- [ ] T065 [US7] `GET/PUT /teacher/schools`:
+- [X] T065 [US7] `GET/PUT /teacher/schools`:
   - `SyncTeacherSchools`, plus its Request and Controller.
   - GET returns `{uuid, name, is_active}`.
   - PUT accepts visible schools, plus hidden schools the teacher is already linked to.
   - Not locked while the profile is under review.
   - Reads the profile through `teacherProfileOf`, minus the approval requirement, so an applicant can save schools before approval.
-- [ ] T066 [US7] Frontend:
+- [X] T066 [US7] Frontend:
   - A «مدارسي» card:
     - Loads its own data and has its own success message.
     - A `Combobox`-based multi-pick, or `MultiSelectField`.
     - An anchor id.
   - `/books` for a teacher, grouped by school.
   - The `needs_school` empty state links to that anchor.
-- [ ] T067 [P] [US7] `T/Schools/TeacherShelfTest.php`:
+- [X] T067 [P] [US7] `T/Schools/TeacherShelfTest.php`:
   - Filtering by stage and subject; a book with no subject is shown.
   - Another subject's PDF → 404.
   - Pending, rejected or suspended → `not_offered`, and the PDF → 404.
@@ -485,7 +485,7 @@ Migration filenames are dated in this order (A8).
   - An assistant without a profile → `not_offered`.
   - Schools are absent from `ShowPublicTeacher`.
   - Saving works under review, and a hidden linked school can be kept.
-- [ ] T068 [P] [US7] Vitest for «مدارسي» and the teacher's `/books` view.
+- [X] T068 [P] [US7] Vitest for «مدارسي» and the teacher's `/books` view.
 
 ---
 

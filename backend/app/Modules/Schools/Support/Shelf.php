@@ -34,8 +34,10 @@ final readonly class Shelf
      * @param  list<SchoolLink>  $stageLinks
      * @param  list<SchoolBook>  $books
      * @param  list<SchoolLink>  $generalLinks
-     * @param  array<int, string>  $trackNames  track id ⇒ name, the student's year only
+     * @param  array<int, string>  $trackNames  track id ⇒ name — the student's year's, or the teacher's items'
      * @param  array<int, string>  $subjectNames  subject id ⇒ name, the books' subjects only
+     * @param  list<array{school: School, yearLinks: list<SchoolLink>, stageLinks: list<SchoolLink>, books: list<SchoolBook>}>  $groups  a TEACHER's schools (US7), each with its own items; a student's shelf uses `$school` and the flat lists instead
+     * @param  array<int, string>  $yearNames  year id ⇒ name, for a teacher's items, which span several years
      */
     public function __construct(
         public string $audience,
@@ -48,6 +50,8 @@ final readonly class Shelf
         public array $generalLinks = [],
         public array $trackNames = [],
         public array $subjectNames = [],
+        public array $groups = [],
+        public array $yearNames = [],
     ) {}
 
     public static function notOffered(string $audience = 'student'): self

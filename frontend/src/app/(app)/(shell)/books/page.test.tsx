@@ -211,3 +211,59 @@ describe("BooksPage · وليّ الأمر", () => {
     expect(get.mock.calls.some((call) => String(call[0]).startsWith("/books"))).toBe(false);
   });
 });
+
+describe("BooksPage · المدرّس", () => {
+  beforeEach(() => {
+    mockUser = { platform_role: "teacher", books_available: true };
+  });
+
+  function teacherShelf(over: Record<string, unknown> = {}) {
+    return {
+      audience: "teacher",
+      state: "ready",
+      schools: [
+        {
+          uuid: "s-a",
+          name: "أسامة بن زيد",
+          links: [link("ya", "year")],
+          books: [
+            { uuid: "ba", title: "رياضيات الثامن", subject_name: "رياضيات", school_year_name: "الصف الثامن", track_name: null, size_bytes: 2048 },
+          ],
+        },
+        { uuid: "s-b", name: "الفرقان", links: [link("sb", "stage")], books: [] },
+      ],
+      general_links: [],
+      ...over,
+    };
+  }
+
+  it("groups the shelf by school, names each book's year, and offers no report button", async () => {
+    get.mockResolvedValue({ data: teacherShelf() });
+
+    render(<BooksPage />);
+
+    expect(await screen.findByRole("heading", { level: 2, name: "أسامة بن زيد" })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 2, name: "الفرقان" })).toBeDefined();
+    expect(screen.getByText(/الصف الثامن · رياضيات/)).toBeDefined();
+    expect(screen.getByRole("link", { name: "رابط ya" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "الرابط لا يعمل" })).toBeNull();
+    expect(get).toHaveBeenCalledWith("/books");
+  });
+
+  it("links «اختر مدارسك» to the «مدارسي» card when the teacher has no school", async () => {
+    get.mockResolvedValue({ data: teacherShelf({ state: "needs_school", schools: [] }) });
+
+    render(<BooksPage />);
+
+    expect(await screen.findByText("اختر مدارسك", { selector: "p, h2, h3, h4, div, span, strong" })).toBeDefined();
+    expect(screen.getByRole("link", { name: "اختر مدارسك" }).getAttribute("href")).toBe("/settings/profile#profile-schools");
+  });
+
+  it("tells a teacher under review the books come after approval", async () => {
+    get.mockResolvedValue({ data: teacherShelf({ state: "not_offered", schools: [] }) });
+
+    render(<BooksPage />);
+
+    expect(await screen.findByText(/بعد اعتماد ملفك التدريسي/)).toBeDefined();
+  });
+});
