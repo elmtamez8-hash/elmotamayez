@@ -56,8 +56,14 @@ class PruneBoardFilesJob implements ShouldQueue
 
     public const IDLE_DAYS = 2;
 
-    /** `files_checked_through` while a look is under way: older than any file. */
-    private const CLAIMED = '1970-01-01 00:00:00';
+    /**
+     * `files_checked_through` while a look is under way: older than any file.
+     * Not the epoch: the column is a MySQL TIMESTAMP, whose floor is
+     * '1970-01-01 00:00:01' UTC (later still in a session zone ahead of UTC),
+     * so '1970-01-01 00:00:00' is refused in strict mode (1292) and stored as
+     * zeros without it — SQLite takes either, so only production would say so.
+     */
+    public const CLAIMED = '2000-01-01 00:00:00';
 
     public function handle(DeleteMediaAsset $delete): void
     {
@@ -91,7 +97,7 @@ class PruneBoardFilesJob implements ShouldQueue
 
     private function prune(Board $board, Carbon $idleSince, DeleteMediaAsset $delete): void
     {
-        // Claimed with an epoch sentinel, promoted only once the files are judged:
+        // Claimed with an old sentinel, promoted only once the files are judged:
         // a run killed in between (timeout, OOM, a restart) leaves the sentinel,
         // which every file is newer than, so tomorrow looks again; and a save or a
         // page delete during the read sets NULL, which the promotion cannot match.

@@ -167,7 +167,7 @@ it('looks again at a board whose last look never finished', function (): void {
     wbSweepIdle($this->board, $this->old);
 
     // What a run killed between the claim and the promotion leaves behind.
-    DB::table('boards')->where('id', $this->board->id)->update(['files_checked_through' => '1970-01-01 00:00:00']);
+    DB::table('boards')->where('id', $this->board->id)->update(['files_checked_through' => PruneBoardFilesJob::CLAIMED]);
 
     expect(wbSweepRun())->toBeGreaterThan(0)
         ->and(wbSweepLeft())->not->toContain($unused->id);
