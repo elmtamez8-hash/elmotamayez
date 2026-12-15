@@ -224,7 +224,7 @@ Migration filenames are dated in this order (A8).
   - No `file_path`.
 - [ ] T031 [US2] `BooksController::file`:
   - Every refusal is the same 404: missing, not yours, hidden.
-  - `Storage::disk('local')->response(..., 'inline')`.
+  - `response()->file(Storage::disk('local')->path(...), [...])` — a `BinaryFileResponse`, which answers `Range` (206), so PdfBookViewer (`api.fileSource` → PDF.js `{url, httpHeaders}`) shows page one before the file ends. NOT `Storage::response()`: a `StreamedResponse` ignores `Range`. Test a `Range: bytes=0-99` request → 206.
   - Headers: `application/pdf`, `nosniff`, `Cache-Control: private, no-cache`, `ETag` = the file name.
   - No CSP sandbox (A1).
   - Limiter `books-files`.
