@@ -23,12 +23,14 @@ use App\Shared\Traits\IsPublishable;
 use Database\Factories\Modules\Courses\CourseFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection as BaseCollection;
 use Illuminate\Support\Facades\DB;
 use Laravel\Scout\Searchable;
 use stdClass;
@@ -722,6 +724,30 @@ class Course extends BaseModel
             // would still consume a result slot and leak its title in the count.
             'is_publicly_listed' => $this->isPubliclyListed(),
         ];
+    }
+
+    /**
+     * Loads what `isPubliclyListed()` reads for the whole batch, or an import
+     * pays about five queries per course. `creator.teacherProfile` keeps the
+     * bypass `publicListingBlockers()` asks for: a queued reindex runs under
+     * whatever workspace the worker last handled.
+     *
+     * @param  BaseCollection<int, Course>  $models
+     * @return BaseCollection<int, Course>
+     */
+    public function makeSearchableUsing(BaseCollection $models): BaseCollection
+    {
+        if ($models instanceof EloquentCollection) {
+            $models->load([
+                'workspace',
+                'teacherProfile',
+                'creator.teacherProfile' => fn ($query) => $query->withoutGlobalScope(WorkspaceScope::class),
+            ]);
+        }
+
+        self::primeCreatorTeaches($models);
+
+        return $models;
     }
 
     /**

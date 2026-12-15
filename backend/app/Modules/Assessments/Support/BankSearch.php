@@ -87,7 +87,8 @@ final class BankSearch
      */
     public function scout(string $term, array $filters = []): ScoutBuilder
     {
-        $builder = Question::search($term);
+        // The id alone comes back: Scout hydrates the rows from the database.
+        $builder = Question::search($term)->options(['attributesToRetrieve' => ['id']]);
 
         $workspaceId = app(WorkspaceContext::class)->id();
 
