@@ -187,11 +187,17 @@ export function StudentSignupForm({
    | The year decides the stage the school list is narrowed to and the tracks on
    | offer, so a new year clears the school picked for the old one and its track
    | — a preparatory school under a secondary year is a 422 waiting to happen.
-   | A typed name is the student's own words and stays.
+   | A name the student CHOSE to type stays; one typed only because the old
+   | year listed no school goes, or it would ride along unseen under a list.
    */
   const setYear = (slug: string) => {
     set("school_year_slug", slug);
-    setSchool((current) => ({ ...current, school_uuid: "", school_year_track_slug: "" }));
+    setSchool((current) => ({
+      ...current,
+      school_uuid: "",
+      school_year_track_slug: "",
+      school_name: current.typing ? current.school_name : "",
+    }));
   };
 
   const changeSchool = (next: SchoolValue) => {

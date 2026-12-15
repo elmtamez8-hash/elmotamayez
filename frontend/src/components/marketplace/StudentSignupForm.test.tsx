@@ -388,6 +388,24 @@ describe("StudentSignupForm — the school", () => {
     expect("school_uuid" in sent).toBe(false);
   });
 
+  it("drops a name typed only because the old year listed no school", () => {
+    registerStudent.mockReset();
+    registerStudent.mockReturnValueOnce(new Promise(() => {}));
+
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
+    toStepTwo(container);
+    // Year 1 (primary) lists no school, so the field starts as a text box.
+    pickYear("year-1");
+    fireEvent.change(container.querySelector("#school_name") as HTMLInputElement, { target: { value: "مدرسة قديمة" } });
+    pickYear("year-7");
+    expect(container.querySelector("#school_name")).toBeNull();
+
+    fireEvent.click(container.querySelector("#terms_accepted") as HTMLInputElement);
+    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+
+    expect("school_name" in registerStudent.mock.calls[0][0]).toBe(false);
+  });
+
   it("opens the field on a school refusal even when the list said nothing was required", async () => {
     const { ApiError } = await import("@/lib/api");
     const sentence = "اختر مدرستك أو اكتب اسمها.";
