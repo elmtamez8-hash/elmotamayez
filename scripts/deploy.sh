@@ -469,6 +469,44 @@ roll_service frontend
 echo "▸ رفعُ العمّال"
 $COMPOSE up -d --no-deps horizon scheduler reverb
 
+# ذاكرةُ الإعداداتِ والمساراتِ وفهرسُ Filament في حاويتَي `scheduler` و`horizon` أيضاً.
+# `warm_backend` يبنيها في `backend` وحدَه، و`bootstrap/cache` ليسَ مجلّداً مشترَكاً:
+# فكانَ المُجدوِلُ يُقلِعُ التطبيقَ كلَّه بلا ذاكرةٍ **كلَّ دقيقة** (`schedule:work`
+# يُطلِقُ `schedule:run` جديداً، و`opcache.enable_cli` مطفأ)، وكذلك كلُّ عاملٍ يُطلِقُه
+# Horizon. قِيسَ محليّاً: إقلاعُ النواةِ ~١٧٥٠ ← ~٧٠٠ مللي ثانية.
+# ⚠️ تُبنى **داخلَ كلِّ حاوية** لا في الصورة: البناءُ بلا `.env`، والذاكرةُ تُجمِّدُ بيئةَ
+# الحاويةِ نفسِها (`environment:` يختلفُ بينَ الخدمات). وبـ`-u www-data` للسببِ عندَ
+# `warm_backend`. وتبقى عبرَ `restart horizon scheduler` أدناه — الملفُّ في طبقةِ
+# الحاويةِ لا في مجلّدٍ — فيُقلِعُ العاملُ والمُجدوِلُ الطويلا العمرِ عليها.
+# ⛔ **فشلُها لا يُسقِطُ النشرة، ولا يتركُ ذاكرةً ناقصة.** الخلفيّةُ استُبدِلَت فعلاً، والخروجُ
+# هنا يتخطّى تأكيدَ الهجراتِ وإعادةَ تشغيلِ العمّالِ والفحصَ الأخير. فعندَ أيِّ خطوةٍ فاشلةٍ
+# تُمسَحُ الثلاثُ كلُّها ويعملُ العاملُ بلا ذاكرة — أي كما كانَ قبلَ هذا. والسلسلةُ بـ`&&`
+# لأنّ `set -e` لا يعملُ داخلَ دالّةٍ تُستدعى في شرطِ `if`.
+warm_worker() {
+    local svc=$1 c
+    c=$($COMPOSE ps -q "$svc" || true)
+    if [ -n "$c" ] \
+        && docker exec -u www-data "$c" php artisan config:clear >/dev/null \
+        && docker exec -u www-data "$c" php artisan config:cache >/dev/null \
+        && docker exec -u www-data "$c" php artisan route:cache >/dev/null \
+        && docker exec -u www-data "$c" php artisan filament:optimize-clear >/dev/null \
+        && docker exec -u www-data "$c" php artisan filament:optimize >/dev/null; then
+        echo "  ✓ $svc"
+        return 0
+    fi
+    echo "  ✗ $svc: تعذّرَ بناءُ الذاكرة — مُسِحَت ويعملُ بلا ذاكرة" >&2
+    if [ -n "$c" ]; then
+        docker exec -u www-data "$c" php artisan config:clear >/dev/null 2>&1 || true
+        docker exec -u www-data "$c" php artisan route:clear >/dev/null 2>&1 || true
+        docker exec -u www-data "$c" php artisan filament:optimize-clear >/dev/null 2>&1 || true
+    fi
+    return 0
+}
+
+echo "▸ ذاكرةُ الإعداداتِ في المُجدوِلِ والعامل"
+warm_worker scheduler
+warm_worker horizon
+
 # شبكةٌ لكلِّ ما سواها: قاعدةٌ أو Redis أو Meilisearch تغيّرَ تعريفُها، أو nginx
 # تغيّرَ تعريفُه، أو خدمةٌ كانت متوقّفة. وحينَ لا يتغيّرُ شيءٌ لا يفعلُ شيئاً — والحاوياتُ
 # التي استُبدِلَت أعلاه تعريفُها هو الحاليُّ فلا تُمَسّ.
