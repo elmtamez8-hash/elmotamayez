@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { GUARDIAN_PERMISSIONS } from "@/lib/notifications";
+
 import { AddChildForm } from "./AddChildForm";
 
 /*
@@ -69,6 +71,11 @@ describe("AddChildForm", () => {
     expect(Object.keys(post.mock.calls[0][1] as object).sort()).toEqual(
       ["permissions", "relation_type", "student_uuid"],
     );
+    // Every guardian permission, «الكتب» included — the same list `/family` sends.
+    expect((post.mock.calls[0][1] as { permissions: string[] }).permissions).toEqual(
+      GUARDIAN_PERMISSIONS.map((permission) => permission.key),
+    );
+    expect((post.mock.calls[0][1] as { permissions: string[] }).permissions).toContain("books");
     expect((post.mock.calls[0][1] as { student_uuid: string }).student_uuid).toBe(
       "9f1c2d3e-0000-4000-8000-000000000001",
     );

@@ -133,7 +133,11 @@ function panelScreens(): array
 
 function iconKey(mixed $icon): string
 {
-    return $icon instanceof BackedEnum ? (string) $icon->value : (string) $icon;
+    $key = $icon instanceof BackedEnum ? (string) $icon->value : (string) $icon;
+
+    // `Heroicon::OutlinedGlobeAlt` is `o-globe-alt` and a panel item names the same
+    // drawing `heroicon-o-globe-alt` — one icon, two spellings, and the menu drew it twice.
+    return str_starts_with($key, 'heroicon-') ? substr($key, strlen('heroicon-')) : $key;
 }
 
 // ─── الشكل ───────────────────────────────────────────────────────────────────

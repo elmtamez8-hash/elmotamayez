@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api, errorMessage, fieldErrors } from "@/lib/api";
 import type { ChildLink } from "@/lib/types";
-import { childLinkName } from "@/lib/notifications";
+import { childLinkName, GUARDIAN_PERMISSIONS } from "@/lib/notifications";
 import type { SchoolYearOption } from "@/lib/public-api";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Field";
@@ -67,7 +67,8 @@ export function AddChildForm({ schoolYears }: { schoolYears: SchoolYearOption[] 
       // screen is where any of it is taken away again.
       const common = {
         relation_type: "parent",
-        permissions: ["attendance", "payments", "schedule", "results", "academic_warnings", "messages"],
+        // The same list `/family` sends: a hand-written copy here missed «الكتب» (041).
+        permissions: GUARDIAN_PERMISSIONS.map((permission) => permission.key),
       };
 
       /*
