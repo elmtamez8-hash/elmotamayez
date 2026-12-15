@@ -163,7 +163,7 @@ Migration filenames are dated in this order (A8).
   - `student_profile` gains `school`, `school_year_track`, `school_required`, `school_country`, `school_suggestion`, read through `SchoolDirectory`.
   - A top-level `books_available`, read through `BookShelf`.
   - Mirror both in `F/lib/types.ts`.
-- [ ] T023 [P] [US1] `F/components/ui/Combobox.tsx` + test:
+- [X] T023 [P] [US1] `F/components/ui/Combobox.tsx` + test:
   - `role=combobox/listbox`, keyboard support, RTL, `@theme` tokens.
   - Search through `matchesSearch` (`lib/search-text.ts`).
   - `id` + `aria-invalid`.
