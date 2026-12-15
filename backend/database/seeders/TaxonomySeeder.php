@@ -6,6 +6,7 @@ namespace Database\Seeders;
 
 use App\Modules\Marketplace\Models\GradeLevel;
 use App\Modules\Marketplace\Models\SchoolYear;
+use App\Modules\Marketplace\Models\SchoolYearTrack;
 use App\Modules\Marketplace\Models\Subject;
 use App\Shared\Database\TranslatableColumns;
 use Illuminate\Database\Eloquent\Builder;
@@ -73,6 +74,7 @@ class TaxonomySeeder extends Seeder
         }
 
         $this->writeSchoolYears($overwrite);
+        $this->writeTracks($overwrite);
     }
 
     /**
@@ -111,6 +113,43 @@ class TaxonomySeeder extends Seeder
 
             $this->upsert(SchoolYear::query(), $overwrite, ['slug' => $slug], [
                 'grade_level_id' => $stages[$stageSlug],
+                'name' => $name,
+                'sort_order' => $order,
+                'is_active' => true,
+            ]);
+        }
+    }
+
+    /**
+     * Spec 041 · FR-023ب — the tracks a year splits into.
+     *
+     * ⚠️ GUARDED BY `hasTable` FOR THE REASON `writeSchoolYears()` IS: every
+     * taxonomy backfill dated before `create_school_year_tracks`
+     * (`2026_12_15_000100`) calls this method too, and must not write to a table
+     * that is not there yet. `2026_12_15_000200` calls it again once it is.
+     */
+    private function writeTracks(bool $overwrite): void
+    {
+        if (! Schema::hasTable('school_year_tracks')) {
+            return;
+        }
+
+        $years = SchoolYear::query()->pluck('id', 'slug');
+
+        foreach (self::TRACKS as [$yearSlug, $slug, $name, $order]) {
+            // ⚠️ THROWS RATHER THAN SKIPPING — the backfill runs once, so a
+            // skipped track is missing from the picker for the life of the
+            // deployment, silently.
+            if (! isset($years[$yearSlug])) {
+                throw new \RuntimeException(
+                    "TaxonomySeeder: track [{$slug}] names an unknown school year [{$yearSlug}].",
+                );
+            }
+
+            $this->upsert(SchoolYearTrack::query(), $overwrite, [
+                'school_year_id' => $years[$yearSlug],
+                'slug' => $slug,
+            ], [
                 'name' => $name,
                 'sort_order' => $order,
                 'is_active' => true,
@@ -208,5 +247,20 @@ class TaxonomySeeder extends Seeder
         ['year-11', 'الصف الحادي عشر', 'secondary', 120],
         ['year-12', 'الصف الثاني عشر', 'secondary', 130],
         ['university', 'المرحلة الجامعية', 'university', 140],
+    ];
+
+    /**
+     * The tracks inside a year, as `[year slug, track slug, name, order]`.
+     *
+     * Year 11 is where the Qatari secondary splits (owner, 2026-12-15). The
+     * slugs travel in the signup payload (`school_year_track_slug`) and in the
+     * seed keys of `SchoolsSeeder` (`qa-al-furqan:year-11:science`), so they are
+     * frozen once written, exactly as the year slugs above.
+     *
+     * @var list<array{0: string, 1: string, 2: string, 3: int}>
+     */
+    private const TRACKS = [
+        ['year-11', 'science', 'علمي', 10],
+        ['year-11', 'literary', 'أدبي', 20],
     ];
 }

@@ -24,22 +24,22 @@ description: "Task list for 041 — مدرسة الطالب وكتبه (revised 
 
 ## Phase 1: Setup
 
-- [ ] T001 Module skeleton:
+- [X] T001 Module skeleton:
   - `BM/SchoolsServiceProvider.php` (extends `App\Shared\Modules\Module`).
   - `BM/routes/api.php`.
   - `BM/Database/Migrations/`.
   - Add the module's migrations dir to `backend/phpstan.neon`.
-- [ ] T002 [P] `Permissions::SCHOOLS_MANAGE = 'schools.manage'` in `B/Tenancy/Support/Permissions.php`:
+- [X] T002 [P] `Permissions::SCHOOLS_MANAGE = 'schools.manage'` in `B/Tenancy/Support/Permissions.php`:
   - Add it to `all()`.
   - Keep it out of every role array in `RolePermissionMatrix`, with a comment beside `TAXONOMY_MANAGE`.
   - Give it an Arabic label wherever the other permissions have one.
-- [ ] T003 [P] Setting `schools.required_countries`, default `['QA']`:
+- [X] T003 [P] Setting `schools.required_countries`, default `['QA']`:
   - `backend/config/schools.php`.
   - `PlatformSettings::KEYS`.
   - `BM/Support/SchoolsSettings::requiredCountries()`.
   - A field on `ManagePlatformSettings` that flushes the `signup:` cache on save.
   - A backfill migration like `2026_09_28_000510`.
-- [ ] T004 [P] Upload limits (A2):
+- [X] T004 [P] Upload limits (A2):
   - New `backend/config/livewire.php` holding only `temporary_file_upload`: `disk => 'local'`, `rules => 'file|max:51200'`, `max_upload_time => 20`.
   - `docker/backend.Dockerfile:78-80`: `upload_max_filesize=55M`, `post_max_size=56M`.
   - `docs/gotchas/deploy-ops.md`: the reason, and that the rule applies to every `/admin` upload.
@@ -51,7 +51,7 @@ description: "Task list for 041 — مدرسة الطالب وكتبه (revised 
 
 Migration filenames are dated in this order (A8).
 
-- [ ] T005 Marketplace migration `create_school_year_tracks_table`:
+- [X] T005 Marketplace migration `create_school_year_tracks_table`:
   - Columns:
     - `school_year_id`: FK, restrictOnDelete.
     - `name`: json.
@@ -61,8 +61,8 @@ Migration filenames are dated in this order (A8).
   - Model `B/Marketplace/Models/SchoolYearTrack.php`: `HasUuid`, `HasTranslations(['name'])`, full `$fillable`.
   - `SchoolYear::tracks()`.
   - On saved: `MarketplaceCache::flush()`.
-- [ ] T006 `TaxonomySeeder`: «علمي/أدبي» tracks for `year-11` (guarded by `hasTable`). Add a Marketplace backfill migration calling `seedMissing()`, dated after T005.
-- [ ] T007 Schools migrations, dated after T006, per [data-model](data-model.md) **as amended by A8**:
+- [X] T006 `TaxonomySeeder`: «علمي/أدبي» tracks for `year-11` (guarded by `hasTable`). Add a Marketplace backfill migration calling `seedMissing()`, dated after T005.
+- [X] T007 Schools migrations, dated after T006, per [data-model](data-model.md) **as amended by A8**:
   - `schools`: `slug` nullable unique; `name` json.
   - `school_stage`: FK cascade.
   - `school_links`: `seed_key` nullable unique; `shows` string(16).
@@ -76,11 +76,11 @@ Migration filenames are dated in this order (A8).
   - `school_link_reports`: no uuid; `reporter_user_id` constrained to users, cascade; unique on `open_key`.
   - `school_teacher`: both FKs cascade.
   - `sort_order default(0)` everywhere.
-- [ ] T008 [P] Identity migration `add_school_to_student_profiles`:
+- [X] T008 [P] Identity migration `add_school_to_student_profiles`:
   - Columns `school_id` (indexed) and `school_year_track_id`.
   - `down()` drops the index in its own statement first.
   - Add both to `StudentProfile::$fillable`. **No `school()` relation** (A8).
-- [ ] T009 Models in `BM/Models/`:
+- [X] T009 Models in `BM/Models/`:
   - `School`: `stages()` through a pivot class `SchoolStage` whose saved/deleted events flush the cache; `scopeOfferedFor()`.
   - `SchoolLink`: `url()`.
   - `SchoolBook`: `file_path` hidden.
@@ -88,22 +88,22 @@ Migration filenames are dated in this order (A8).
   - `SchoolLinkReport`: no `HasUuid`.
   - String-backed enums `LinkShows` and `SuggestionStatus`.
   - The (أ)/(ب) note in each model's docblock.
-- [ ] T010 [P] Factories in `backend/database/factories/Modules/Schools/`, plus `Marketplace/SchoolYearTrackFactory`. School factories default to country `ZZ`, so tests don't collide with the 15 seeded QA schools.
-- [ ] T011 Policies (A3):
+- [X] T010 [P] Factories in `backend/database/factories/Modules/Schools/`, plus `Marketplace/SchoolYearTrackFactory`. School factories default to country `ZZ`, so tests don't collide with the 15 seeded QA schools.
+- [X] T011 Policies (A3):
   - `BM/Policies/{School,SchoolLink,SchoolBook,SchoolSuggestion,SchoolLinkReport}Policy.php`.
   - Each defines every method, and each one checks `SCHOOLS_MANAGE`: `viewAny`, `view`, `create`, `update`, `delete`, `deleteAny`, `forceDelete`, `forceDeleteAny`, `restore`, `restoreAny`, `reorder`.
   - Deleting a `School` or a `SchoolYearTrack` is always denied. The tracks get a new `SchoolYearTrackPolicy`, because `TaxonomyPolicy` has no `deleteAny`.
   - Register each one explicitly with `Gate::policy()`.
   - The student, guardian and teacher branches of `SchoolBookPolicy::view` are filled in US2, US6 and US7.
-- [ ] T012 `App\Shared\Contracts\SchoolDirectory` + `BM/Support/EloquentSchoolDirectory.php`:
+- [X] T012 `App\Shared\Contracts\SchoolDirectory` + `BM/Support/EloquentSchoolDirectory.php`:
   - `isOffered(uuid, country, stage)`
   - `suggest(User, name, country, stage)`
   - `describe(?schoolId, ?trackId)`
   - `required(?country)`
   - `requiredCountries()`
-- [ ] T013 [P] `SchoolYearDirectory`: add `id` and `grade_level_id` to each entry (A8). It stays `scoped()` and cached.
-- [ ] T014 [P] `BM/Support/SchoolNameNormalizer.php` (R7, plus stripping diacritics) and `T/Schools/SchoolNameNormalizerTest.php`.
-- [ ] T015 Seed:
+- [X] T013 [P] `SchoolYearDirectory`: add `id` and `grade_level_id` to each entry (A8). It stays `scoped()` and cached.
+- [X] T014 [P] `BM/Support/SchoolNameNormalizer.php` (R7, plus stripping diacritics) and `T/Schools/SchoolNameNormalizerTest.php`.
+- [X] T015 Seed:
   - `BM/Database/Seeders/SchoolsSeeder.php`, following the **final table** in seed-source.md (15 schools).
   - `run()` overwrites.
   - `seedMissing()`:
@@ -114,12 +114,12 @@ Migration filenames are dated in this order (A8).
   - A backfill migration dated after T007.
   - Called from `DatabaseSeeder`.
   - Tests already get it through `migrate:fresh` (the hook is `tests/TestCase.php:20`, not `Pest.php`).
-- [ ] T016 [P] `T/Schools/SchoolsSeederTest.php`:
+- [X] T016 [P] `T/Schools/SchoolsSeederTest.php`:
   - 15 schools.
   - Al-Furqan has 3 stages and 6 year links.
   - Shahaniya has 2 stage links.
   - A second `seedMissing()` keeps what an admin changed: a renamed school, an edited url, a deleted link, a detached stage.
-- [ ] T017 [P] `T/Analytics/PlatformReferenceAccessTest.php`, extended:
+- [X] T017 [P] `T/Analytics/PlatformReferenceAccessTest.php`, extended:
   - Finance staff are refused on every Schools resource and relation manager. Exercise the actual Livewire actions: list, create, edit, delete, bulk delete, inline column.
   - The super admin is allowed.
   - School and Track delete is refused even for the super admin, through the Livewire `DeleteAction`.

@@ -16,10 +16,12 @@ use App\Modules\Marketplace\Support\ListingPageSizes;
 use App\Modules\Marketplace\Support\MarketplaceCache;
 use App\Modules\Payments\Support\BillingSettings;
 use App\Modules\Payments\Support\TransferInstructions;
+use App\Modules\Schools\Support\SchoolsSettings;
 use App\Modules\Tenancy\Support\PlatformSettings;
 use App\Modules\Whiteboard\Support\WhiteboardSettings;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -101,6 +103,8 @@ class ManagePlatformSettings extends Page
             'session_idle_days' => PlatformSettings::get('auth.session_idle_days'),
             // `CommunitySettings` carries the fallback and the clamp.
             'prospect_message_cap' => CommunitySettings::prospectMessageCap(),
+            // `SchoolsSettings` carries the fallback and the clean-up.
+            'schools_required_countries' => SchoolsSettings::requiredCountries(),
             // Read through the class, so a list with no row yet shows the number it really uses.
             'page_size_store' => ListingPageSizes::store(),
             'page_size_courses' => ListingPageSizes::courses(),
@@ -267,6 +271,15 @@ class ManagePlatformSettings extends Page
                                 ->label('رسائل غير المشترك قبل أوّل ردّ من المدرّس')
                                 ->helperText('من لا يدرس عند المدرّس يرسل هذا العدد ثمّ ينتظر الردّ؛ الطالب ووليّ أمره يتشاركان العدد، وأوّل ردّ من فريق المدرّس يرفع الحدّ نهائياً.')
                                 ->integer()->minValue(1)->maxValue(50)->required(),
+                        ]),
+                    Section::make('المدارس')
+                        ->description('الدول التي يختار طلابها مدرستهم إلزاماً عند التسجيل.')
+                        ->schema([
+                            TagsInput::make('schools_required_countries')
+                                ->label('دول المدرسة الإجبارية')
+                                ->helperText('رمز الدولة بحرفين لاتينيين، مثل QA. الطالب من دولة خارج القائمة لا يُسأل عن مدرسته.')
+                                ->placeholder('QA')
+                                ->nestedRecursiveRules(['string', 'regex:/^[A-Za-z]{2}$/']),
                         ]),
                     Section::make('عدد العناصر في كل صفحة')
                         ->description('كم منتجاً أو كورساً أو مدرّساً أو تقييماً يظهر في الصفحة الواحدة قبل أرقام الصفحات.')
@@ -462,7 +475,16 @@ class ManagePlatformSettings extends Page
         foreach (array_keys(ListingPageSizes::FIELDS) as $list) {
             PlatformSettings::set(ListingPageSizes::key($list), ListingPageSizes::clamp((int) $data['page_size_'.$list]), $userId);
         }
-        // The cached course and teacher lists were built at the old size.
+        PlatformSettings::set(
+            'schools.required_countries',
+            array_values(array_unique(array_map(
+                static fn (mixed $code): string => strtoupper(trim((string) $code)),
+                (array) ($data['schools_required_countries'] ?? []),
+            ))),
+            $userId,
+        );
+        // The cached course and teacher lists were built at the old size, and
+        // `/signup/schools` carries the required countries just written.
         MarketplaceCache::flush();
         PlatformSettings::set('whiteboard.max_scene_bytes', (int) round((float) $data['whiteboard_max_scene_mb'] * self::BYTES_PER_MEGABYTE), $userId);
         PlatformSettings::set('whiteboard.max_board_bytes', (int) round((float) $data['whiteboard_max_board_mb'] * self::BYTES_PER_MEGABYTE), $userId);

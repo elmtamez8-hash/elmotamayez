@@ -30,6 +30,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonInterface|null $ownership_transferred_at
  * @property string|null $guardian_contact
  * @property int|null $region_id
+ * @property int|null $school_id
+ * @property int|null $school_year_track_id
  */
 class StudentProfile extends Model
 {
@@ -70,6 +72,14 @@ class StudentProfile extends Model
         | key with no exception and no log line.
         */
         'school_year_slug',
+        /*
+        | Spec 041 — the student's school and the track inside their year. In
+        | this list from their first day, for the reason above. ⚠️ AND NO
+        | `school()` RELATION (research A8): `schools` belongs to the Schools
+        | module, and a description is read through `SchoolDirectory::describe()`.
+        */
+        'school_id',
+        'school_year_track_id',
     ];
 
     /** @return array<string, mixed> */

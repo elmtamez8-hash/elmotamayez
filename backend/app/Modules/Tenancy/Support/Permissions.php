@@ -460,6 +460,19 @@ final class Permissions
      */
     public const TAXONOMY_MANAGE = 'taxonomy.manage';
 
+    /**
+     * Run the schools catalogue — schools and their stages, their book links and
+     * PDF books, the year tracks, the general links, the students' school
+     * suggestions and the broken-link reports (spec 041 · research R2/A3).
+     *
+     * ⚠️ PLATFORM-LEVEL, AND IN NO ROLE ARRAY AT ALL. These rows carry no
+     * workspace_id (constitution §I, kind ب): there is one «الفرقان» for the
+     * product, and a teacher editing it would edit every student's shelf. Not
+     * even a platform role holds it — the super admin reaches it through `all()`
+     * and `Gate::before`, and a finance or compliance officer is refused.
+     */
+    public const SCHOOLS_MANAGE = 'schools.manage';
+
     /** Define and price the rewards in one's own shop. The teacher's own store. */
     public const REWARDS_MANAGE = 'rewards.manage';
 
@@ -681,6 +694,9 @@ final class Permissions
             // and every check fails — for the super admin too.
             self::GAMIFICATION_CATALOG_MANAGE,
             self::TAXONOMY_MANAGE,
+            // Spec 041. In no role array — the super admin alone — and it must be
+            // here or the permission row is never seeded.
+            self::SCHOOLS_MANAGE,
             self::REWARDS_MANAGE,
             self::REDEMPTIONS_FULFILL,
             self::PROGRESS_VIEW_STUDENT,

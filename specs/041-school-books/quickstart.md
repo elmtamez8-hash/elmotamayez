@@ -3,6 +3,7 @@
 ## Prerequisites
 - `cd backend && php artisan migrate`. استخدم `migrate` بس، من غير `fresh`، علشان بيانات الجهاز المحلي تفضل زي ما هي. والـ backfill بيضيف المدارس الـ ١٥ ومسارات الحادي عشر.
 - السيرفرات: `php artisan serve` و`npm run dev`.
+  - ⚠️ `php artisan serve` بيستخدم `php.ini` بتاع الجهاز نفسه، مش اللي في `docker/backend.Dockerfile`. فعلشان ترفع كتاب PDF أكبر من ٢ ميغا (أو أي حد مكتوب في ملف الجهاز) محليًا، لازم `upload_max_filesize` يبقى `55M` و`post_max_size` يبقى `56M` في `php.ini` بتاع الجهاز (`php --ini` بيقولك هو فين). غير كده الرفع هيفشل قبل ما يوصل لـ Livewire.
 
 ## الاختبارات (مش الحزمة كلها؛ الحزمة الكاملة بتشتغل على GitHub)
 - `php vendor/bin/pest tests/Feature/Schools`

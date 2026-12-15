@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Modules\Schools\Database\Seeders\SchoolsSeeder;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
@@ -56,6 +57,11 @@ class DatabaseSeeder extends Seeder
             // the FIRST teacher on the platform could never apply. Unconditional
             // here, for the same reason the four catalogues above it are.
             TaxonomySeeder::class,
+            // Spec 041 · FR-022 — the Qatari schools and their book links. After
+            // the taxonomy: it names stages, years and tracks and throws on any
+            // it cannot find. Unconditional, for the reason the catalogues above
+            // are: a required signup field with nothing to pick is a closed door.
+            SchoolsSeeder::class,
         ]);
 
         // Only seed the super-admin in non-production environments.

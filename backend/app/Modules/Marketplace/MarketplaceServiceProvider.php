@@ -16,8 +16,10 @@ use App\Modules\Marketplace\Listeners\UnlistDepartedTeacher;
 use App\Modules\Marketplace\Models\GradeLevel;
 use App\Modules\Marketplace\Models\Region;
 use App\Modules\Marketplace\Models\SchoolYear;
+use App\Modules\Marketplace\Models\SchoolYearTrack;
 use App\Modules\Marketplace\Models\Subject;
 use App\Modules\Marketplace\Models\TeacherProfile;
+use App\Modules\Marketplace\Policies\SchoolYearTrackPolicy;
 use App\Modules\Marketplace\Policies\TaxonomyPolicy;
 use App\Modules\Marketplace\Support\MarketplaceCache;
 use App\Modules\Marketplace\Support\MarketplacePersonalData;
@@ -93,6 +95,10 @@ class MarketplaceServiceProvider extends Module
         // itself shipped in 009 declared, seeded and read by NO file, and a
         // guesser that fails open is what makes that invisible.
         Gate::policy(SchoolYear::class, TaxonomyPolicy::class);
+        // Spec 041 · A3 — the tracks inside a year get a policy of their own,
+        // with every method spelled out: `TaxonomyPolicy` has no `deleteAny`, and
+        // Filament v5 reads a missing method as «allow».
+        Gate::policy(SchoolYearTrack::class, SchoolYearTrackPolicy::class);
 
         /*
         | The same seam the renamed teacher uses below, for the same reason.
@@ -117,6 +123,9 @@ class MarketplaceServiceProvider extends Module
         // NEXT request, not after the TTL: an operator who adds one and reloads
         // must see it, or the save reads as one that did not take.
         SchoolYear::saved(fn () => MarketplaceCache::flush());
+        // Spec 041 — the fifth. The tracks ride on `/signup/school-years`, so a
+        // track added or retired from the panel must reach the next request.
+        SchoolYearTrack::saved(fn () => MarketplaceCache::flush());
 
         // Laravel only auto-discovers commands under app/Console/Commands, and a
         // module keeps its own; registering here is the module's job.

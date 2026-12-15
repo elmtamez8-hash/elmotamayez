@@ -66,6 +66,9 @@ final class PermissionLabels
         'chat' => 'محادثات الطلاب',
         // Spec 011.
         'plans' => 'باقات الاشتراك',
+        // Spec 041. Platform-level, so it never reaches the role screen — the
+        // label is for wherever a permission name is printed.
+        'schools' => 'المدارس وكتبها',
     ];
 
     /** @var array<string, string> */
