@@ -34,7 +34,7 @@ class RejectSchoolSuggestion extends Action
         $reason = $reason === '' ? null : $reason;
 
         if ($reason !== null && mb_strlen($reason) > 500) {
-            throw new DomainException('سبب الرفض ٥٠٠ حرف على الأكثر.');
+            throw new DomainException('سبب الرفض 500 حرف على الأكثر.');
         }
 
         $students = DB::transaction(function () use ($reviewer, $suggestionIds, $reason): array {

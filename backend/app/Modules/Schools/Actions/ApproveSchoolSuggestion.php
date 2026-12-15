@@ -47,14 +47,14 @@ class ApproveSchoolSuggestion extends Action
         $name = trim((string) preg_replace('/\s+/u', ' ', $name));
 
         if ($name === '' || mb_strlen($name) > 120) {
-            throw new DomainException('اكتب اسم المدرسة (١٢٠ حرفاً على الأكثر).');
+            throw new DomainException('اكتب اسم المدرسة (120 حرفاً على الأكثر).');
         }
 
         $result = DB::transaction(function () use ($reviewer, $suggestionIds, $name, $stageSlugs): array {
             $group = SuggestionGroups::groupOf($suggestionIds);
 
             $stageIds = $this->stageIds($stageSlugs, $group['stage_slug']);
-            $this->refuseDuplicate($name, $group['country']);
+            $this->refuseDuplicate($name, $group['country'], $group['stage_slug']);
 
             $school = School::query()->create([
                 'name' => $name,
@@ -118,7 +118,7 @@ class ApproveSchoolSuggestion extends Action
      * NORMALISED COLUMN BESIDE IT. A country holds tens of schools, not
      * thousands, so reading its names is cheaper than a column kept in step.
      */
-    private function refuseDuplicate(string $name, string $country): void
+    private function refuseDuplicate(string $name, string $country, string $stageSlug): void
     {
         $key = SchoolNameNormalizer::normalize($name);
 
@@ -127,8 +127,23 @@ class ApproveSchoolSuggestion extends Action
             ->get(['id', 'name'])
             ->first(fn (School $school): bool => SchoolNameNormalizer::normalize($school->name) === $key);
 
-        if ($existing !== null) {
-            throw new DomainException("توجد مدرسة بهذا الاسم في القائمة («{$existing->name}»). استخدم «دمج» لربط الطلاب بها.");
+        if ($existing === null) {
+            return;
         }
+
+        /*
+        | ⚠️ «دمج» IS OFFERED ONLY WHERE IT WOULD BE ACCEPTED. The merge takes a
+        | school the students could pick (`offeredFor()`), so a match that is
+        | hidden or does not serve the group's stage is named as such — a
+        | sentence pointing at a button that refuses is a dead end.
+        */
+        $mergeable = School::query()
+            ->whereKey($existing->getKey())
+            ->offeredFor($country, $stageSlug)
+            ->exists();
+
+        throw new DomainException($mergeable
+            ? "توجد مدرسة بهذا الاسم في القائمة («{$existing->name}»). استخدم «دمج» لربط الطلاب بها."
+            : "توجد مدرسة بهذا الاسم («{$existing->name}»)، لكنها مخفية أو لا تقدّم مرحلة هؤلاء الطلاب، فلا يمكن الدمج فيها الآن. أظهرها أو أضف المرحلة إليها أولاً، أو ارفض الاقتراح.");
     }
 }
