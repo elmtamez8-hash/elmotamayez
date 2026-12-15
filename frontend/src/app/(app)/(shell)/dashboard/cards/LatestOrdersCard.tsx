@@ -36,7 +36,7 @@ export function LatestOrdersCard() {
     setError(null);
 
     api
-      .get<{ data: Order[] }>("/orders")
+      .get<{ data: Order[] }>("/orders?per_page=3")
       .then((result) => setOrders(result.data ?? []))
       .catch((err) => setError(userMessage(err)))
       .finally(() => setLoading(false));
