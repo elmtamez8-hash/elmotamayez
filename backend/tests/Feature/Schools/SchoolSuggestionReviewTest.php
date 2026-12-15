@@ -14,6 +14,7 @@ use App\Modules\Schools\Filament\Resources\SchoolSuggestionResource;
 use App\Modules\Schools\Filament\Resources\SchoolSuggestionResource\Pages\ListSchoolSuggestions;
 use App\Modules\Schools\Models\School;
 use App\Modules\Schools\Models\SchoolSuggestion;
+use App\Modules\Schools\Support\SchoolNameNormalizer;
 use App\Modules\Schools\Support\SuggestionGroups;
 use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Contracts\SchoolDirectory;
@@ -90,7 +91,8 @@ function reviewSchoolOf(User $student): ?int
 function reviewGroupIds(string $name = 'الوكرة', string $stage = 'preparatory'): array
 {
     $row = new SchoolSuggestion;
-    $row->forceFill(['normalized_name' => $name, 'stage_slug' => $stage, 'country' => 'ZZ']);
+    // Normalised here, so a caller writes the name as a person would («الوكرة», not «الوكره»).
+    $row->forceFill(['normalized_name' => SchoolNameNormalizer::normalize($name), 'stage_slug' => $stage, 'country' => 'ZZ']);
 
     return SuggestionGroups::pendingIdsOf($row);
 }
@@ -257,14 +259,30 @@ it('merges a group into a listed school and creates none', function (): void {
         ->and(reviewNotified())->toBe([(int) $student->getKey()]);
 });
 
-it('refuses a merge into a school the students could not have picked', function (): void {
-    $primaryOnly = School::factory()->withStages('primary')->create();
+it('merges into a school of another stage and gives it the students\' stage (owner decision 2026-12-15)', function (): void {
+    // «الوكرة» serves primary only; preparatory students suggest it by name.
+    $wakra = School::factory()->withStages('primary')->create(['name' => 'الوكرة']);
     $student = reviewStudent();
     reviewSuggest($student, 'الوكرة');
 
-    expect(fn () => app(MergeSchoolSuggestion::class)
-        ->handle($this->admin, reviewGroupIds(), (string) $primaryOnly->uuid))
-        ->toThrow(DomainException::class);
+    app(MergeSchoolSuggestion::class)->handle($this->admin, reviewGroupIds(), (string) $wakra->uuid);
+
+    expect(reviewSchoolOf($student))->toBe((int) $wakra->getKey())
+        ->and($wakra->stages()->pluck('grade_levels.slug')->sort()->values()->all())->toBe(['preparatory', 'primary'])
+        ->and(SchoolSuggestion::query()->sole()->status)->toBe(SuggestionStatus::Merged);
+});
+
+it('refuses a merge into a hidden school or one of another country', function (): void {
+    $hidden = School::factory()->withStages('preparatory')->create(['is_active' => false]);
+    $abroad = School::factory()->withStages('preparatory')->create(['country' => 'YY']);
+    $student = reviewStudent();
+    reviewSuggest($student, 'الوكرة');
+
+    foreach ([$hidden, $abroad] as $target) {
+        expect(fn () => app(MergeSchoolSuggestion::class)
+            ->handle($this->admin, reviewGroupIds(), (string) $target->uuid))
+            ->toThrow(DomainException::class);
+    }
 
     expect(reviewSchoolOf($student))->toBeNull()
         ->and(SchoolSuggestion::query()->sole()->status)->toBe(SuggestionStatus::Pending);

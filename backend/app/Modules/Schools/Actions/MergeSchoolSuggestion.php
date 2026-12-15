@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Schools\Actions;
 
 use App\Models\User;
+use App\Modules\Marketplace\Models\GradeLevel;
+use App\Modules\Marketplace\Support\MarketplaceCache;
 use App\Modules\Schools\Enums\SuggestionStatus;
 use App\Modules\Schools\Events\SchoolSuggestionsDecided;
 use App\Modules\Schools\Models\School;
@@ -17,12 +19,15 @@ use Illuminate\Support\Facades\DB;
  * «دمج» — the typed-in name was a listed school spelt another way, so the group
  * is linked to that school and no school is created (spec 041 · US3-3).
  *
- * ⚠️ THE TARGET IS READ HERE, INSIDE THE TRANSACTION, THROUGH THE SIGNUP
- * PREDICATE (`School::offeredFor()`), NEVER TRUSTED FROM THE FORM. A school of
- * another country, a hidden one, or one that does not serve the group's stage
- * is a school the student could not have picked themselves — the same rule the
- * signup door asks, so the merge cannot link a student where the list would
- * not. The screen's options are built from the same predicate.
+ * ⚠️ THE TARGET IS READ HERE, INSIDE THE TRANSACTION, NEVER TRUSTED FROM THE
+ * FORM: a visible school in the students' own country. A school of another
+ * country, or a hidden one, is refused.
+ *
+ * ⚠️ AND A TARGET THAT DOES NOT SERVE THE GROUP'S STAGE GAINS IT HERE (owner
+ * decision 2026-12-15). One name is one school with several stages, so «الوكرة»
+ * approved for preparatory and later suggested by secondary students is the
+ * same school: without this, approve refuses the duplicate name and merge
+ * refuses the stage, and the only button left is «رفض».
  */
 class MergeSchoolSuggestion extends Action
 {
@@ -36,11 +41,23 @@ class MergeSchoolSuggestion extends Action
 
             $school = School::query()
                 ->where('uuid', $schoolUuid)
-                ->offeredFor($group['country'], $group['stage_slug'])
+                ->where('is_active', true)
+                ->where('country', strtoupper($group['country']))
                 ->first();
 
             if ($school === null) {
-                throw new DomainException('اختر مدرسة ظاهرة من القائمة، في دولة الطلاب نفسها، وتقدّم مرحلتهم.');
+                throw new DomainException('اختر مدرسة ظاهرة من القائمة، في دولة الطلاب نفسها.');
+            }
+
+            if (! $school->stages()->where('grade_levels.slug', $group['stage_slug'])->exists()) {
+                $stageId = GradeLevel::query()->where('slug', $group['stage_slug'])->where('is_active', true)->value('id');
+
+                if ($stageId === null) {
+                    throw new DomainException('مرحلة الطلاب غير متاحة.');
+                }
+
+                // Through the relation, so `SchoolStage` fires its own flush.
+                $school->stages()->attach((int) $stageId);
             }
 
             $linked = SuggestionGroups::link($group['ids'], (int) $school->getKey());
@@ -52,6 +69,7 @@ class MergeSchoolSuggestion extends Action
         /** @var School $school */
         [$school, $linked] = $result;
 
+        MarketplaceCache::flush();
         SchoolSuggestionsDecided::dispatch(SuggestionStatus::Merged, $linked, $school->name);
 
         return $school;

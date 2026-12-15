@@ -217,8 +217,11 @@ class SchoolSuggestionResource extends Resource implements AwaitsDecision
             ->schema([
                 Select::make('school')->label('المدرسة الموجودة')->required()->searchable()
                     // The Action's own predicate, so the list offers nothing it refuses.
+                    // Any stage: a school that lacks the group's stage gains it.
+                    ->helperText('لو المدرسة لا تقدّم مرحلة هؤلاء الطلاب، تُضاف المرحلة إليها.')
                     ->options(fn (SchoolSuggestion $record): array => School::query()
-                        ->offeredFor($record->country, $record->stage_slug)
+                        ->where('is_active', true)
+                        ->where('country', strtoupper($record->country))
                         ->orderBy('sort_order')
                         ->orderBy('id')
                         ->get(['id', 'uuid', 'name'])
