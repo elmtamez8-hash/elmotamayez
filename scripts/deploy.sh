@@ -440,11 +440,16 @@ warm_backend() {
 
 DOMAIN_NAME=$(sed -n 's/^DOMAIN=//p' docker/.env | head -1)
 
+# ⛔ **عبرَ nginx هذا الخادمِ مباشرةً (`--resolve … :127.0.0.1`)، لا عبرَ Cloudflare.** الاسمُ
+# يُحلُّ إلى Cloudflare، فكانَ الطلبُ يخرجُ من الخادمِ ويعودُ إليه، وذلك الطريقُ وحدَه يعلقُ:
+# قِيسَ في 2026-12-15 عشرَ مرّات — عبرَ Cloudflare ٠٠٠ مرّةً و٢٣ و٣٠ و١٢ ثانية، ومباشرةً
+# كلُّها ٢٠٠ في ٠٫٠٧ ثانية. فأُعيدَت ثلاثُ نشراتٍ سليمةٍ إلى القديمة. والفحصُ يسألُ عن
+# الحاويةِ الجديدة، لا عن الطريقِ إلى Cloudflare؛ وTLS وnginx ما زالا في الطريق.
 # يطلبُ كلَّ مسارٍ من الموقعِ الحقيقيّ (عبرَ nginx وTLS) ويفشلُ إن ردَّ أحدُها بغيرِ 2xx/3xx.
 smoke() {
     local path code failed=0
     for path in "$@"; do
-        code=$(curl -s -o /dev/null -w "%{http_code}" -m 30 "https://${DOMAIN_NAME}${path}" || echo 000)
+        code=$(curl -s -o /dev/null -w "%{http_code}" -m 30 --resolve "${DOMAIN_NAME}:443:127.0.0.1" "https://${DOMAIN_NAME}${path}" || echo 000)
         case "$code" in
             2*|3*) printf '    ✓ %-28s %s\n' "$path" "$code" ;;
             *)     printf '    ✗ %-28s %s\n' "$path" "$code"; failed=1 ;;
