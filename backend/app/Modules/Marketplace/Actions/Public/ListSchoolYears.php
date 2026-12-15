@@ -24,21 +24,29 @@ use Illuminate\Support\Facades\DB;
  */
 class ListSchoolYears extends Action
 {
-    /** @return list<array{slug: string, name: string, grade_level_slug: string}> */
+    /** @return list<array{slug: string, name: string, grade_level_slug: string, tracks: list<array{slug: string, name: string}>}> */
     public function handle(): array
     {
-        /** @var list<array{slug: string, name: string, grade_level_slug: string}> */
+        /** @var list<array{slug: string, name: string, grade_level_slug: string, tracks: list<array{slug: string, name: string}>}> */
         return Cache::remember(
             // `signup:` prefix — see ListSignupTaxonomy for why the flat key
-            // namespace makes it mandatory.
-            MarketplaceCache::key('signup:school-years'),
+            // namespace makes it mandatory. ⚠️ `:v2` because spec 041 changed
+            // the entry's SHAPE (`tracks`): an entry cached by the previous
+            // release would otherwise serve years with no tracks until its TTL.
+            MarketplaceCache::key('signup:school-years:v2'),
             MarketplaceCache::ttl(),
             fn (): array => SchoolYear::query()
                 ->activelyOffered()
                 ->join('grade_levels', 'grade_levels.id', '=', 'school_years.grade_level_id')
+                // Active tracks only, in their own order (spec 041 · T019).
+                ->with(['tracks' => fn ($tracks) => $tracks->where('is_active', true)])
                 ->orderBy('school_years.sort_order')
                 ->orderBy('school_years.id')
                 ->get([
+                    // ⚠️ SELECTED FOR THE EAGER LOAD AND NEVER PUBLISHED: without
+                    // the key `->with('tracks')` matches nothing and every year
+                    // reads as having no tracks. The map below drops it.
+                    'school_years.id as id',
                     'school_years.slug as slug',
                     'school_years.name as name',
                     DB::raw('grade_levels.slug as grade_level_slug'),
@@ -47,8 +55,21 @@ class ListSchoolYears extends Action
                     'slug' => (string) $year->getAttribute('slug'),
                     'name' => (string) $year->getAttribute('name'),
                     'grade_level_slug' => (string) $year->getAttribute('grade_level_slug'),
+                    'tracks' => self::tracksOf($year),
                 ])
                 ->all(),
         );
+    }
+
+    /** @return list<array{slug: string, name: string}> */
+    private static function tracksOf(SchoolYear $year): array
+    {
+        $tracks = [];
+
+        foreach ($year->tracks as $track) {
+            $tracks[] = ['slug' => $track->slug, 'name' => $track->name];
+        }
+
+        return $tracks;
     }
 }

@@ -133,19 +133,19 @@ Migration filenames are dated in this order (A8).
 
 **Independent test**: a QA student in `year-8` sees preparatory schools only and can't sign up without a school; EG stores nothing; the page still renders when the schools route fails.
 
-- [ ] T018 [US1] `GET /signup/schools`:
+- [X] T018 [US1] `GET /signup/schools`:
   - `BM/Actions/Public/ListSignupSchools.php` returns `{required_countries, schools: [{uuid, name, country, stages: [slug]}]}`.
     - It selects `id` so the eager load works.
     - It's cached under `MarketplaceCache::key('signup:schools')`.
   - `SignupSchoolsController`, behind `throttle:public`.
   - A `PublicFieldAllowlist` entry, with the reason for exposing `uuid` written beside it.
   - A case in `T/Marketplace/SignupTaxonomyExposureTest.php` (A6).
-- [ ] T019 [US1] `ListSchoolYears`:
+- [X] T019 [US1] `ListSchoolYears`:
   - Select `school_years.id`, and drop it from the output.
   - Add `tracks: [{slug, name}]`, active tracks only.
   - Extend `PublicFieldAllowlist::SIGNUP_TAXONOMY` with `tracks`.
   - Test: `year-11` has 2 tracks.
-- [ ] T020 [US1] Signup backend (A6):
+- [X] T020 [US1] Signup backend (A6):
   - `RegisterStudentRequest`:
     - New fields: `school_uuid`, `school_name` (2–120), `school_year_track_slug`.
     - One of the two school fields is required when `SchoolDirectory::required(country)`; each prohibits the other.
@@ -154,12 +154,12 @@ Migration filenames are dated in this order (A8).
     - Arabic attribute names.
   - `RegisterStudentData`.
   - `RegisterStudent::handle()` wrapped in one `DB::transaction` (user, profile, suggestion).
-- [ ] T021 [US1] `BM/Actions/SuggestSchool.php`, in one transaction:
+- [X] T021 [US1] `BM/Actions/SuggestSchool.php`, in one transaction:
   - Deletes the student's pending suggestion.
   - Inserts the new one.
   - Nulls `student_profiles.school_id`.
   - Catches `UniqueConstraintViolationException` on a double submit.
-- [ ] T022 [US1] `UserResource` (A6, A4):
+- [X] T022 [US1] `UserResource` (A6, A4):
   - `student_profile` gains `school`, `school_year_track`, `school_required`, `school_country`, `school_suggestion`, read through `SchoolDirectory`.
   - A top-level `books_available`, read through `BookShelf`.
   - Mirror both in `F/lib/types.ts`.
@@ -168,13 +168,13 @@ Migration filenames are dated in this order (A8).
   - Search through `matchesSearch` (`lib/search-text.ts`).
   - `id` + `aria-invalid`.
   - An `emptyAction` slot.
-- [ ] T024 [US1] `F/components/schools/SchoolField.tsx`:
+- [X] T024 [US1] `F/components/schools/SchoolField.tsx`:
   - Props: the schools, `gradeLevelSlug`, `country`, the tracks.
   - Filters the schools by country and stage.
   - Switches to a text input for a typed name.
   - Renders the track `Select`.
   - Shows the `school_uuid`, `school_name` and `school_year_track_slug` errors in either mode.
-- [ ] T025 [US1] Signup frontend:
+- [X] T025 [US1] Signup frontend:
   - `F/lib/public-api.ts`: `schools()`, and `tracks?` on the `SchoolYearOption` type.
   - `F/app/(public)/signup/student/page.tsx`: when the schools call fails, fall back to `{required_countries: [], schools: []}`.
   - `StudentSignupForm.tsx`:
@@ -183,19 +183,19 @@ Migration filenames are dated in this order (A8).
     - `changeDial` clears them for a country that isn't required.
     - Any `school_*` error opens the field.
     - An error on a field that isn't rendered falls back to the banner.
-- [ ] T026 [P] [US1] `T/Identity/RegisterStudentSchoolTest.php`:
+- [X] T026 [P] [US1] `T/Identity/RegisterStudentSchoolTest.php`:
   - QA with a school → stored. QA without one → 422.
   - A hidden school, a school of another stage, or a school in another country → 422.
   - EG with a school → stored as null.
   - Track required, or a track from another year → 422.
   - `school_name` creates a pending suggestion, and a failure there rolls back the whole account.
   - The new `/auth/me` fields.
-- [ ] T027 [P] [US1] `T/Schools/SignupSchoolsTest.php`:
+- [X] T027 [P] [US1] `T/Schools/SignupSchoolsTest.php`:
   - The payload shape.
   - Hidden schools and inactive stages are excluded.
   - The cache is flushed when a school is saved, **and when its stages are synced** (through the panel).
   - Door = screen: every uuid listed for a stage passes the request rule.
-- [ ] T028 [P] [US1] Update the **existing** `F/components/marketplace/StudentSignupForm.test.tsx`:
+- [X] T028 [P] [US1] Update the **existing** `F/components/marketplace/StudentSignupForm.test.tsx`:
   - Every render passes schools.
   - The invite-code tests use a non-required dial code, or pick a school.
   - New cases:
@@ -491,7 +491,7 @@ Migration filenames are dated in this order (A8).
 
 ## Phase 10: Polish
 
-- [ ] T069 Personal data (A9):
+- [X] T069 Personal data (A9):
   - `IdentityPersonalData`, new category `student_school`:
     - Export the school and track names.
     - `erase()` nulls both columns.

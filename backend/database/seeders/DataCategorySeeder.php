@@ -948,6 +948,77 @@ class DataCategorySeeder extends Seeder
                 'erasure_mode' => ErasureMode::Anonymise,
             ],
 
+            // ── Schools (spec 041 · A9) ───────────────────────────────
+            /*
+            | ⚠️ `student_school` IS IDENTITY'S, NOT SCHOOLS': the two columns sit
+            | on `student_profiles`, and `IdentityPersonalData` clears them with
+            | the rest of the profile. Its erasure mode is therefore `Anonymise`
+            | like every Identity category — one `Delete` among them and
+            | `ExecuteDataErasure::modeFor()` falls back to `Retain` for the whole
+            | module, erasing no student at all (`ErasureModeAgreementTest`).
+            */
+            [
+                'key' => 'student_school',
+                'subject_roles' => ['student'],
+                'label' => 'مدرستك ومسارك الدراسي',
+                'purpose' => 'لنعرضَ لك كتبَ مدرستِك وصفِّك ومسارِك.',
+                'audience' => 'الطالب · وليّ أمره · إدارة المنصّة',
+                'is_required' => true,
+                'owning_module' => 'identity',
+                'table_name' => 'student_profiles',
+                'column_name' => 'school_id',
+                // Held while the account is: it is a fact about the student
+                // today, and the profile row it sits on has no age of its own.
+                'retain_days' => null,
+                'expiry_behaviour' => null,
+                'erasure_mode' => ErasureMode::Anonymise,
+            ],
+            [
+                'key' => 'school_suggestion',
+                'subject_roles' => ['student'],
+                'label' => 'أسماء المدارس التي اقترحتَها',
+                'purpose' => 'لنضيفَ مدرستَك إلى القائمة إن لم تكن فيها.',
+                'audience' => 'إدارة المنصّة',
+                'is_required' => false,
+                'owning_module' => 'schools',
+                'table_name' => 'school_suggestions',
+                'column_name' => 'student_user_id',
+                // A year after the DECISION; a pending one never ages out.
+                'retain_days' => 365,
+                'expiry_behaviour' => ExpiryBehaviour::Delete->value,
+                'erasure_mode' => ErasureMode::Delete,
+            ],
+            [
+                'key' => 'broken_link_report',
+                'subject_roles' => ['student', 'parent', 'teacher'],
+                'label' => 'بلاغاتك عن روابط كتب لا تعمل',
+                'purpose' => 'لنُصلحَ الرابطَ المعطَّل.',
+                'audience' => 'إدارة المنصّة',
+                'is_required' => false,
+                'owning_module' => 'schools',
+                'table_name' => 'school_link_reports',
+                'column_name' => 'reporter_user_id',
+                // A year after it was RESOLVED; an open report never ages out.
+                'retain_days' => 365,
+                'expiry_behaviour' => ExpiryBehaviour::Delete->value,
+                'erasure_mode' => ErasureMode::Delete,
+            ],
+            [
+                'key' => 'teacher_school',
+                'subject_roles' => ['teacher'],
+                'label' => 'المدارس التي تدرّس فيها',
+                'purpose' => 'لنعرضَ لك كتبَ مدارسِك في مراحلِك.',
+                'audience' => 'المدرّس وحدَه · إدارة المنصّة',
+                'is_required' => false,
+                'owning_module' => 'schools',
+                'table_name' => 'school_teacher',
+                'column_name' => 'teacher_profile_id',
+                // Held while the teacher keeps it; they remove it themselves.
+                'retain_days' => null,
+                'expiry_behaviour' => null,
+                'erasure_mode' => ErasureMode::Delete,
+            ],
+
             // ── Analytics (spec 011 · US6) ────────────────────────────
             /*
             | ⚠️ ONE ROW FOR ONE TABLE, AND IT IS WHAT TAKES `Analytics` OFF

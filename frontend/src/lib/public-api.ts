@@ -33,6 +33,33 @@ export type SchoolYearOption = {
   slug: string;
   name: string;
   grade_level_slug: string;
+  /**
+   * Spec 041 — the «علمي/أدبي» split inside the year, `[]` for a year with
+   * none. Optional because a test fixture or an older cached answer may omit it.
+   */
+  tracks?: SchoolYearTrackOption[];
+};
+
+/** A track inside one school year, posted back as `school_year_track_slug`. */
+export type SchoolYearTrackOption = { slug: string; name: string };
+
+/** One school a student may pick (spec 041 · `GET /signup/schools`). */
+export type SignupSchool = {
+  uuid: string;
+  name: string;
+  country: string;
+  /** The broad stages it is offered for — matched against the year's `grade_level_slug`. */
+  stages: string[];
+};
+
+/**
+ * The picker's whole answer. `required_countries` is where the school is
+ * required — the form reads it from here, never from a country written into
+ * the frontend, so the platform setting changes the form with no deploy.
+ */
+export type SignupSchools = {
+  required_countries: string[];
+  schools: SignupSchool[];
 };
 
 export type TeacherCard = {
@@ -627,6 +654,10 @@ export const publicApi = {
   signupGradeLevels: () => get<Taxonomy[]>("/signup/grade-levels"),
 
   schoolYears: () => get<SchoolYearOption[]>("/signup/school-years"),
+
+  // Spec 041 — the school picker. The page catches a failure on its own and
+  // falls back to an empty list: a student can still type their school's name.
+  schools: () => get<SignupSchools>("/signup/schools"),
 
   teachers: (params: Record<string, string | undefined>) =>
     get<Paginated<TeacherCard>>("/marketplace/teachers", params),

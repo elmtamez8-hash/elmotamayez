@@ -12,6 +12,7 @@ use App\Modules\Identity\Models\ParentStudentRelation;
 use App\Modules\Identity\Models\Referral;
 use App\Modules\Identity\Models\ReferralCode;
 use App\Shared\Contracts\PersonalDataOwner;
+use App\Shared\Contracts\SchoolDirectory;
 use App\Shared\Data\DataSubject;
 use App\Shared\Support\ErasureMode;
 use App\Shared\Support\ExpiryBehaviour;
@@ -57,6 +58,8 @@ class IdentityPersonalData implements PersonalDataOwner
             // Spec 038 — never swept, never exported, never erased until now.
             'auth_session',
             'device',
+            // Spec 041 — the school and track a student said they attend.
+            'student_school',
         ];
     }
 
@@ -123,6 +126,21 @@ class IdentityPersonalData implements PersonalDataOwner
                 'ownership_transferred_at' => $profile->ownership_transferred_at,
             ]];
         }
+
+        /*
+        | Spec 041 · A9 — the school and track, by NAME: the two ids mean nothing
+        | to the person reading their archive. Read through `SchoolDirectory`,
+        | because Identity never reads `schools` (research A8). Yielded empty
+        | when there is no profile or nothing stored — an answer, not silence.
+        */
+        $school = $profile === null
+            ? ['school' => null, 'track' => null]
+            : app(SchoolDirectory::class)->describe($profile->school_id, $profile->school_year_track_id);
+
+        yield 'student_school' => $school['school'] === null && $school['track'] === null ? [] : [[
+            'school' => $school['school']['name'] ?? null,
+            'track' => $school['track']['name'] ?? null,
+        ]];
 
         /*
         | ⚠️ GUARDIANS ARE PART OF THE SUBJECT'S OWN RECORD, and they are gated.
@@ -348,6 +366,9 @@ class IdentityPersonalData implements PersonalDataOwner
                 'date_of_birth' => null,
                 'dob_is_estimated' => null,
                 'guardian_contact' => null,
+                // Spec 041 · A9 — which school a child attends locates them.
+                'school_id' => null,
+                'school_year_track_id' => null,
             ]);
 
             /*
@@ -377,7 +398,7 @@ class IdentityPersonalData implements PersonalDataOwner
         array $exemptUserIds = [],
     ): int {
         /*
-        | ⚠️ SIX OF THIS MODULE'S EIGHT CATEGORIES EXPIRE ON NO CLOCK AT ALL, and
+        | ⚠️ SEVEN OF THIS MODULE'S NINE CATEGORIES EXPIRE ON NO CLOCK AT ALL, and
         | saying so is the answer rather than an omission. A name, an email, a phone
         | number and a date of birth are held for as long as the ACCOUNT is — they have no
         | age of their own, and a sweep that deleted a living user's name after N
@@ -393,7 +414,7 @@ class IdentityPersonalData implements PersonalDataOwner
         | row is what other things are counted from.
         |
         | ⚠️ AND THE MATCH IS EXHAUSTIVE BY DEFAULT-RETURN, not by `match`: the
-        | sweep asks about every category this module declares, six of which must
+        | sweep asks about every category this module declares, seven of which must
         | answer 0 without doing anything.
         */
         if ($mode !== ExpiryBehaviour::Anonymise) {

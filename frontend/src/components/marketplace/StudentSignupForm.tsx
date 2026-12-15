@@ -9,7 +9,8 @@ import { Alert } from "@/components/ui/Alert";
 import { COUNTRIES, DEFAULT_COUNTRY } from "@/lib/countries";
 import { safeNext } from "@/lib/safe-next";
 import { homePathFor, useAuth } from "@/lib/auth-context";
-import type { SchoolYearOption, Taxonomy } from "@/lib/public-api";
+import type { SchoolYearOption, SignupSchools, Taxonomy } from "@/lib/public-api";
+import { EMPTY_SCHOOL, SCHOOL_ERROR_KEYS, SchoolField, type SchoolValue } from "@/components/schools/SchoolField";
 import { PhoneInput, toE164 } from "@/components/ui/PhoneInput";
 import { Button } from "@/components/ui/Button";
 import { PasswordField, Select } from "@/components/ui/Field";
@@ -55,15 +56,25 @@ function Field({
 /** The fields drawn on step one — a server refusal of any of them returns there. */
 const STEP_ONE = ["first_name", "last_name", "email", "phone", "password", "country"];
 
+/** Step two's fields that are always on the screen. */
+const STEP_TWO = ["school_year_slug", "region_slug", "date_of_birth", "referral_code", "terms_accepted"];
+
 export function StudentSignupForm({
   schoolYears,
   regions,
+  schools,
   teacherUuid,
   next,
   referralCode = "",
 }: {
   schoolYears: SchoolYearOption[];
   regions: Taxonomy[];
+  /**
+   * Spec 041 — the school picker's list and where the school is required. The
+   * page passes `{required_countries: [], schools: []}` when the read failed,
+   * so the form still renders; the server's 422 then opens the field.
+   */
+  schools: SignupSchools;
   teacherUuid?: string;
   /**
    * Where the visitor was going before they were asked to sign up (027 · FR-005).
@@ -106,6 +117,14 @@ export function StudentSignupForm({
   const [dial, setDial] = useState(DEFAULT_COUNTRY.dial);
   const [phone, setPhone] = useState("");
   const [byParent, setByParent] = useState(false);
+  // Spec 041 — the school, kept apart from `form` because it is not sent as is.
+  const [school, setSchool] = useState<SchoolValue>(EMPTY_SCHOOL);
+  /*
+   | Opened by a server refusal of a `school_*` key and kept open: `set()` drops
+   | the error on the first keystroke, and with the fallback list (`[]`) the
+   | field would vanish while the student is typing into it.
+   */
+  const [schoolForced, setSchoolForced] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState("");
   const [loading, setLoading] = useState(false);
@@ -122,6 +141,12 @@ export function StudentSignupForm({
   // The country is the phone's: the dial picker lists the same `COUNTRIES`, so
   // asking for both was one question twice.
   const country = COUNTRIES.find((entry) => entry.dial === dial)?.code ?? DEFAULT_COUNTRY.code;
+
+  // Spec 041 — asked where the platform requires it, read from the API.
+  const schoolRequired = schools.required_countries.includes(country);
+  const showSchool = schoolRequired || schoolForced;
+  const chosenYear = schoolYears.find((year) => year.slug === form.school_year_slug);
+  const tracks = chosenYear?.tracks ?? [];
 
   /*
    | ⚠️ AFTER A REFUSAL, TAKE THE READER TO IT. The submit button is at the
@@ -159,6 +184,27 @@ export function StudentSignupForm({
   };
 
   /*
+   | The year decides the stage the school list is narrowed to and the tracks on
+   | offer, so a new year clears the school picked for the old one and its track
+   | — a preparatory school under a secondary year is a 422 waiting to happen.
+   | A typed name is the student's own words and stays.
+   */
+  const setYear = (slug: string) => {
+    set("school_year_slug", slug);
+    setSchool((current) => ({ ...current, school_uuid: "", school_year_track_slug: "" }));
+  };
+
+  const changeSchool = (next: SchoolValue) => {
+    setSchool(next);
+    setErrors((current) => {
+      const rest = { ...current };
+      for (const key of SCHOOL_ERROR_KEYS) delete rest[key];
+
+      return rest;
+    });
+  };
+
+  /*
    | A phone outside Qatar moves the region to «خارج قطر», and back to the first
    | region when Qatar is picked again — an Egyptian number left «الدوحة» chosen
    | for a student who never touched it (journey audit 2026-10-21). A region the
@@ -166,6 +212,14 @@ export function StudentSignupForm({
    */
   const changeDial = (dialCode: string) => {
     setDial(dialCode);
+
+    // A country where the school is not asked carries none (the server strips
+    // it anyway): what was picked for Qatar must not ride along unseen.
+    const nextCountry = COUNTRIES.find((entry) => entry.dial === dialCode)?.code ?? DEFAULT_COUNTRY.code;
+    if (!schools.required_countries.includes(nextCountry)) {
+      setSchool(EMPTY_SCHOOL);
+      setSchoolForced(false);
+    }
 
     const outside = regions.find((region) => region.slug === "outside-qatar")?.slug;
     const first = regions[0]?.slug ?? "";
@@ -264,6 +318,8 @@ export function StudentSignupForm({
           // Same rule: an empty field means «nobody invited me», not a code to
           // look up — the API answers an unknown code 422.
           referral_code: form.referral_code === "" ? undefined : form.referral_code,
+          // Spec 041 — a picked school OR a typed name, and only where asked.
+          ...schoolPayload(),
         },
         idempotencyKey,
       );
@@ -299,12 +355,53 @@ export function StudentSignupForm({
       // effect above focuses the field.
       if (STEP_ONE.some((key) => key in fields)) setStep(1);
 
+      // Spec 041 — any refusal of the school opens its field, whatever the list said.
+      const schoolRefused = SCHOOL_ERROR_KEYS.some((key) => key in fields);
+      if (schoolRefused) setSchoolForced(true);
+
+      /*
+       | ⚠️ A REFUSAL OF A FIELD THAT IS NOT ON THE SCREEN IS SAID IN THE BANNER.
+       | Set as a field error alone it is drawn nowhere — the press looks like it
+       | did nothing. Which fields are on the screen is known here: the two
+       | steps', the guardian's for a minor, and the school's (opened above) —
+       | except a track for a year that has none.
+       */
+      const onScreen = new Set<string>([
+        ...STEP_ONE,
+        ...STEP_TWO,
+        ...(isMinor ? ["guardian_contact"] : []),
+        ...(showSchool || schoolRefused ? ["school_uuid", "school_name"] : []),
+        ...((showSchool || schoolRefused) && tracks.length > 0 ? ["school_year_track_slug"] : []),
+      ]);
+      const unseen = Object.keys(fields).find((key) => !onScreen.has(key));
+
       if (Object.keys(fields).length === 0) {
         setBanner(errorMessage(err, "تعذّر إنشاء الحساب، حاول مرة أخرى."));
+      } else if (unseen !== undefined) {
+        setBanner(fields[unseen]);
       }
       setLoading(false);
     }
   };
+
+  /** The school keys to send — none where the school is not asked. */
+  function schoolPayload(): Record<string, string> {
+    if (!showSchool) return {};
+
+    const sent: Record<string, string> = {};
+
+    if (school.typing || school.school_uuid === "") {
+      if (school.school_name.trim() !== "") sent.school_name = school.school_name.trim();
+    } else {
+      sent.school_uuid = school.school_uuid;
+    }
+
+    if (tracks.length > 0 && school.school_year_track_slug !== "") {
+      sent.school_year_track_slug = school.school_year_track_slug;
+    }
+
+    return sent;
+  }
 
   if (awaitingGuardian) {
     return (
@@ -414,7 +511,7 @@ export function StudentSignupForm({
               <Select
                 id="school_year_slug"
                 value={form.school_year_slug}
-                onChange={(e) => set("school_year_slug", e.target.value)}
+                onChange={(e) => setYear(e.target.value)}
                 required
                 aria-invalid={errors.school_year_slug ? true : undefined}
                 aria-describedby={errors.school_year_slug ? "school_year_slug-error" : undefined}
@@ -449,6 +546,19 @@ export function StudentSignupForm({
               </Select>
             </Field>
           </div>
+
+          {/* Spec 041 — the school, where the platform asks for it. */}
+          {showSchool && (
+            <SchoolField
+              schools={schools.schools}
+              gradeLevelSlug={chosenYear?.grade_level_slug ?? ""}
+              country={country}
+              tracks={tracks}
+              value={school}
+              onChange={changeSchool}
+              errors={errors}
+            />
+          )}
 
           {/* Spec 013 · FR-009 — the age question, asked once at the door. */}
           <Field id="date_of_birth" label="تاريخ الميلاد" error={errors.date_of_birth} required>

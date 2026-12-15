@@ -35,6 +35,8 @@ function referralSignupPayload(array $overrides = []): array
         'password_confirmation' => 'password123',
         'phone' => '+97455512399',
         'country' => 'QA',
+        // Spec 041 — a Qatari student names a school; a typed name is a suggestion.
+        'school_name' => 'مدرسة الاختبار',
         'school_year_slug' => 'year-10',
         'region_slug' => 'doha',
         'date_of_birth' => '1998-04-12',

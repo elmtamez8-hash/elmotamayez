@@ -38,6 +38,15 @@ class RegisterStudentData extends DataTransferObject
         | column keeps NULL meaningful for them.
         */
         public readonly ?string $regionSlug = null,
+        /*
+        | Spec 041 — the student's school: a uuid from the list OR a typed name
+        | (a suggestion), never both, plus the track inside their year. All
+        | three are null outside a country where the school is required — the
+        | form request strips them there, and the Action checks again.
+        */
+        public readonly ?string $schoolUuid = null,
+        public readonly ?string $schoolName = null,
+        public readonly ?string $schoolYearTrackSlug = null,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -55,6 +64,9 @@ class RegisterStudentData extends DataTransferObject
             dateOfBirth: isset($data['date_of_birth']) ? (string) $data['date_of_birth'] : null,
             guardianContact: isset($data['guardian_contact']) ? (string) $data['guardian_contact'] : null,
             regionSlug: isset($data['region_slug']) ? (string) $data['region_slug'] : null,
+            schoolUuid: isset($data['school_uuid']) ? (string) $data['school_uuid'] : null,
+            schoolName: isset($data['school_name']) ? (string) $data['school_name'] : null,
+            schoolYearTrackSlug: isset($data['school_year_track_slug']) ? (string) $data['school_year_track_slug'] : null,
         );
     }
 }

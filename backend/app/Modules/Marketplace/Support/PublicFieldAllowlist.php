@@ -493,8 +493,27 @@ final class PublicFieldAllowlist
     | whole vocabulary, so a count of zero is the normal case and printing it
     | beside an option reads as a warning against picking it.
     */
+    /*
+    | `tracks` (spec 041 · FR-023ب) — the «علمي/أدبي» split inside a year, as
+    | `[{slug, name}]`; `[]` for a year with none. By SLUG, like every key here:
+    | the track is posted back as `school_year_track_slug`, never by uuid.
+    */
     /** @var list<string> */
-    public const SIGNUP_TAXONOMY = ['slug', 'name', 'grade_level_slug'];
+    public const SIGNUP_TAXONOMY = ['slug', 'name', 'grade_level_slug', 'tracks'];
+
+    /*
+    | `/signup/schools` (spec 041 · A6) — one row per school a student may pick.
+    |
+    | ⚠️ `uuid` IS PUBLISHED HERE, AND IT IS THE ONLY SIGNUP READ THAT DOES. A
+    | school has no public slug (`schools.slug` is a seed key, null for every
+    | school an admin adds, and never shown), so the picker has nothing else to
+    | post back as `school_uuid`. It names platform reference data — the same
+    | fifteen schools for every visitor — and nobody behind it; what it opens
+    | is a signup door that re-checks `School::offeredFor()` anyway. The row id
+    | stays out, as everywhere.
+    */
+    /** @var list<string> */
+    public const SIGNUP_SCHOOL = ['uuid', 'name', 'country', 'stages'];
 
     /*
     | TWO faces are publishable on a review, and they are not the same decision.

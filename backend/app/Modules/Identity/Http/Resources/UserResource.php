@@ -12,6 +12,7 @@ use App\Modules\Tenancy\Models\Workspace;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Contracts\SchoolDirectory;
 use App\Shared\Support\WorkspaceContext;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -101,7 +102,16 @@ class UserResource extends JsonResource
                 // an edit form had nothing to prefill itself with — and the
                 // student would have re-picked it blind on every save.
                 'region_slug' => $this->studentProfile->region?->slug,
+                // Spec 041 — the school, the track, and whether they are asked.
+                ...$this->schoolFields(),
             ],
+            /*
+            | Spec 041 · A4 — whether «كتبي» has anything to say to this account.
+            | The sidebar reads THIS, never `teacher_profile_uuid` (resolved under
+            | the current workspace) and never a country code of its own: the
+            | answer is the Schools module's shelf, asked through the contract.
+            */
+            'books_available' => app(SchoolDirectory::class)->booksAvailable($this->resource),
             /*
             | صورةُ الحساب، مهما كانَ الملفُّ الذي تحملُها.
             |
@@ -182,6 +192,41 @@ class UserResource extends JsonResource
              */
             'workspaces' => $this->workplaces(),
             'created_at' => $this->created_at,
+        ];
+    }
+
+    /**
+     * The student's school as `/auth/me` describes it (spec 041 · T022).
+     *
+     * Read through `SchoolDirectory` — Identity holds the two ids and never
+     * reads `schools` itself (research A8). A hidden school is still described:
+     * a linked student keeps it (US5-2).
+     *
+     * ⚠️ `school_country` IS THE SERVER'S ANSWER, so the settings screen and the
+     * card filter the list by the same country the door checks — never by a
+     * dial code re-derived in the browser.
+     *
+     * ⚠️ THE SUGGESTION IS READ ONLY WHEN IT CAN EXIST: a pending suggestion
+     * clears `school_id` in its own transaction, and picking a school deletes it
+     * — so a student with a school, or outside a required country, costs nothing.
+     *
+     * @return array<string, mixed>
+     */
+    private function schoolFields(): array
+    {
+        $profile = $this->studentProfile;
+        $schools = app(SchoolDirectory::class);
+        $required = $schools->required($this->country);
+        $described = $schools->describe($profile?->school_id, $profile?->school_year_track_id);
+
+        return [
+            'school' => $described['school'],
+            'school_year_track' => $described['track'],
+            'school_required' => $required,
+            'school_country' => $this->country === null ? null : strtoupper((string) $this->country),
+            'school_suggestion' => $required && $profile !== null && $profile->school_id === null
+                ? $schools->pendingSuggestion((int) $this->resource->getKey())
+                : null,
         ];
     }
 

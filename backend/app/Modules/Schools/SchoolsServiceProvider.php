@@ -16,6 +16,7 @@ use App\Modules\Schools\Policies\SchoolLinkReportPolicy;
 use App\Modules\Schools\Policies\SchoolPolicy;
 use App\Modules\Schools\Policies\SchoolSuggestionPolicy;
 use App\Modules\Schools\Support\EloquentSchoolDirectory;
+use App\Modules\Schools\Support\SchoolsPersonalData;
 use App\Shared\Contracts\SchoolDirectory;
 use App\Shared\Modules\Module;
 use Illuminate\Support\Facades\Gate;
@@ -38,6 +39,9 @@ class SchoolsServiceProvider extends Module
 
         // The seam Identity talks to — it calls no Action of this module.
         $this->app->bind(SchoolDirectory::class, EloquentSchoolDirectory::class);
+
+        // Spec 041 · A9 — suggestions, link reports and a teacher's schools.
+        $this->app->tag([SchoolsPersonalData::class], 'compliance.personal_data');
     }
 
     public function boot(): void

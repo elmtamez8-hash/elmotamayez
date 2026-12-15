@@ -8,6 +8,9 @@ use App\Modules\Identity\Models\ReferralCode;
 use App\Modules\Marketplace\Actions\Public\ListSchoolYears;
 use App\Modules\Marketplace\Models\Region;
 use App\Modules\Marketplace\Models\SchoolYear;
+use App\Modules\Marketplace\Models\SchoolYearTrack;
+use App\Modules\Marketplace\Support\SchoolYearDirectory;
+use App\Shared\Contracts\SchoolDirectory;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
@@ -20,6 +23,9 @@ class RegisterStudentRequest extends FormRequest
         return true;
     }
 
+    /** The three school keys (spec 041), stripped together outside a required country. */
+    private const SCHOOL_KEYS = ['school_uuid', 'school_name', 'school_year_track_slug'];
+
     protected function prepareForValidation(): void
     {
         $code = $this->input('referral_code');
@@ -27,6 +33,17 @@ class RegisterStudentRequest extends FormRequest
         if (is_string($code)) {
             $normalised = ReferralCode::normalise($code);
             $this->merge(['referral_code' => $normalised === '' ? null : $normalised]);
+        }
+
+        /*
+        | Spec 041 · A6 — OUTSIDE A COUNTRY WHERE THE SCHOOL IS REQUIRED, THE THREE
+        | KEYS ARE NOT ASKED, SO THEY ARE NOT STORED. Stripped here, before any rule
+        | runs, rather than refused: an Egyptian student whose form still carried
+        | a school from a moment ago (they changed the dial code) must not get a
+        | 422 about a field they can no longer see.
+        */
+        if (! $this->schoolRequired()) {
+            $this->replace($this->except(self::SCHOOL_KEYS));
         }
     }
 
@@ -147,6 +164,59 @@ class RegisterStudentRequest extends FormRequest
             // FR-065: ships unchecked, so an absent value must fail rather than
             // quietly default to consent.
             'terms_accepted' => ['accepted'],
+
+            /*
+            | Spec 041 · FR-007 — the student's school, in a country where it is
+            | required (`schools.required_countries`). ONE of the two: a school
+            | from the list, or the name of one that is not on it (a suggestion,
+            | FR-008). Never both — the two would be two answers to one question.
+            |
+            | ⚠️ THE DOOR ASKS THE SCREEN'S PREDICATE. `SchoolDirectory::isOffered()`
+            | reads `School::offeredFor()`, the scope `/signup/schools` is built
+            | from, so a hidden school, a school of another stage or of another
+            | country is refused by the rule that kept it off the list.
+            */
+            'school_uuid' => [
+                Rule::requiredIf(fn (): bool => $this->schoolRequired() && $this->blank('school_name')),
+                'nullable',
+                'string',
+                'uuid',
+                'prohibits:school_name',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $stage = $this->stage();
+
+                    if (! is_string($value) || $stage === null) {
+                        return;
+                    }
+
+                    if (! app(SchoolDirectory::class)->isOffered($value, $this->country(), $stage)) {
+                        $fail('اختر مدرستك من القائمة.');
+                    }
+                },
+            ],
+            'school_name' => ['nullable', 'string', 'min:2', 'max:120', 'prohibits:school_uuid'],
+            /*
+            | The track («علمي/أدبي»), by slug and only from the year picked — a
+            | slug is unique per YEAR, so «science» of another year is not this
+            | one. Required when that year has active tracks; a year with none
+            | accepts nothing here (`Rule::in([])`).
+            */
+            'school_year_track_slug' => [
+                Rule::requiredIf(fn (): bool => $this->schoolRequired() && $this->yearTrackSlugs() !== []),
+                'nullable',
+                'string',
+                Rule::in($this->yearTrackSlugs()),
+            ],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return [
+            'school_uuid' => 'المدرسة',
+            'school_name' => 'اسم المدرسة',
+            'school_year_track_slug' => 'المسار',
         ];
     }
 
@@ -170,7 +240,74 @@ class RegisterStudentRequest extends FormRequest
             'guardian_contact.required' => 'لأنّك دون الثامنة عشرة، أدخل البريد الإلكتروني لوليّ أمرك ليوافق على تفعيل حسابك.',
             'guardian_contact.email' => 'أدخل بريداً إلكترونياً صحيحاً لوليّ الأمر.',
             'guardian_contact.different' => 'أدخل بريد وليّ أمرك، لا بريدك أنت.',
+            'school_uuid.required' => 'اختر مدرستك أو اكتب اسمها.',
+            'school_uuid.uuid' => 'اختر مدرستك من القائمة.',
+            'school_uuid.prohibits' => 'اختر مدرستك من القائمة أو اكتب اسمها، لا الاثنين معاً.',
+            'school_name.prohibits' => 'اختر مدرستك من القائمة أو اكتب اسمها، لا الاثنين معاً.',
+            'school_name.min' => 'اكتب اسم مدرستك كاملاً.',
+            'school_name.max' => 'اسم المدرسة أطول من اللازم — ١٢٠ حرفاً على الأكثر.',
+            'school_year_track_slug.required' => 'اختر المسار.',
+            'school_year_track_slug.in' => 'اختر المسار من القائمة.',
         ];
+    }
+
+    /** Whether this payload's country is one where the school is required. */
+    private function schoolRequired(): bool
+    {
+        return app(SchoolDirectory::class)->required($this->country());
+    }
+
+    private function country(): string
+    {
+        $country = $this->input('country');
+
+        return is_string($country) ? strtoupper(trim($country)) : '';
+    }
+
+    /** The broad stage DERIVED from the year in this payload, or null for an unknown year. */
+    private function stage(): ?string
+    {
+        $year = $this->input('school_year_slug');
+
+        return is_string($year) ? app(SchoolYearDirectory::class)->stageFor($year) : null;
+    }
+
+    private function blank(string $key): bool
+    {
+        $value = $this->input($key);
+
+        return $value === null || (is_string($value) && trim($value) === '');
+    }
+
+    /** @var list<string>|null */
+    private ?array $trackSlugs = null;
+
+    /**
+     * The active tracks of the year in this payload — empty for an unknown year
+     * or a year with none. Asked twice by the rules above, read once.
+     *
+     * @return list<string>
+     */
+    private function yearTrackSlugs(): array
+    {
+        if ($this->trackSlugs !== null) {
+            return $this->trackSlugs;
+        }
+
+        $year = $this->input('school_year_slug');
+
+        if (! is_string($year) || $year === '') {
+            return $this->trackSlugs = [];
+        }
+
+        /** @var list<string> $slugs */
+        $slugs = SchoolYearTrack::query()
+            ->where('is_active', true)
+            ->whereHas('schoolYear', fn ($query) => $query->where('slug', $year))
+            ->pluck('slug')
+            ->all();
+
+        return $this->trackSlugs = $slugs;
     }
 
     /**

@@ -31,11 +31,18 @@ export default async function StudentSignupPage({
   // listed teacher — so on a platform with nobody approved yet, this required
   // field rendered a select with NOTHING in it and no student could register at
   // all. That is the defect this spec exists for.
-  const [schoolYears, regions] = await Promise.all([
+  const [schoolYears, regions, schools] = await Promise.all([
     publicApi.schoolYears(),
     // Spec 011 · FR-042 — required by the API, so a form rendered without it
     // could only ever be answered 422.
     publicApi.regions(),
+    /*
+     | Spec 041 · A6 — caught ON ITS OWN. A failed school list must not take the
+     | whole signup page down with it: the form renders with no list, and if the
+     | server then asks for a school its 422 opens the field, where the student
+     | types the name instead.
+     */
+    publicApi.schools().catch(() => ({ required_countries: [], schools: [] })),
   ]);
 
   return (
@@ -57,6 +64,7 @@ export default async function StudentSignupPage({
       <StudentSignupForm
         schoolYears={schoolYears}
         regions={regions}
+        schools={schools}
         teacherUuid={teacher}
         next={next}
         referralCode={sanitiseReferralCode(ref)}

@@ -6,9 +6,11 @@ namespace App\Modules\Schools\Support;
 
 use App\Models\User;
 use App\Modules\Marketplace\Models\SchoolYearTrack;
+use App\Modules\Schools\Actions\SuggestSchool;
+use App\Modules\Schools\Enums\SuggestionStatus;
 use App\Modules\Schools\Models\School;
+use App\Modules\Schools\Models\SchoolSuggestion;
 use App\Shared\Contracts\SchoolDirectory;
-use LogicException;
 
 /**
  * The Schools module's answer to {@see SchoolDirectory} (spec 041 · T012).
@@ -20,22 +22,39 @@ class EloquentSchoolDirectory implements SchoolDirectory
 {
     public function isOffered(string $schoolUuid, string $country, string $stageSlug): bool
     {
-        return School::query()
-            ->where('uuid', $schoolUuid)
-            ->offeredFor($country, $stageSlug)
-            ->exists();
+        return $this->offeredSchoolId($schoolUuid, $country, $stageSlug) !== null;
     }
 
-    /**
-     * ⚠️ NOT YET WIRED, AND IT SAYS SO RATHER THAN DOING NOTHING. The write is
-     * `SuggestSchool` (spec 041 · T021, US1): delete the student's pending
-     * suggestion, insert the new one, clear `student_profiles.school_id`, all in
-     * one transaction. A silent no-op here would let a signup that typed its
-     * school succeed with nothing stored — the student would never be linked.
-     */
+    public function offeredSchoolId(string $schoolUuid, string $country, string $stageSlug): ?int
+    {
+        $id = School::query()
+            ->where('uuid', $schoolUuid)
+            ->offeredFor($country, $stageSlug)
+            ->value('id');
+
+        return $id === null ? null : (int) $id;
+    }
+
     public function suggest(User $student, string $name, string $country, string $stageSlug): void
     {
-        throw new LogicException('SchoolDirectory::suggest() arrives with spec 041 · T021 (SuggestSchool).');
+        app(SuggestSchool::class)->handle($student, $name, $country, $stageSlug);
+    }
+
+    public function pendingSuggestion(int $studentUserId): ?array
+    {
+        $suggestion = SchoolSuggestion::query()
+            ->where('pending_student_user_id', $studentUserId)
+            ->first(['id', 'name', 'status']);
+
+        return $suggestion === null ? null : [
+            'name' => $suggestion->name,
+            'status' => SuggestionStatus::Pending->value,
+        ];
+    }
+
+    public function booksAvailable(User $user): bool
+    {
+        return app(BookShelf::class)->available($user);
     }
 
     public function describe(?int $schoolId, ?int $trackId): array

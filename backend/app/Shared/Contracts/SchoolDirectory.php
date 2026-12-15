@@ -26,6 +26,14 @@ interface SchoolDirectory
     public function isOffered(string $schoolUuid, string $country, string $stageSlug): bool;
 
     /**
+     * The row id behind an offered school, or null when it is not offered — the
+     * same predicate as {@see isOffered()}, answered as the id Identity stores
+     * in `student_profiles.school_id`. Identity never reads `schools` itself
+     * (research A8), so this is the only way a uuid becomes an id there.
+     */
+    public function offeredSchoolId(string $schoolUuid, string $country, string $stageSlug): ?int;
+
+    /**
      * Record a school the student typed because it was not listed — replacing
      * their pending suggestion, and clearing their chosen school, in one
      * transaction (research A7).
@@ -40,6 +48,24 @@ interface SchoolDirectory
      * @return array{school: array{uuid: string, name: string}|null, track: array{slug: string, name: string}|null}
      */
     public function describe(?int $schoolId, ?int $trackId): array;
+
+    /**
+     * The student's PENDING suggestion, or null (spec 041 · US3-6).
+     *
+     * Pending only: a decided one has done its work — an approval or a merge
+     * linked the student, a rejection sent them back to «اختر مدرستك» and told
+     * them so in a notification (FR-013).
+     *
+     * @return array{name: string, status: string}|null
+     */
+    public function pendingSuggestion(int $studentUserId): ?array;
+
+    /**
+     * Whether «كتبي» has anything to say to this account — the sidebar's and
+     * `/auth/me`'s `books_available` (research A4). Answered by the Schools
+     * module's shelf, never re-derived by a reader.
+     */
+    public function booksAvailable(User $user): bool;
 
     /** Whether a student of this country must name a school (FR-007). */
     public function required(?string $country): bool;

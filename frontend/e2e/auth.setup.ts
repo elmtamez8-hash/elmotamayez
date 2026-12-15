@@ -182,6 +182,9 @@ async function registerStudent(request: APIRequestContext, project: string): Pro
       phone: `+9745${Date.now().toString().slice(-7)}`,
       country: "QA",
       school_year_slug: await firstSlug(request, "/api/v1/signup/school-years"),
+      // Spec 041 — a Qatari student names a school. A typed name (a suggestion)
+      // passes for any year, where a listed school would have to match its stage.
+      school_name: "مدرسة الاختبار",
       region_slug: await firstSlug(request, "/api/v1/marketplace/regions"),
       // An adult, so `guardian_contact` is not required (spec 013 · FR-009).
       date_of_birth: "2000-05-14",
