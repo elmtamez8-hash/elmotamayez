@@ -75,6 +75,43 @@ describe("BooksPage", () => {
     expect(get).toHaveBeenCalledWith("/books");
   });
 
+  it("names each book's subject, and «كل المواد» for one with none", async () => {
+    const books = [
+      { uuid: "b1", title: "كتاب الفيزياء", subject_name: "فيزياء", school_year_name: null, track_name: null, size_bytes: 1024 },
+      { uuid: "b2", title: "دليل الطالب", subject_name: null, school_year_name: null, track_name: null, size_bytes: 1024 },
+    ];
+    get.mockResolvedValue({ data: shelf({ schools: [{ uuid: "s-1", name: "الفرقان", links: [], books }] }) });
+
+    render(<BooksPage />);
+
+    expect(await screen.findByText("فيزياء")).toBeDefined();
+    expect(screen.getByText("كل المواد")).toBeDefined();
+    // One subject is nothing to choose between: no filter.
+    expect(screen.queryByRole("group", { name: "تصفية الكتب بالمادة" })).toBeNull();
+  });
+
+  it("filters the books by subject and keeps a book that serves every subject", async () => {
+    const books = [
+      { uuid: "b1", title: "كتاب الفيزياء", subject_name: "فيزياء", school_year_name: null, track_name: null, size_bytes: 1024 },
+      { uuid: "b2", title: "كتاب الكيمياء", subject_name: "كيمياء", school_year_name: null, track_name: null, size_bytes: 1024 },
+      { uuid: "b3", title: "دليل الطالب", subject_name: null, school_year_name: null, track_name: null, size_bytes: 1024 },
+    ];
+    get.mockResolvedValue({ data: shelf({ schools: [{ uuid: "s-1", name: "الفرقان", links: [], books }] }) });
+
+    render(<BooksPage />);
+
+    const filter = await screen.findByRole("group", { name: "تصفية الكتب بالمادة" });
+    fireEvent.click(within(filter).getByRole("button", { name: "كيمياء" }));
+
+    expect(within(filter).getByRole("button", { name: "كيمياء" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByText("كتاب الفيزياء")).toBeNull();
+    expect(screen.getByText("كتاب الكيمياء")).toBeDefined();
+    expect(screen.getByText("دليل الطالب")).toBeDefined();
+
+    fireEvent.click(within(filter).getByRole("button", { name: "الكل" }));
+    expect(screen.getByText("كتاب الفيزياء")).toBeDefined();
+  });
+
   it("opens a book only when asked, never on load", async () => {
     get.mockResolvedValue({ data: shelf() });
 
@@ -244,7 +281,8 @@ describe("BooksPage · المدرّس", () => {
 
     expect(await screen.findByRole("heading", { level: 2, name: "أسامة بن زيد" })).toBeDefined();
     expect(screen.getByRole("heading", { level: 2, name: "الفرقان" })).toBeDefined();
-    expect(screen.getByText(/الصف الثامن · رياضيات/)).toBeDefined();
+    expect(screen.getByText(/الصف الثامن/)).toBeDefined();
+    expect(screen.getByText("رياضيات")).toBeDefined();
     expect(screen.getByRole("link", { name: "رابط ya" })).toBeDefined();
     expect(screen.queryByRole("button", { name: "الرابط لا يعمل" })).toBeNull();
     expect(get).toHaveBeenCalledWith("/books");

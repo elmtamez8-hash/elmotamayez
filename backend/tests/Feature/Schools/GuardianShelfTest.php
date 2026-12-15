@@ -222,3 +222,26 @@ it('grants books to every ACTIVE guardian on deploy, and to nobody else', functi
         // Already holding it: not written twice.
         ->and(array_count_values($permissions($this->relation))['books'])->toBe(1);
 });
+
+it('then grants books to every PENDING link and every active one made since, and leaves an older removal alone', function (): void {
+    $pending = ParentStudentRelation::factory()->pending()->create(['permissions' => ['attendance']]);
+    $fresh = ParentStudentRelation::factory()->parent()->create(['permissions' => ['attendance']]);
+    $removed = ParentStudentRelation::factory()->parent()->create(['permissions' => ['attendance']]);
+    $revoked = ParentStudentRelation::factory()->revoked()->create(['permissions' => ['attendance']]);
+    DB::table('parent_student_relations')->where('id', $fresh->getKey())->update(['created_at' => '2026-12-15 22:00:00']);
+    // Active before the first backfill and without «books»: the student took it away.
+    DB::table('parent_student_relations')->where('id', $removed->getKey())->update(['created_at' => '2026-12-01 10:00:00']);
+
+    $migration = require base_path('app/Modules/Identity/Database/Migrations/2026_12_16_000100_grant_books_to_pending_guardians.php');
+    $migration->up();
+
+    $permissions = fn (ParentStudentRelation $row): array => json_decode(
+        (string) DB::table('parent_student_relations')->where('id', $row->getKey())->value('permissions'),
+        true,
+    );
+
+    expect($permissions($pending))->toBe(['attendance', 'books'])
+        ->and($permissions($fresh))->toBe(['attendance', 'books'])
+        ->and($permissions($removed))->toBe(['attendance'])
+        ->and($permissions($revoked))->toBe(['attendance']);
+});

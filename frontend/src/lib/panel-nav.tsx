@@ -740,7 +740,12 @@ export function groupNav(items: NavItem[]): NavSection[] {
   // ponytail: a link missing from the map still shows, untitled, at the end.
   sections.push({ title: null, items: items.filter((item) => !placed.has(item.href)) });
 
-  return sections.filter((section) => section.items.length > 0);
+  return sections
+    .filter((section) => section.items.length > 0)
+    // «كتبي» is the one shared item in the student's group (041): alone there it
+    // is a guardian's or a teacher's «كتب أبنائي» / «كتب مدارسي», and «دراستي»
+    // over it would name a study that is not theirs.
+    .map((section) => (section.items.length === 1 && section.items[0]?.href === "/books" ? { ...section, title: null } : section));
 }
 
 /**

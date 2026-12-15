@@ -333,6 +333,15 @@ describe("«كتبي» follows the server's books_available", () => {
     expect(navLabel("/books", user)).toBe("كتبي");
   });
 
+  it("puts no «دراستي» over a guardian's «كتب أبنائي»", () => {
+    const sections = groupNav(allowedNav(mainNav, person({ platform_role: "parent", books_available: true })));
+    const books = sections.find((section) => section.items.some((item) => item.href === "/books"));
+
+    expect(books).toBeDefined();
+    expect(books?.title).toBeNull();
+    expect(sections.map((section) => section.title)).not.toContain("دراستي");
+  });
+
   it("hides it when the server says no, or says nothing", () => {
     expect(hrefs({ books_available: false })).not.toContain("/books");
     expect(hrefs({})).not.toContain("/books");
