@@ -366,7 +366,7 @@ Migration filenames are dated in this order (A8).
 - Replacing a PDF leaves exactly one file; two replaces at once leave one winner and no orphan.
 - Hiding a school removes it from signup but not from its linked students.
 
-- [ ] T052 [US5] `BM/Filament/Resources/SchoolResource.php`:
+- [X] T052 [US5] `BM/Filament/Resources/SchoolResource.php`:
   - `AuthorizesPagesWithCanMethods`, plus `canViewAny()`.
   - Form: name (translatable via `EditsTranslatableRecord`), country, stages, `is_active`, `sort_order`, and `slug` read-only.
   - Deleting is closed off:
@@ -374,7 +374,7 @@ Migration filenames are dated in this order (A8).
     - The edit page has `getHeaderActions(): []`.
     - No bulk delete.
   - `afterCreate` and `afterSave` call `MarketplaceCache::flush()`.
-- [ ] T053 [US5] `LinksRelationManager` + `BM/Actions/SaveSchoolLink.php`:
+- [X] T053 [US5] `LinksRelationManager` + `BM/Actions/SaveSchoolLink.php`:
   - `SaveSchoolLink`:
     - Re-checks `SCHOOLS_MANAGE`.
     - Requires `https://` on both urls.
@@ -384,7 +384,7 @@ Migration filenames are dated in this order (A8).
   - Every inline column has `->updateStateUsing(fn … => SaveSchoolLink)` plus `->rules()`.
   - Create and edit go through `->using()`.
   - An open-report count column, and a «تم الحل» action through `BM/Actions/ResolveLinkReports.php`.
-- [ ] T054 [US5] The book file lifecycle (A2): `BM/Actions/StoreSchoolBook.php`, `ReplaceSchoolBookFile.php`, `DeleteSchoolBook.php`.
+- [X] T054 [US5] The book file lifecycle (A2): `BM/Actions/StoreSchoolBook.php`, `ReplaceSchoolBookFile.php`, `DeleteSchoolBook.php`.
   - The form field is `pdf`, with `storeFiles(false)->disk('local')`.
   - The Action:
     - Takes a `TemporaryUploadedFile`, and refuses a string.
@@ -396,17 +396,17 @@ Migration filenames are dated in this order (A8).
     - A try/catch deletes the new file on any exception.
     - A failed `delete()` is logged without `getMessage()`.
   - `BooksRelationManager`: `CreateAction`, `EditAction` and `DeleteAction` each `->using()` these Actions. **No bulk delete.**
-- [ ] T055 [US5] `BM/Jobs/PruneOrphanSchoolBookFiles.php`:
+- [X] T055 [US5] `BM/Jobs/PruneOrphanSchoolBookFiles.php`:
   - List the files first, then read every row, inactive ones included.
   - Delete orphan files older than 1 hour, and `livewire-tmp` files older than 24 hours.
   - Runs nightly on the `maintenance` queue, `onOneServer`, scheduled in `backend/routes/console.php`.
-- [ ] T056 [US5] Two more screens:
+- [X] T056 [US5] Two more screens:
   - `GeneralLinkResource`: `school_id IS NULL`, saved through `SaveSchoolLink`.
   - `TracksRelationManager` on `SchoolYearResource`:
     - The name is translatable, the slug is create-only, and the year is fixed.
     - No delete or bulk delete, and both delete authorisation responses deny.
     - Flushes the cache on save.
-- [ ] T057 [P] [US5] `T/Schools/SchoolBookFilesTest.php` (`Storage::fake('local')`):
+- [X] T057 [P] [US5] `T/Schools/SchoolBookFilesTest.php` (`Storage::fake('local')`):
   - Store.
   - Replace: the old file is gone, and files == rows.
   - Two replaces racing (simulate by changing `file_path` between the read and the update): the loser leaves no file.
@@ -414,7 +414,7 @@ Migration filenames are dated in this order (A8).
   - Delete.
   - Non-PDF bytes, a file over 50 MB, or a string path → refused.
   - Prune deletes orphans and old `livewire-tmp` files, and keeps fresh and referenced ones.
-- [ ] T058 [P] [US5] `T/Schools/SchoolAdminTest.php` (Livewire, finance-staff reader):
+- [X] T058 [P] [US5] `T/Schools/SchoolAdminTest.php` (Livewire, finance-staff reader):
   - Refused on every resource, relation manager, action and inline column.
   - The super admin edits a link inline, and `/books` shows it.
   - `javascript:` and `http://` are refused, both inline and in the form.

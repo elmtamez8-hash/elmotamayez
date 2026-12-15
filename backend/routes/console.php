@@ -33,6 +33,7 @@ use App\Modules\Payments\Jobs\NotifyDormantBalancesJob;
 use App\Modules\Payments\Jobs\ReconcileCreditBalancesJob;
 use App\Modules\Payments\Jobs\ReconcilePaymentsJob;
 use App\Modules\Payments\Jobs\SweepStaleCreditHoldsJob;
+use App\Modules\Schools\Jobs\PruneOrphanSchoolBookFiles;
 use App\Modules\Settlement\Jobs\CloseDueSettlementPeriodsJob;
 use App\Modules\Settlement\Jobs\ReleasePendingUnitsJob;
 use App\Modules\Whiteboard\Jobs\PruneBoardFilesJob;
@@ -628,3 +629,8 @@ Schedule::job(new SweepWhiteboardJob, 'maintenance')->everyFiveMinutes();
 // A board's files no page names any more, on boards idle two days (owner, 2026-12-09:
 // 100 MB of files per board, so what is unused must stop counting).
 Schedule::job(new PruneBoardFilesJob, 'maintenance')->dailyAt('03:05');
+
+// Spec 041 · SC-007 — a school-book file no row names (an hour old), and panel
+// uploads a form never submitted (a day old). `onOneServer()`: the files sit on
+// one server's private disk, and two schedulers would list them twice.
+Schedule::job(new PruneOrphanSchoolBookFiles, 'maintenance')->dailyAt('03:25')->onOneServer();
