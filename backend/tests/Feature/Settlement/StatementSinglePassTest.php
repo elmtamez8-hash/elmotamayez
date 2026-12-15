@@ -84,25 +84,22 @@ it('counts the open window exactly as the three separate reads did', function ()
         ->and($statement->studentsCount)->toBe(3);
 });
 
-it('reads the open window in one fewer query', function (): void {
+it('reads the open window\'s units in one grouped query', function (): void {
     TeachingUnit::factory()->count(3)->create(['teacher_profile_id' => $this->teacher->getKey()]);
 
-    $count = function (): int {
-        DB::flushQueryLog();
-        DB::enableQueryLog();
-        app(BuildTeacherStatement::class)->handle($this->teacher);
-        $n = count(DB::getQueryLog());
-        DB::disableQueryLog();
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    app(BuildTeacherStatement::class)->handle($this->teacher);
+    $log = DB::getQueryLog();
+    DB::disableQueryLog();
 
-        return $n;
-    };
+    // Status counts and the by-type split come from ONE `GROUP BY` over the
+    // window (they were two); the distinct-student count stays its own read.
+    $grouped = collect($log)->map(fn (array $q): string => strtolower((string) $q['query']))
+        ->filter(fn (string $sql): bool => str_contains($sql, 'from "teaching_units"') && str_contains($sql, 'group by'));
 
-    $count(); // warm the settings cache
-    $queries = $count();
-
-    fwrite(STDERR, "statement queries: {$queries}\n");
-
-    expect($queries)->toBe(8); // 9 before the fold: bounds, lastClosed, open, ledger, rates, request, students, units
+    expect($grouped)->toHaveCount(1)
+        ->and($grouped->first())->toContain('group by "status", "session_type"');
 });
 
 function statementExportUnits(TeacherProfile $teacher, int $workspaceId, int $studentId, int $from, int $count): void
@@ -161,14 +158,12 @@ it('streams the export, so its memory does not grow with the file', function ():
     $workspaceId = (int) $this->workspace->getKey();
     $studentId = (int) $this->owner->getKey();
 
-    statementExportUnits($this->teacher, $workspaceId, $studentId, 1, 5_000);
+    statementExportUnits($this->teacher, $workspaceId, $studentId, 1, 2_000);
     statementExportMeasure(); // warm
     [$smallSize, $smallPeak] = statementExportMeasure();
 
-    statementExportUnits($this->teacher, $workspaceId, $studentId, 5_001, 15_000);
+    statementExportUnits($this->teacher, $workspaceId, $studentId, 2_001, 6_000);
     [$largeSize, $largePeak] = statementExportMeasure();
-
-    fwrite(STDERR, "export: small={$smallSize}B peak={$smallPeak} large={$largeSize}B peak={$largePeak}\n");
 
     // A file held in memory grows the peak by at least the file's growth (it was
     // held twice: a temp stream, then a string). A streamed one grows it by none

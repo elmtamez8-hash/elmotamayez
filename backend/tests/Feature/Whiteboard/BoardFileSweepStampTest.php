@@ -101,8 +101,6 @@ it('does not read an idle board\'s scenes again when nothing changed', function 
     $first = wbSweepRun();
     $second = wbSweepRun();
 
-    fwrite(STDERR, "board_pages reads: first={$first} second={$second}\n");
-
     expect($first)->toBeGreaterThan(0)
         ->and($second)->toBe(0)
         ->and(wbSweepLeft())->toContain($named->id);
@@ -162,4 +160,15 @@ it('sweeps a file again after a save takes it off its page', function (): void {
     wbSweepRun();
 
     expect(wbSweepLeft())->toContain($kept->id)->not->toContain($removed->id);
+});
+
+it('looks again at a board whose last look never finished', function (): void {
+    $unused = wbSweepPicture($this->board, $this->old);
+    wbSweepIdle($this->board, $this->old);
+
+    // What a run killed between the claim and the promotion leaves behind.
+    DB::table('boards')->where('id', $this->board->id)->update(['files_checked_through' => '1970-01-01 00:00:00']);
+
+    expect(wbSweepRun())->toBeGreaterThan(0)
+        ->and(wbSweepLeft())->not->toContain($unused->id);
 });

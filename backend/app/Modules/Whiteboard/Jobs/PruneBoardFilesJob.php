@@ -16,7 +16,6 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Throwable;
 
 /**
  * Nightly: the files of a board that nothing uses any more, so the board's file
@@ -45,8 +44,9 @@ use Throwable;
  * path that drops a reference must clear the stamp too, or a board keeps a dead
  * file until its next save (`BoardFileSweepStampTest`).
  *
- * The stamp is written BEFORE the pages are read, so a save or a page delete that
- * lands during the read clears it after, and the board is looked at again.
+ * The stamp is claimed BEFORE the pages are read and set only after the files are
+ * judged (see `prune()`), so neither a write during the read nor a killed run can
+ * leave a board marked as looked at when it was not.
  *
  * No workspace context is set: every read bypasses the scope by name.
  */
@@ -55,6 +55,9 @@ class PruneBoardFilesJob implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, RunsAlone;
 
     public const IDLE_DAYS = 2;
+
+    /** `files_checked_through` while a look is under way: older than any file. */
+    private const CLAIMED = '1970-01-01 00:00:00';
 
     public function handle(DeleteMediaAsset $delete): void
     {
@@ -88,16 +91,18 @@ class PruneBoardFilesJob implements ShouldQueue
 
     private function prune(Board $board, Carbon $idleSince, DeleteMediaAsset $delete): void
     {
-        DB::update('UPDATE boards SET files_checked_through = ? WHERE id = ?', [$idleSince->format('Y-m-d H:i:s'), $board->id]);
+        // Claimed with an epoch sentinel, promoted only once the files are judged:
+        // a run killed in between (timeout, OOM, a restart) leaves the sentinel,
+        // which every file is newer than, so tomorrow looks again; and a save or a
+        // page delete during the read sets NULL, which the promotion cannot match.
+        DB::update('UPDATE boards SET files_checked_through = ? WHERE id = ?', [self::CLAIMED, $board->id]);
 
-        try {
-            $this->sweep($board, $idleSince, $delete);
-        } catch (Throwable $e) {
-            // Not looked at after all: tomorrow's run must read it again.
-            DB::update('UPDATE boards SET files_checked_through = NULL WHERE id = ?', [$board->id]);
+        $this->sweep($board, $idleSince, $delete);
 
-            throw $e;
-        }
+        DB::update(
+            'UPDATE boards SET files_checked_through = ? WHERE id = ? AND files_checked_through = ?',
+            [$idleSince->format('Y-m-d H:i:s'), $board->id, self::CLAIMED],
+        );
     }
 
     private function sweep(Board $board, Carbon $idleSince, DeleteMediaAsset $delete): void

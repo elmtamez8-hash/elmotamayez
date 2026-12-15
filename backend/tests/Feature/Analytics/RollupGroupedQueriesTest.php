@@ -176,7 +176,5 @@ it('costs the same number of queries at three workspaces as at six', function ()
     $this->createWorkspaceWithOwner();
     $six = $count();
 
-    fwrite(STDERR, "rollup queries: three={$three} six={$six}\n");
-
     expect($six)->toBe($three);
 });
