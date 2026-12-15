@@ -80,7 +80,8 @@ class CourseController extends Controller
             // Scout queries the search engine directly, outside the WorkspaceScope
             // global scope — constrain it or the page is filled with other tenants'
             // hits that then get filtered out during hydration.
-            $search = Course::search($searchTerm);
+            // The id alone comes back: Scout hydrates the rows from the database.
+            $search = Course::search($searchTerm)->options(['attributesToRetrieve' => ['id']]);
 
             $workspaceId = app(WorkspaceContext::class)->id();
             if ($workspaceId !== null) {
