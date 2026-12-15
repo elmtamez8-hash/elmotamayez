@@ -503,11 +503,11 @@ Migration filenames are dated in this order (A8).
     - Admin columns are nulled when the admin's data is erased.
     - `teacher_school` is read through a `DB::table` join.
   - Seeder rows, plus a backfill migration calling `DataCategorySeeder::run()`.
-- [ ] T070 [P] `T/Schools/SchoolsPersonalDataTest.php`:
+- [X] T070 [P] `T/Schools/SchoolsPersonalDataTest.php`:
   - Export and erase, per category.
   - `ErasureModeAgreementTest` and `PersonalDataContractCoverageTest` stay green.
   - A user under legal hold is not expired.
-- [ ] T071 [P] Docs:
+- [X] T071 [P] Docs:
   - `docs/README.md`: the module, its endpoints, the permission.
   - `docs/erd.md`.
   - `docs/gotchas/` entries:

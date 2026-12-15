@@ -348,6 +348,14 @@ _Read before touching `Modules/Compliance/`, retention sweeps, data requests, le
 - `ExecuteTeacherOffboarding` could never complete an exit for an officer whose own workspace differed, and one workspace in every fixture is what hid it.
 - `PersonalDataContractCoverageTest` is a per-MODULE guard, and a NEW TABLE inside a registered module is invisible to it.
 
+### Schools, «كتبي» and school books → [`docs/gotchas/schools.md`](docs/gotchas/schools.md)
+_Read before touching `Modules/Schools/`, the signup school picker, `/books`, the book files, the teacher's schools._
+
+- `BookShelf` is the ONLY shelf predicate — list, file door, report door and `books_available` are it narrowed to one row, and every refusal is one 404.
+- Book files are written by `StoreSchoolBook` · `ReplaceSchoolBookFile` · `DeleteSchoolBook` · `PruneOrphanSchoolBookFiles` alone, on `local` by name; Filament's `FileUpload` is `storeFiles(false)`, with no bulk delete and no inline toggle.
+- Production's CSP blanks a PDF in a `blob:` iframe (and dev has no CSP) — the reader is PDF.js; test it on a production build on real phones.
+- The shelf is NOT a lock: the student names their own school, so only freely shareable material may be uploaded.
+
 ### Frontend → [`docs/gotchas/frontend.md`](docs/gotchas/frontend.md)
 _Read before touching anything under `frontend/src/`._
 

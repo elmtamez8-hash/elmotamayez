@@ -1472,3 +1472,63 @@ lessons gains:         release_session_id → class_sessions, NULLABLE, indexed,
 `WorkspaceContext::id()` يرجعُ إلى `users.last_workspace_id`، وهو مطبوعٌ على كلِّ
 طالبٍ أُضيفَ يوماً إلى مساحةِ عمل — فقراءةٌ مُنطَقةٌ هنا حكمٌ يختلفُ باختلافِ
 القارئ، ولا تجهيزةَ بمساحةِ عملٍ واحدةٍ تراه.
+
+## Schools and «كتبي» (spec 041)
+
+```
+schools                 (PLATFORM ب)  id · uuid · name (translatable JSON) · slug (nullable, unique)
+                                      country char(2) · is_active · sort_order
+                                      index(country, is_active)
+school_stage            (pivot)       school_id → schools (cascade) · grade_level_id (no FK)
+                                      primary(school_id, grade_level_id)
+school_year_tracks      (PLATFORM ب)  id · uuid · school_year_id → school_years (restrict)
+   [Marketplace]                      name (translatable JSON) · slug · is_active · sort_order
+                                      unique(school_year_id, slug)
+school_links            (PLATFORM ب)  id · uuid · school_id → schools (nullable = a country's general link)
+                                      country · grade_level_id · school_year_id · school_year_track_id (no FKs)
+                                      title · original_url · resolved_url · shows ('original'|'resolved')
+                                      sort_order · seed_key (nullable, unique)
+school_books            (PLATFORM ب)  id · uuid · school_id → schools (restrict) · school_year_id
+                                      school_year_track_id · subject_id → subjects (nullOnDelete)
+                                      title string(160) · file_path · size_bytes · is_active · sort_order
+school_suggestions      (person's)    id · uuid · student_user_id → users (cascade) · name · normalized_name
+                                      country · stage_slug · status · pending_student_user_id (nullable, unique)
+                                      school_id → schools (nullOnDelete) · reason
+                                      decided_by_user_id · decided_at
+school_link_reports     (person's)    id (NO uuid) · school_link_id → school_links (cascade)
+                                      reporter_user_id → users (cascade) · open_key (1 | NULL)
+                                      resolved_at · resolved_by_user_id
+                                      unique(school_link_id, reporter_user_id, open_key)
+school_teacher          (person's)    teacher_profile_id → teacher_profiles (cascade) · school_id → schools (cascade)
+                                      primary(teacher_profile_id, school_id)
+
+student_profiles gains: school_id (nullable, indexed) · school_year_track_id (nullable) — no FKs
+```
+
+**No `workspace_id` anywhere.** There is one «الفرقان» for the product, read by
+every student who studies there whoever teaches them; the catalogue is written
+with the platform permission `schools.manage` alone.
+
+⚠️ **A school and a track are never deleted, only hidden (`is_active`).**
+`student_profiles.school_id` and `school_year_track_id` name them with no
+foreign key (the `region_id` pattern), so a deleted row is a student at a
+school nothing can name. `school_books.school_id` is `restrictOnDelete` for the
+same reason.
+
+⚠️ **Two «one open row» rules are unique columns, not checks.**
+`school_suggestions.pending_student_user_id` equals the student while the
+suggestion is pending and is NULLed by the decision; `school_link_reports.open_key`
+is `1` while the report is open and NULL once resolved. A unique index admits
+any number of NULLs on MySQL and SQLite alike, so decided/resolved rows never
+collide and a double submit does.
+
+⚠️ **`school_link_reports` has no `uuid`** because it is written with
+`insertOrIgnore`, which boots no model — `HasUuid` would never fire
+(`docs/gotchas/database.md`).
+
+⚠️ **`school_links` carries two urls.** `original_url` is what the owner sent
+(often a shortener) and `resolved_url` where it led when seeded; `shows` picks
+which one the student opens, and the default is the original.
+
+`decided_by_user_id` / `resolved_by_user_id` name the platform officer — a second
+person on the row, cleared when that officer is erased while the decision stays.

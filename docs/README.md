@@ -35,6 +35,7 @@
 | Compliance | `app/Modules/Compliance/` | DataCategory, DataProcessor, DataRequest, LegalHold, RetentionSweepRun, BreachReport, TeacherOffboarding | The privacy catalogue and policy (public) + data-rights requests + the officer's queue + legal holds + breach reports + a teacher's exit |
 | Community | `app/Modules/Community/` | Conversation, ConversationParticipant, Message, ModerationAction, BlockedTerm, AssistantAssignment, AssistantScope, PeriodicReview, GradingScheme, ReportCard, ReportCardSegment, Announcement, ConversationWriteBan | Private and public chat (private · session · lesson · **cohort**) + moderation, the per-thread write ban + assistants and their scopes + periodic reviews + the weighted report card + announcements |
 | Store | `app/Modules/Store/` | StoreItem, StoreOrder, Shipment | The teacher's store — books and notes, digital or printed: stock, fulfilment and shipment states (spec 011 · US1) |
+| Schools | `app/Modules/Schools/` | School, SchoolStage, SchoolLink, SchoolBook, SchoolSuggestion, SchoolLinkReport | The signup school picker (public) + «كتبي»: a student's, a guardian's child's and an approved teacher's shelf of book links and PDF books + broken-link reports + the teacher's own schools (spec 041) |
 | Gamification | `app/Modules/Gamification/` | AwardEntry, AwardDailyCounter, StudentProgress, CoinBalance, GamificationAction, Level, Badge, BadgeAward, Reward, Redemption, FocusSession, LeaderboardEntry | The student's profile + leaderboards + the reward shop + the focus timer |
 
 ### Gamification (spec 009)
@@ -3226,3 +3227,49 @@ six times from six directions.
 حصّةٌ أُلغيَت لن تُعقَدَ أبداً، فحجبُ ملفّاتِها للأبدِ عقوبةٌ على قرارِ المدرّس؛
 وفكُّ الربطِ يدويّاً (إرسالُ `release_session_uuid: null`) هو مخرجُ FR-008 لحصّةٍ
 لم تُسلَّمْ ولم تُلغَ.
+
+## School Books — «كتبي» (spec 041)
+
+A student in a country where the school is required (`platform_settings`
+`schools.required_countries`, `["QA"]` today) names their school and, where their
+year splits, its track. «كتبي» then shows the book links and PDF books of that
+school, stage, year and track, plus the general links of their country. A
+guardian sees a child's shelf when the child granted `GuardianPermission::Books`;
+an **approved** teacher sees the books of the schools they say they teach at,
+filtered by their stages and subjects.
+
+The catalogue is platform reference data (kind ب, no `workspace_id`), edited in
+`/admin` only: `SchoolResource` (schools, stages, links, books),
+`GeneralLinkResource`, `SchoolSuggestionResource` (the review queue of schools
+students typed), and the tracks under `SchoolYearResource`.
+
+### Endpoints
+
+| Method | Path | Auth |
+|---|---|---|
+| GET | `/signup/schools` | public · `throttle:public` |
+| GET | `/books` | `auth:sanctum` — the caller's own shelf (student or teacher) |
+| GET | `/books/child?student={uuid}` | `auth:sanctum` — a guardian holding `books` for that child |
+| GET | `/books/{book}/file` | `auth:sanctum` · `throttle:books-files` (600/min, not `throttle:api`) |
+| POST | `/books/links/{link}/report` | `auth:sanctum` — «اللينك مش شغال» |
+| GET | `/teacher/schools` | `auth:sanctum` — the teacher's own schools |
+| PUT | `/teacher/schools` | `auth:sanctum` |
+
+The school is also written at signup (`school_uuid` **or** `school_name`, plus
+`school_year_track_slug`) and by `PATCH /me/student-profile`; `/auth/me` carries
+`books_available` and the student's `school_country`. The file door and the
+report door answer **one 404** for every refusal — missing, not yours, hidden.
+
+### Permission
+
+`schools.manage` (`Permissions::SCHOOLS_MANAGE`) is platform-level and sits in
+**no role array**: the super admin reaches it through `all()` and `Gate::before`,
+and a finance or compliance officer is refused. The shelf itself has no
+permission — `BookShelf` decides it.
+
+### Personal data
+
+`student_school` is Identity's (two columns on `student_profiles`, `Anonymise`);
+`school_suggestion`, `broken_link_report` and `teacher_school` are the Schools
+module's (`Delete`), the first two expiring 365 days after the decision. See
+`docs/gotchas/schools.md`.
