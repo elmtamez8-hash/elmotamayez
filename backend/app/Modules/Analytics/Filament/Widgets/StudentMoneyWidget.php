@@ -12,6 +12,7 @@ use App\Modules\Payments\Models\Order;
 use App\Modules\Payments\Models\PaymentTransaction;
 use App\Shared\Support\Countries;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Indicator;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
@@ -89,8 +90,12 @@ class StudentMoneyWidget extends BaseWidget
                     }),
                 SelectFilter::make('country')
                     ->label('البلد')
-                    ->options(fn (): array => User::query()->whereNotNull('country')
-                        ->distinct()->orderBy('country')->pluck('country', 'country')->all()),
+                    // The fixed country list, not a DISTINCT over users on every render.
+                    ->searchable()
+                    ->getSearchResultsUsing(fn (string $search): array => Countries::search($search))
+                    ->getOptionLabelUsing(fn (mixed $value): ?string => Countries::name($value))
+                    ->indicateUsing(fn (array $state): array => ($name = Countries::name($state['value'] ?? null)) === null
+                        ? [] : [Indicator::make('البلد: '.$name)]),
             ]);
     }
 

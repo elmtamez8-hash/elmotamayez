@@ -46,16 +46,34 @@ class PlatformPulseWidget extends BaseWidget
         $learning = Enrollment::query()->withoutWorkspaceScope()->where('status', 'active')
             ->distinct()->count('student_user_id');
 
-        $teachers = TeacherProfile::query()->withoutWorkspaceScope()->count();
-        $approved = TeacherProfile::query()->withoutWorkspaceScope()
-            ->where('approval_status', TeacherProfile::STATUS_APPROVED)->count();
+        /*
+        | ⚠️ One conditional aggregate per table, never `SUM(status = ?)` — a
+        | boolean is not a number on every engine. `SUM` over no rows is NULL and
+        | MySQL answers in strings, so every figure is cast; the builder stays
+        | Eloquent so soft deletes and the scope bypass are what they were.
+        */
+        $profiles = TeacherProfile::query()->withoutWorkspaceScope()
+            ->selectRaw('COUNT(*) as total, SUM(CASE WHEN approval_status = ? THEN 1 ELSE 0 END) as part', [TeacherProfile::STATUS_APPROVED])
+            ->toBase()->first();
+        $teachers = (int) ($profiles->total ?? 0);
+        $approved = (int) ($profiles->part ?? 0);
 
-        $courses = Course::query()->withoutWorkspaceScope()->count();
-        $published = Course::query()->withoutWorkspaceScope()->where('status', 'published')->count();
+        $catalogue = Course::query()->withoutWorkspaceScope()
+            ->selectRaw("COUNT(*) as total, SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) as part")
+            ->toBase()->first();
+        $courses = (int) ($catalogue->total ?? 0);
+        $published = (int) ($catalogue->part ?? 0);
 
-        $delivered = ClassSession::query()->withoutWorkspaceScope()->where('status', 'completed')->count();
-        $upcoming = ClassSession::query()->withoutWorkspaceScope()->where('status', 'scheduled')
-            ->where('starts_at', '>=', now())->count();
+        $sessions = ClassSession::query()->withoutWorkspaceScope()
+            ->whereIn('status', ['completed', 'scheduled'])
+            ->selectRaw(
+                "SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as delivered, "
+                ."SUM(CASE WHEN status = 'scheduled' AND starts_at >= ? THEN 1 ELSE 0 END) as upcoming",
+                [now()],
+            )
+            ->toBase()->first();
+        $delivered = (int) ($sessions->delivered ?? 0);
+        $upcoming = (int) ($sessions->upcoming ?? 0);
 
         return [
             Stat::make('الطلاب', number_format($students))

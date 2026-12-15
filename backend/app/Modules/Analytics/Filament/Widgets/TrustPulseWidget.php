@@ -42,17 +42,27 @@ class TrustPulseWidget extends BaseWidget
     /** @return list<Stat> */
     protected function getStats(): array
     {
-        $reviews = Review::query()->withoutWorkspaceScope();
-        $reviewCount = (clone $reviews)->count();
-        $reviewAverage = $reviewCount === 0 ? null : (float) (clone $reviews)->avg('rating');
+        // One read per table: the count and the average, or the two statuses,
+        // together. An empty sample stays `null`, never «0.00 / 5».
+        $reviews = Review::query()->withoutWorkspaceScope()
+            ->selectRaw('COUNT(*) as total, AVG(rating) as average')->toBase()->first();
+        $reviewCount = (int) ($reviews->total ?? 0);
+        $reviewAverage = $reviewCount === 0 ? null : (float) ($reviews->average ?? 0);
 
-        $feedback = ClassSessionFeedback::query()->withoutWorkspaceScope();
-        $feedbackCount = (clone $feedback)->count();
-        $feedbackAverage = $feedbackCount === 0 ? null : (float) (clone $feedback)->avg('rating');
+        $feedback = ClassSessionFeedback::query()->withoutWorkspaceScope()
+            ->selectRaw('COUNT(*) as total, AVG(rating) as average')->toBase()->first();
+        $feedbackCount = (int) ($feedback->total ?? 0);
+        $feedbackAverage = $feedbackCount === 0 ? null : (float) ($feedback->average ?? 0);
 
-        $complaints = Complaint::query()->withoutWorkspaceScope();
-        $confirmed = (clone $complaints)->where('status', 'confirmed')->count();
-        $open = (clone $complaints)->where('status', 'pending')->count();
+        $complaints = Complaint::query()->withoutWorkspaceScope()
+            ->whereIn('status', ['confirmed', 'pending'])
+            ->selectRaw(
+                "SUM(CASE WHEN status = 'confirmed' THEN 1 ELSE 0 END) as confirmed, "
+                ."SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending",
+            )
+            ->toBase()->first();
+        $confirmed = (int) ($complaints->confirmed ?? 0);
+        $open = (int) ($complaints->pending ?? 0);
 
         $moderation = ModerationAction::query()->withoutWorkspaceScope()->count();
 
