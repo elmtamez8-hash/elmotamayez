@@ -196,11 +196,13 @@ interface EnrollmentDirectory
      * the teacher's scope, and telling them the lesson has moved is a message
      * from a teacher they no longer study with.
      *
-     * Returned sorted by id and in full rather than paged: the caller walks it
-     * with a keyset so a worker killed halfway resumes without re-notifying,
-     * and a list of ints for one teacher's students is nothing to hold.
+     * Returned sorted by id. In full by default; the announcement fan-out pages
+     * it by KEYSET (`$afterUserId` · `$limit`) — each pass reads its own fifty
+     * rather than the whole list again, and re-derives it, so an enrolment that
+     * ended mid-walk is still dropped. Never by offset: the list shrinks as
+     * enrolments end.
      *
      * @return list<int> user ids, ascending
      */
-    public function activeStudentIdsFor(int $workspaceId, ?int $courseId = null): array;
+    public function activeStudentIdsFor(int $workspaceId, ?int $courseId = null, int $afterUserId = 0, ?int $limit = null): array;
 }

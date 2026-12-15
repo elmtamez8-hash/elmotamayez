@@ -48,7 +48,7 @@ class NotifyOfflineRecipient implements ShouldQueue
             return;
         }
 
-        $sender = User::query()->find($event->message->sender_user_id);
+        $sender = User::query()->find($event->senderUserId);
 
         if (! $sender instanceof User) {
             return;
@@ -66,7 +66,7 @@ class NotifyOfflineRecipient implements ShouldQueue
                 type: NotificationType::ChatMessage,
                 variables: ['sender_name' => $sender->name],
                 actionUrl: '/messages/'.$event->conversationUuid,
-                workspaceId: (int) $event->message->workspace_id,
+                workspaceId: $event->workspaceId,
             ));
         }
     }

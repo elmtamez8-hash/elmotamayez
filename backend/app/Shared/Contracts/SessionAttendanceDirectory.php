@@ -250,9 +250,12 @@ interface SessionAttendanceDirectory
      * session id: the id is resolved from a uuid in the caller's own workspace,
      * and this is the second lock on the same door.
      *
+     * Paged by keyset for the announcement fan-out (`$afterUserId` · `$limit`),
+     * in full by default.
+     *
      * @return list<int> user ids, ascending
      */
-    public function seatHolderUserIds(int $classSessionId, int $workspaceId): array;
+    public function seatHolderUserIds(int $classSessionId, int $workspaceId, int $afterUserId = 0, ?int $limit = null): array;
 
     /**
      * Every lesson this user may watch by virtue of a seat.

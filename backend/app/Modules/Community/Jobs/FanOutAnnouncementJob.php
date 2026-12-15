@@ -75,7 +75,13 @@ class FanOutAnnouncementJob implements ShouldQueue
             return;
         }
 
-        $recipientIds = $this->nextChunk($audience->userIdsFor($announcement));
+        // ⚠️ ONE PAGE, RE-DERIVED ON EVERY PASS. The directory answers the ids
+        // after the cursor, ascending, fifty at most — never the whole audience
+        // sliced here, which read N ids per pass for N/50 passes. Asked again
+        // each pass rather than frozen at publish, so a membership that ended
+        // mid-walk is dropped; a keyset rather than an offset, because the
+        // audience shrinks while it is walked.
+        $recipientIds = $audience->userIdsFor($announcement, $this->afterUserId, self::CHUNK);
 
         if ($recipientIds === []) {
             return;
@@ -160,16 +166,5 @@ class FanOutAnnouncementJob implements ShouldQueue
         $uuid = Course::query()->withoutWorkspaceScope()->whereKey($announcement->scope_id)->value('uuid');
 
         return is_string($uuid) ? '/enrollments/'.$uuid.'?tab=announcements' : null;
-    }
-
-    /**
-     * @param  list<int>  $all
-     * @return list<int>
-     */
-    private function nextChunk(array $all): array
-    {
-        $remaining = array_values(array_filter($all, fn (int $id): bool => $id > $this->afterUserId));
-
-        return array_slice($remaining, 0, self::CHUNK);
     }
 }
