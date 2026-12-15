@@ -71,7 +71,7 @@
 ### `GET /books/child?student={uuid}`  *(ولي أمر — US6)*
 - نفس شكل الرد، و`audience` بيبقى `"student"`.
 - 422 لو `student` مش موجود.
-- 403 لو مفيش علاقة `active` بحساب الابن ده، وبنفس الرد لو الحساب مش موجود.
+- **404 واحد** لو مفيش علاقة `active` فيها صلاحية «الكتب» بحساب الابن ده، أو الحساب مش موجود (A11). و422 لو `student` ناقص.
 
 ### `GET /books/{book}/file`
 - 200: `Content-Type: application/pdf`، و`Content-Disposition: inline`، و`X-Content-Type-Options: nosniff`، و`Cache-Control: private, no-cache`، و`ETag` = اسم الملف (A1). **من غير** `Content-Security-Policy: sandbox`.
