@@ -155,6 +155,15 @@ class Enrollment extends BaseModel
     /**
      * Returns all lessons of the course ordered by section → chapter → lesson order.
      *
+     * ⛔ **`reorder()` IS LOAD-BEARING.** `Course::lessons()` carries its own
+     * `orderBy('order')`, and `lessons.order` is unique only INSIDE a chapter
+     * (`lessons_chapter_order_unique`). Left in place it sorts first, so the
+     * tree came back interleaved — every chapter's first lesson, then every
+     * chapter's second — and `LessonGate::forTree()`, which walks this list and
+     * carries «the last eligible item it passed», judged a sequential course's
+     * locks against a different predecessor than `LessonGate::for()` does.
+     * `LessonGateParityTest` holds the two-chapter case.
+     *
      * ⚠️ THE EAGER LOAD IS NOT AN OPTIMISATION HERE. `LessonGate::forTree()` asks
      * `isVisibleChain()` of every row, and that calls `loadMissing(['section',
      * 'chapter'])` — so without this the curriculum of a 200-lesson course is 400
@@ -190,12 +199,37 @@ class Enrollment extends BaseModel
             ])
             ->join('course_sections', 'lessons.section_id', '=', 'course_sections.id')
             ->join('course_chapters', 'lessons.chapter_id', '=', 'course_chapters.id')
+            ->reorder()
             ->orderBy('course_sections.order')
             ->orderBy('course_chapters.order')
             ->orderBy('lessons.order')
-            ->select('lessons.*')
+            ->select(self::OUTLINE_LESSON_COLUMNS)
             ->get();
     }
+
+    /**
+     * Every `lessons` column except `content` — the outline never reads a body,
+     * and `content` is a longText fetched once per row of a 200-item course on
+     * every curriculum read (`LessonGate::for()` leaves it out for the same
+     * reason).
+     *
+     * EVERY OTHER COLUMN, NOT A MINIMAL SET. Strict mode is off, so a column
+     * missing here reads as `null` rather than throwing — and a null `is_free`,
+     * `status` or `exam_gate` flips a gate in silence. A column added to
+     * `lessons` must be added here; `LessonReadsBudgetTest` compares this list
+     * with the schema and fails until it is.
+     *
+     * @var list<string>
+     */
+    private const OUTLINE_LESSON_COLUMNS = [
+        'lessons.id', 'lessons.workspace_id', 'lessons.course_id', 'lessons.section_id',
+        'lessons.chapter_id', 'lessons.class_session_id', 'lessons.release_session_id',
+        'lessons.reference_id', 'lessons.exam_gate', 'lessons.uuid', 'lessons.title',
+        'lessons.status', 'lessons.type', 'lessons.external_url', 'lessons.order',
+        'lessons.duration_seconds', 'lessons.is_preview', 'lessons.is_free',
+        'lessons.is_high_value', 'lessons.link_reported_at', 'lessons.created_at',
+        'lessons.updated_at',
+    ];
 
     /**
      * Whether the student can open this item — the bool form.

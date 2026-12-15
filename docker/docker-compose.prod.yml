@@ -323,6 +323,12 @@ services:
       # يخدمُ الاثنَينِ من مضيفٍ واحد، وقيمتانِ لأصلٍ واحدٍ تفترقانِ عندَ أوّلِ
       # تغييرِ نطاقٍ يُنسى في إحداهما.
       SITE_URL: ${APP_URL}
+    # The next/image optimiser's cache. Inside the container it was empty after
+    # every deploy, so the first visitor to each picture size waited for sharp
+    # again. `frontend.Dockerfile` creates the directory owned by `node`, which is
+    # what makes this volume writable; it is small (fixed /public pictures only).
+    volumes:
+      - next-image-cache:/app/.next/cache/images
     networks: [elmotamayez]
     depends_on:
       backend: { condition: service_started }
@@ -504,4 +510,5 @@ volumes:
   certbot-www:
   certbot-conf:
   next-static:
+  next-image-cache:
   logs:

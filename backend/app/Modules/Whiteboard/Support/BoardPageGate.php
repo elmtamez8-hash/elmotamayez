@@ -28,6 +28,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class BoardPageGate
 {
+    /** ids per renumbering statement in {@see place()} */
+    private const PLACE_CHUNK = 250;
+
     /**
      * ⚠️ `$ceiling` is read by the CALLER before its transaction begins: read here,
      * the settings query would run first and the gate would no longer be the
@@ -83,10 +86,15 @@ final class BoardPageGate
     }
 
     /**
-     * Number the board's pages 1..n in the order given: park first, then one UPDATE
-     * per page.
-     * ponytail: n statements (n ≤ max_pages_per_board, 300); one CASE update if a
-     * reorder of a full board is ever measured slow.
+     * Number the board's pages 1..n in the order given: park first, then ONE
+     * `CASE id` UPDATE per chunk of ids. After `park()` every page sits above the
+     * old maximum (>= n + 1), so no target 1..n ever meets a parked row on
+     * `unique(board_id, position)` — even with MySQL checking it row by row — and a
+     * chunk boundary changes nothing. The `id IN (...)` is load-bearing: the CASE
+     * has no ELSE, so a row it did not name would be set to NULL.
+     *
+     * Chunked so the bindings stay far below SQLite's 999 on an older build
+     * (three per id); the ceiling is a platform setting and may be raised.
      *
      * @param  list<int>  $orderedIds  every page id of the board, in the new order
      */
@@ -94,8 +102,20 @@ final class BoardPageGate
     {
         $this->park($board);
 
-        foreach ($orderedIds as $index => $id) {
-            DB::update('UPDATE board_pages SET position = ? WHERE id = ? AND board_id = ?', [$index + 1, $id, $board->id]);
+        foreach (array_chunk($orderedIds, self::PLACE_CHUNK, true) as $chunk) {
+            $cases = [];
+            $bindings = [];
+
+            foreach ($chunk as $index => $id) {
+                $cases[] = 'WHEN ? THEN ?';
+                $bindings[] = $id;
+                $bindings[] = $index + 1;
+            }
+
+            DB::update(
+                'UPDATE board_pages SET position = CASE id '.implode(' ', $cases).' END WHERE board_id = ? AND id IN ('.implode(', ', array_fill(0, count($chunk), '?')).')',
+                [...$bindings, $board->id, ...array_values($chunk)],
+            );
         }
     }
 }

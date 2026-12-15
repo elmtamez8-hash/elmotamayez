@@ -49,8 +49,14 @@ class ChargeUnbilledDeliveriesJob implements ShouldQueue
             ->whereNotNull('delivered_at')
             ->get(['id', 'workspace_id']);
 
+        // One read for every workspace the walk meets, never one per row.
+        $workspaces = Workspace::query()
+            ->whereIn('id', $sessions->pluck('workspace_id')->unique()->all())
+            ->get()
+            ->keyBy('id');
+
         foreach ($sessions as $row) {
-            $workspace = Workspace::query()->find($row->workspace_id);
+            $workspace = $workspaces->get($row->workspace_id);
 
             if ($workspace === null) {
                 continue;

@@ -77,10 +77,14 @@ class NotificationController extends Controller
 
         $perPage = min(max((int) $request->integer('per_page', 20), 1), 50);
 
+        // The badge is the tally's own unread sum — the same predicate, so a
+        // separate COUNT(*) beside it would be the same answer read twice.
+        [$categories, $unread] = $this->categoriesFor($user, $focusing);
+
         return NotificationResource::collection($query->paginate($perPage))
             ->additional(['meta' => [
-                'unread_count' => $this->unreadCountFor($user, $focusing),
-                'categories' => $this->categoriesFor($user, $focusing),
+                'unread_count' => $unread,
+                'categories' => $categories,
             ]]);
     }
 
@@ -140,7 +144,11 @@ class NotificationController extends Controller
      * whole feed; recomputed under the category being read, every tab but the
      * open one would report zero and the reader would have no way back.
      *
-     * @return list<array{key: string, label: string, unread: int, total: int}>
+     * ⚠️ IT ALSO RETURNS THE FEED'S UNREAD TOTAL, summed over EVERY grouped row
+     * BEFORE the unclassified ones are skipped — a type no tab claims is still
+     * unread in «الكل», and the badge must count it.
+     *
+     * @return array{0: list<array{key: string, label: string, unread: int, total: int}>, 1: int}
      */
     private function categoriesFor(User $user, bool $focusing): array
     {
@@ -155,8 +163,11 @@ class NotificationController extends Controller
 
         $byType = NotificationCategory::byType();
         $tally = [];
+        $unread = 0;
 
         foreach ($rows as $row) {
+            $unread += (int) $row->getAttribute('unread');
+
             // A type nobody classified belongs to no tab — and is still in «الكل».
             $category = $byType[(string) $row->getAttribute('type')] ?? null;
 
@@ -186,7 +197,7 @@ class NotificationController extends Controller
             ];
         }
 
-        return $categories;
+        return [$categories, $unread];
     }
 
     private function unreadCountFor(User $user, bool $focusing): int

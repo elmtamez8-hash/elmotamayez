@@ -78,7 +78,9 @@ class DispatchNotification extends Action
 
     private function dispatchTo(User $recipient, NotificationRequest $request): ?Notification
     {
-        $channels = $this->preferences->channelsFor($recipient, $request->type);
+        // One read of the preference row per recipient, shared by every channel.
+        $preference = $this->preferences->resolve($recipient, $request->type);
+        $channels = $preference['channels'];
 
         try {
             // Rendered once per recipient, from the in-app template. A recipient
@@ -125,7 +127,7 @@ class DispatchNotification extends Action
         NotificationRequested::dispatch($notification);
 
         foreach ($channels as $channel) {
-            $this->queue($notification, $channel, $request->type, $rendered->templateId, $recipient);
+            $this->queue($notification, $channel, $request->type, $rendered->templateId, $recipient, $preference['digest_window']);
         }
 
         return $notification;
@@ -137,15 +139,18 @@ class DispatchNotification extends Action
         NotificationType $type,
         int $templateId,
         User $recipient,
+        ?int $digestWindow,
     ): void {
         $deferUntil = $this->quietHours->deferUntil($recipient, $type, $channel);
         $enabled = $this->registry->get($channel)->isEnabled();
 
-        if ($enabled && $this->foldIntoOpenDigest($notification, $recipient, $channel, $type, $templateId)) {
+        $window = $channel->isExternal() ? $digestWindow : null;
+
+        if ($enabled && $this->foldIntoOpenDigest($notification, $recipient, $channel, $type, $templateId, $window)) {
             return;
         }
 
-        $deferUntil = $this->applyDigestWindow($recipient, $type, $channel, $deferUntil);
+        $deferUntil = $this->applyDigestWindow($window, $deferUntil);
 
         $delivery = NotificationDelivery::query()->create([
             'notification_id' => $notification->getKey(),
@@ -206,8 +211,9 @@ class DispatchNotification extends Action
         NotificationChannel $channel,
         NotificationType $type,
         int $templateId,
+        ?int $window,
     ): bool {
-        if ($this->digestWindow($recipient, $type, $channel) === null) {
+        if ($window === null) {
             return false;
         }
 
@@ -238,14 +244,8 @@ class DispatchNotification extends Action
         return true;
     }
 
-    private function applyDigestWindow(
-        User $recipient,
-        NotificationType $type,
-        NotificationChannel $channel,
-        ?CarbonImmutable $deferUntil,
-    ): ?CarbonImmutable {
-        $window = $this->digestWindow($recipient, $type, $channel);
-
+    private function applyDigestWindow(?int $window, ?CarbonImmutable $deferUntil): ?CarbonImmutable
+    {
         if ($window === null) {
             return $deferUntil;
         }
@@ -255,14 +255,5 @@ class DispatchNotification extends Action
         // Quiet hours win when they reach further: a digest must not push a
         // message back into the middle of the night.
         return $deferUntil !== null && $deferUntil->greaterThan($digestUntil) ? $deferUntil : $digestUntil;
-    }
-
-    private function digestWindow(User $recipient, NotificationType $type, NotificationChannel $channel): ?int
-    {
-        if (! $channel->isExternal()) {
-            return null;
-        }
-
-        return $this->preferences->digestWindowFor($recipient, $type);
     }
 }

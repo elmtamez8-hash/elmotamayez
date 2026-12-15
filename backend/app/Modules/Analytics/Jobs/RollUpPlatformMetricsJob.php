@@ -43,8 +43,13 @@ use Illuminate\Support\Facades\DB;
  * would count a student enrolled with two teachers twice and report more students
  * than the platform has.
  *
- * ⚠️ AND THE REGIONS ARE ONE `GROUP BY` PER WORKSPACE, never a query per region.
- * The walk is already `W × M`; a loop over regions makes it `W × R × M`.
+ * ⚠️ THE WORKSPACES ARE READ GROUPED, never one at a time. Each metric family is
+ * one `withoutWorkspaceScope()` query `GROUP BY workspace_id` (the regions one
+ * `GROUP BY workspace_id, region_id`), so the night costs the same handful of
+ * queries at three workspaces as at three thousand — eight per workspace inside
+ * `forWorkspace()` was the walk this replaced. The rows are then written for
+ * every id in `workspaces`, zeros for one the queries never mentioned:
+ * `RollupGroupedQueriesTest` holds the row set to what that walk wrote.
  *
  * Idempotent by key: `upsert()` on `(date, metric_key, workspace_id, region_id)`,
  * so a second run of the same day rewrites the same rows rather than adding a
@@ -74,19 +79,23 @@ class RollUpPlatformMetricsJob implements ShouldQueue
             $rows[] = $this->row($dayKey, MetricKey::StudentsByRegion->value, 0, $regionId, $count, 0);
         }
 
-        Workspace::query()->chunkById(100, function ($workspaces) use ($context, $start, $end, $dayKey, &$rows): void {
+        $perWorkspace = $this->metricsByWorkspace($start, $end);
+        $regionsByWorkspace = $this->regionCountsByWorkspace();
+
+        // Every workspace gets its rows, the empty ones as zeros: the loop is over
+        // the workspaces, never over what the grouped queries happened to return.
+        Workspace::query()->select('id')->chunkById(500, function ($workspaces) use ($perWorkspace, $regionsByWorkspace, $dayKey, &$rows): void {
             foreach ($workspaces as $workspace) {
                 $workspaceId = (int) $workspace->getKey();
 
-                $context->forWorkspace($workspace, function () use ($start, $end, $dayKey, $workspaceId, &$rows): void {
-                    foreach ($this->metrics($start, $end, platform: false) as $key => [$numerator, $denominator]) {
-                        $rows[] = $this->row($dayKey, $key, $workspaceId, 0, $numerator, $denominator);
-                    }
+                foreach ($perWorkspace as $key => $values) {
+                    [$numerator, $denominator] = $values[$workspaceId] ?? [0, 0];
+                    $rows[] = $this->row($dayKey, $key, $workspaceId, 0, $numerator, $denominator);
+                }
 
-                    foreach ($this->regionCounts(platform: false) as $regionId => $count) {
-                        $rows[] = $this->row($dayKey, MetricKey::StudentsByRegion->value, $workspaceId, $regionId, $count, 0);
-                    }
-                });
+                foreach ($regionsByWorkspace[$workspaceId] ?? [] as $regionId => $count) {
+                    $rows[] = $this->row($dayKey, MetricKey::StudentsByRegion->value, $workspaceId, $regionId, $count, 0);
+                }
             }
         });
 
@@ -174,6 +183,111 @@ class RollUpPlatformMetricsJob implements ShouldQueue
 
         foreach ($rows as $row) {
             $counts[(int) $row->getAttribute('region')] = (int) $row->getAttribute('students');
+        }
+
+        return $counts;
+    }
+
+    /**
+     * The same five metrics for EVERY workspace at once: one grouped query per
+     * metric family, keyed by `workspace_id`, each predicate the one `metrics()`
+     * applies. A `COUNT(DISTINCT …)` inside `GROUP BY workspace_id` is exactly the
+     * per-workspace distinct count, so nothing here is a sum of anything else.
+     *
+     * ⚠️ `withoutWorkspaceScope()` on every query, by name: the job runs with no
+     * context set, and a scoped query read inside one would see a single workspace.
+     * A workspace absent from a result is a zero, filled in by the caller.
+     *
+     * @return array<string, array<int, array{0: int, 1: int}>> metric key => workspace id => [numerator, denominator]
+     */
+    private function metricsByWorkspace(CarbonImmutable $start, CarbonImmutable $end): array
+    {
+        $before = $end->toDateTimeString();
+        $dropped = [EnrollmentStatus::Cancelled->value, EnrollmentStatus::Expired->value];
+
+        $students = $teachers = $owed = $collection = $dropout = [];
+
+        $enrollments = Enrollment::query()->withoutWorkspaceScope()->toBase()
+            ->where('created_at', '<', $before)
+            ->groupBy('workspace_id')
+            ->select('workspace_id')
+            ->selectRaw('COUNT(DISTINCT CASE WHEN status = ? THEN student_user_id END) as students', [EnrollmentStatus::Active->value])
+            ->selectRaw('COUNT(*) as enrolled')
+            ->selectRaw('SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as dropped', $dropped)
+            ->get();
+
+        foreach ($enrollments as $row) {
+            $students[(int) $row->workspace_id] = [(int) $row->students, 0];
+            $dropout[(int) $row->workspace_id] = [(int) $row->dropped, (int) $row->enrolled];
+        }
+
+        $profiles = TeacherProfile::query()->withoutWorkspaceScope()->toBase()
+            ->where('created_at', '<', $before)
+            ->groupBy('workspace_id')
+            ->select('workspace_id')
+            ->selectRaw('COUNT(*) as teachers')
+            ->get();
+
+        foreach ($profiles as $row) {
+            $teachers[(int) $row->workspace_id] = [(int) $row->teachers, 0];
+        }
+
+        // The sign flipped once, as in `metrics()`.
+        $balances = CreditBalance::query()->withoutWorkspaceScope()->toBase()
+            ->where('remaining_credits', '<', 0)
+            ->groupBy('workspace_id')
+            ->select('workspace_id')
+            ->selectRaw('SUM(remaining_credits) as owed')
+            ->get();
+
+        foreach ($balances as $row) {
+            $owed[(int) $row->workspace_id] = [-(int) $row->owed, 0];
+        }
+
+        $orders = $this->orders(true, $start, $end)->toBase()
+            ->groupBy('workspace_id')
+            ->select('workspace_id')
+            ->selectRaw('COUNT(*) as raised')
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as collected', [OrderStatus::Approved->value])
+            ->get();
+
+        foreach ($orders as $row) {
+            $collection[(int) $row->workspace_id] = [(int) $row->collected, (int) $row->raised];
+        }
+
+        return [
+            MetricKey::StudentsActive->value => $students,
+            MetricKey::TeachersActive->value => $teachers,
+            MetricKey::DuesOverdue->value => $owed,
+            MetricKey::CollectionRate->value => $collection,
+            MetricKey::DropoutRate->value => $dropout,
+        ];
+    }
+
+    /**
+     * `regionCounts()` for every workspace, in ONE query grouped by workspace and
+     * region.
+     *
+     * @return array<int, array<int, int>> workspace id => region id => student count
+     */
+    private function regionCountsByWorkspace(): array
+    {
+        $rows = Enrollment::query()->withoutWorkspaceScope()->toBase()
+            ->join('student_profiles', 'student_profiles.user_id', '=', 'enrollments.student_user_id')
+            ->where('enrollments.status', EnrollmentStatus::Active->value)
+            ->groupBy('enrollments.workspace_id', 'student_profiles.region_id')
+            ->select([
+                'enrollments.workspace_id as workspace',
+                DB::raw('COALESCE(student_profiles.region_id, 0) as region'),
+                DB::raw('COUNT(DISTINCT enrollments.student_user_id) as students'),
+            ])
+            ->get();
+
+        /** @var array<int, array<int, int>> $counts */
+        $counts = [];
+
+        foreach ($rows as $row) {
+            $counts[(int) $row->workspace][(int) $row->region] = (int) $row->students;
         }
 
         return $counts;

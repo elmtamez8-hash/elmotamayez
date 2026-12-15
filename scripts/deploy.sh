@@ -425,6 +425,14 @@ warm_backend() {
     docker exec -u www-data "$c" php artisan config:cache
     docker exec -u www-data "$c" php artisan route:cache
     docker exec -u www-data "$c" php artisan view:cache
+    # فهرسُ مكوّناتِ Filament وأيقوناتُ Blade. بلا هذا الملفِّ يمشي كلُّ طلبٍ —
+    # `/api` كلُّه لا `/admin` وحدَه — اثنيْ عشرَ مجلَّداً ويُحمِّلُ كلَّ موردٍ
+    # وصفحةٍ ليكتشفَها من جديد (قِيسَ محليّاً: ~٣٠٠ ← ~٢٠٠ مللي ثانية لـ`/up`).
+    # والمسحُ قبلَ البناءِ كـ`config:clear` فوقَه: فهرسٌ قديمٌ يُخفي صفحةً جديدةً
+    # بصمت، ولا يبقى منه شيءٌ يُقرَأ. و`optimize` يخرجُ بـ٠ ولو فشلَ — فشلُه يعني
+    # «بلا فهرس» أي سلوكَ ما قبلَه، لا لوحةً ناقصة.
+    docker exec -u www-data "$c" php artisan filament:optimize-clear
+    docker exec -u www-data "$c" php artisan filament:optimize
     # وشبكةُ أمانٍ فوقَها: أيُّ `artisan` يُشغَّلُ يدويّاً بعدَ نشرةٍ (بذرٌ، `tinker`،
     # تشخيص) يعملُ بـroot ويُعيدُ التلويثَ نفسَه. سطرٌ واحدٌ يُنظِّفُ الصنفَ كلَّه.
     docker exec "$c" chown -R www-data:www-data storage bootstrap/cache
@@ -432,11 +440,16 @@ warm_backend() {
 
 DOMAIN_NAME=$(sed -n 's/^DOMAIN=//p' docker/.env | head -1)
 
+# ⛔ **عبرَ nginx هذا الخادمِ مباشرةً (`--resolve … :127.0.0.1`)، لا عبرَ Cloudflare.** الاسمُ
+# يُحلُّ إلى Cloudflare، فكانَ الطلبُ يخرجُ من الخادمِ ويعودُ إليه، وذلك الطريقُ وحدَه يعلقُ:
+# قِيسَ في 2026-12-15 عشرَ مرّات — عبرَ Cloudflare ٠٠٠ مرّةً و٢٣ و٣٠ و١٢ ثانية، ومباشرةً
+# كلُّها ٢٠٠ في ٠٫٠٧ ثانية. فأُعيدَت ثلاثُ نشراتٍ سليمةٍ إلى القديمة. والفحصُ يسألُ عن
+# الحاويةِ الجديدة، لا عن الطريقِ إلى Cloudflare؛ وTLS وnginx ما زالا في الطريق.
 # يطلبُ كلَّ مسارٍ من الموقعِ الحقيقيّ (عبرَ nginx وTLS) ويفشلُ إن ردَّ أحدُها بغيرِ 2xx/3xx.
 smoke() {
     local path code failed=0
     for path in "$@"; do
-        code=$(curl -s -o /dev/null -w "%{http_code}" -m 30 "https://${DOMAIN_NAME}${path}" || echo 000)
+        code=$(curl -s -o /dev/null -w "%{http_code}" -m 30 --resolve "${DOMAIN_NAME}:443:127.0.0.1" "https://${DOMAIN_NAME}${path}" || echo 000)
         case "$code" in
             2*|3*) printf '    ✓ %-28s %s\n' "$path" "$code" ;;
             *)     printf '    ✗ %-28s %s\n' "$path" "$code"; failed=1 ;;
@@ -460,6 +473,44 @@ roll_service frontend
 # والحصصُ الحيّةُ نفسُها تمرُّ بـLiveKit لا بهذا الخادم فلا تنقطع.
 echo "▸ رفعُ العمّال"
 $COMPOSE up -d --no-deps horizon scheduler reverb
+
+# ذاكرةُ الإعداداتِ والمساراتِ وفهرسُ Filament في حاويتَي `scheduler` و`horizon` أيضاً.
+# `warm_backend` يبنيها في `backend` وحدَه، و`bootstrap/cache` ليسَ مجلّداً مشترَكاً:
+# فكانَ المُجدوِلُ يُقلِعُ التطبيقَ كلَّه بلا ذاكرةٍ **كلَّ دقيقة** (`schedule:work`
+# يُطلِقُ `schedule:run` جديداً، و`opcache.enable_cli` مطفأ)، وكذلك كلُّ عاملٍ يُطلِقُه
+# Horizon. قِيسَ محليّاً: إقلاعُ النواةِ ~١٧٥٠ ← ~٧٠٠ مللي ثانية.
+# ⚠️ تُبنى **داخلَ كلِّ حاوية** لا في الصورة: البناءُ بلا `.env`، والذاكرةُ تُجمِّدُ بيئةَ
+# الحاويةِ نفسِها (`environment:` يختلفُ بينَ الخدمات). وبـ`-u www-data` للسببِ عندَ
+# `warm_backend`. وتبقى عبرَ `restart horizon scheduler` أدناه — الملفُّ في طبقةِ
+# الحاويةِ لا في مجلّدٍ — فيُقلِعُ العاملُ والمُجدوِلُ الطويلا العمرِ عليها.
+# ⛔ **فشلُها لا يُسقِطُ النشرة، ولا يتركُ ذاكرةً ناقصة.** الخلفيّةُ استُبدِلَت فعلاً، والخروجُ
+# هنا يتخطّى تأكيدَ الهجراتِ وإعادةَ تشغيلِ العمّالِ والفحصَ الأخير. فعندَ أيِّ خطوةٍ فاشلةٍ
+# تُمسَحُ الثلاثُ كلُّها ويعملُ العاملُ بلا ذاكرة — أي كما كانَ قبلَ هذا. والسلسلةُ بـ`&&`
+# لأنّ `set -e` لا يعملُ داخلَ دالّةٍ تُستدعى في شرطِ `if`.
+warm_worker() {
+    local svc=$1 c
+    c=$($COMPOSE ps -q "$svc" || true)
+    if [ -n "$c" ] \
+        && docker exec -u www-data "$c" php artisan config:clear >/dev/null \
+        && docker exec -u www-data "$c" php artisan config:cache >/dev/null \
+        && docker exec -u www-data "$c" php artisan route:cache >/dev/null \
+        && docker exec -u www-data "$c" php artisan filament:optimize-clear >/dev/null \
+        && docker exec -u www-data "$c" php artisan filament:optimize >/dev/null; then
+        echo "  ✓ $svc"
+        return 0
+    fi
+    echo "  ✗ $svc: تعذّرَ بناءُ الذاكرة — مُسِحَت ويعملُ بلا ذاكرة" >&2
+    if [ -n "$c" ]; then
+        docker exec -u www-data "$c" php artisan config:clear >/dev/null 2>&1 || true
+        docker exec -u www-data "$c" php artisan route:clear >/dev/null 2>&1 || true
+        docker exec -u www-data "$c" php artisan filament:optimize-clear >/dev/null 2>&1 || true
+    fi
+    return 0
+}
+
+echo "▸ ذاكرةُ الإعداداتِ في المُجدوِلِ والعامل"
+warm_worker scheduler
+warm_worker horizon
 
 # شبكةٌ لكلِّ ما سواها: قاعدةٌ أو Redis أو Meilisearch تغيّرَ تعريفُها، أو nginx
 # تغيّرَ تعريفُه، أو خدمةٌ كانت متوقّفة. وحينَ لا يتغيّرُ شيءٌ لا يفعلُ شيئاً — والحاوياتُ

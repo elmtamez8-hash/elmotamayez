@@ -29,15 +29,6 @@ use Illuminate\Support\Facades\DB;
  */
 class RecalculateStreak extends Action
 {
-    /**
-     * How far back the gap is examined.
-     *
-     * A student returning after months is starting over by any reading of the
-     * rule, so the walk is bounded rather than unbounded — an absence of two years
-     * would otherwise be 700 freeze lookups on the first award back.
-     */
-    private const MAX_GAP_DAYS = 60;
-
     public function __construct(
         private readonly GamificationCalendar $calendar,
         private readonly FreezeDirectory $freezes,
@@ -112,10 +103,6 @@ class RecalculateStreak extends Action
         $missed = [];
 
         for ($day = $from; $day->lessThan($to); $day = $day->addDay()) {
-            if (count($missed) > self::MAX_GAP_DAYS) {
-                return false;
-            }
-
             /*
             | ⚠️ FROZEN DAYS ARE NEITHER ACTIVITY NOR ABSENCE (FR-015). A holiday
             | the teacher declared must not cost a student their run — and the
@@ -125,15 +112,21 @@ class RecalculateStreak extends Action
             if (! $this->freezes->isFrozenForStudent((int) $progress->user_id, $day->format('Y-m-d'))) {
                 $missed[] = $day->format('Y-m-d');
             }
+
+            /*
+            | ⚠️ THE SECOND UNFROZEN DAY SETTLES IT. No shield covers two (FR-016),
+            | so every lookup after this one could only repeat the answer — and
+            | each is a query inside the award transaction. A student back after a
+            | month used to pay one per missed day; now the walk costs the frozen
+            | days plus two at most.
+            */
+            if (count($missed) > 1) {
+                return false;
+            }
         }
 
         if ($missed === []) {
             return true;
-        }
-
-        // More than one unfrozen day missed: no shield covers that (FR-016).
-        if (count($missed) > 1) {
-            return false;
         }
 
         return $this->consumeShield($progress, $today);

@@ -15,6 +15,7 @@ use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Contracts\SessionAttendanceDirectory;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -436,7 +437,7 @@ class EloquentSessionAttendanceDirectory implements SessionAttendanceDirectory
     }
 
     /** @return list<int> */
-    public function seatHolderUserIds(int $classSessionId, int $workspaceId): array
+    public function seatHolderUserIds(int $classSessionId, int $workspaceId, int $afterUserId = 0, ?int $limit = null): array
     {
         // `occupiesSeat()` rather than `ENTITLING`, the same narrower predicate
         // `hasSeatInSession()` uses: a late cancellation still entitles the
@@ -471,8 +472,10 @@ class EloquentSessionAttendanceDirectory implements SessionAttendanceDirectory
             ->withoutWorkspaceScope()
             ->where('class_session_id', $classSessionId)
             ->whereIn('status', $statuses)
+            ->when($afterUserId > 0, fn (Builder $page) => $page->where('student_user_id', '>', $afterUserId))
             ->distinct()
             ->orderBy('student_user_id')
+            ->when($limit !== null, fn (Builder $page) => $page->limit((int) $limit))
             ->pluck('student_user_id')
             ->map(fn (mixed $id): int => (int) $id)
             ->unique()

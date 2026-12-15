@@ -105,7 +105,13 @@ final class LessonGate
         | scan 2026-10-10, F24). A free lesson the teacher limited to one group, or
         | set to release later, opened in full to every enrolled student here — the
         | video door (`mayWatch`) and the stranger branch both ask the audience
-        | first. Asked again below for the non-open path; same sentence both times.
+        | first. Asked ONCE, here, for every path: the inputs do not change below,
+        | so a second call further down could only ever answer null (it used to be
+        | asked again before the sequence, costing its queries a second time). The
+        | refusal reuses `NOT_VISIBLE`'s sentence on purpose: a reader who gets
+        | here typed the address, and «not for your group» would tell them the
+        | item exists. And it is asked `!== null`, never by its code: naming one
+        | code is a second spelling of «is it hidden» (docs/gotchas/courses.md).
         */
         $audience = LessonAudience::hiddenFor($enrollment->student, $lesson);
 
@@ -225,28 +231,6 @@ final class LessonGate
                     LessonAccess::NO_SEAT,
                     'محتوى هذه الحصة مقفول — افتحه بخصم حصة من رصيدك.',
                 );
-        }
-
-        /*
-        | ⛔ ٠٢٦ — «لمن هذا العنصرُ ومتى يظهر»، **حكماً واحداً لا فرعَين**.
-        |
-        | `LessonAudience` يُجيبُ بالرمزِ أو بـ`null`، ولا يُسأَلُ هنا «أهوَ
-        | `out_of_scope`؟» — فسؤالُ الرمزِ بعينِه تهجئةٌ ثانيةٌ لـ«أمخفيٌّ هو»
-        | تُكتَبُ في أربعةِ أبوابٍ وتفترقُ عندَ أوّلِ رمزٍ يُضاف. والصنفُ نفسُه
-        | يستثني المؤلّفَ، فلا يُعادُ استثناؤه هنا.
-        |
-        | **وموضعُه بعدَ فرعِ التسجيلِ وقبلَ التسلسلِ** (FR-015): عنصرٌ خارجَ
-        | النطاقِ لا يقفُ في طريقِ شيءٍ أصلاً، فسؤالُ «أكمِلْ ما قبلَه» عنه
-        | إجابةٌ عن سؤالٍ لا يُطرَح.
-        |
-        | ⚠️ **والجملةُ هي جملةُ `NOT_VISIBLE` نفسُها، عن قصد.** الرمزُ يُسقِطُ
-        | الصفَّ من المنهج، فمَن يبلغُ هذا السطرَ إنّما طرَقَ العنوانَ مباشرةً —
-        | وجملةٌ تقولُ «ليسَ لمجموعتِك» تُخبِرُه بوجودِ شيءٍ ما كانَ ليعرفَه.
-        */
-        $hidden = LessonAudience::hiddenFor($enrollment->student, $lesson);
-
-        if ($hidden !== null) {
-            return LessonAccess::deny($hidden, 'هذا الدرس غير متاح حالياً.');
         }
 
         if (! $enrollment->course->is_sequential) {

@@ -21,6 +21,17 @@ import { NotFoundError, type CourseDetail } from "@/lib/public-api";
 */
 
 const teacher = vi.fn();
+const storeItems = vi.fn();
+
+const EMPTY_SHELF = { data: [], meta: { current_page: 1, per_page: 24, total: 0, last_page: 1 } };
+
+// The canonical 308 throws, as Next's own does, so the page stops where it fires.
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  permanentRedirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT ${url}`);
+  },
+}));
 
 /*
 | ⚠️ زائرٌ غيرُ مسجَّلٍ هو الحالةُ الحقيقيّةُ لهذه الصفحة، و`AuthProvider` يعيشُ
@@ -41,8 +52,8 @@ vi.mock("@/lib/public-api", async (importOriginal) => {
     publicApi: {
       course: vi.fn(),
       teacher: (key: string) => teacher(key),
-      // The course's shelf (2026-10-01): empty here, so the page renders no store section.
-      storeItems: async () => ({ data: [], meta: { current_page: 1, per_page: 24, total: 0, last_page: 1 } }),
+      // The course's shelf (2026-10-01): empty by default, so the page renders no store section.
+      storeItems: (query: unknown) => storeItems(query),
     },
   };
 });
@@ -98,6 +109,8 @@ describe("the course page's private-session section", () => {
   beforeEach(async () => {
     vi.resetModules();
     teacher.mockReset();
+    storeItems.mockReset();
+    storeItems.mockResolvedValue(EMPTY_SHELF);
 
     const { publicApi } = await import("@/lib/public-api");
 
@@ -158,5 +171,56 @@ describe("the course page's private-session section", () => {
 
     expect(screen.getByRole("tab", { name: /حصة خاصة/ })).toBeDefined();
     expect(screen.getByRole("tab", { name: /المجموعات المتاحة/ })).toBeDefined();
+  });
+});
+
+/*
+| THE SHELF AND THE TEACHER'S HOURS ARE TWO INDEPENDENT READS, AND THE PAGE USED
+| TO WAIT FOR ONE BEFORE ASKING FOR THE OTHER — and on an old uuid URL it read
+| the shelf and then threw it away with the 308.
+*/
+describe("the course page's reads after the course", () => {
+  beforeEach(async () => {
+    vi.resetModules();
+    teacher.mockReset();
+    storeItems.mockReset();
+
+    const { publicApi } = await import("@/lib/public-api");
+
+    vi.mocked(publicApi.course).mockResolvedValue({ data: course });
+  });
+
+  it("asks for the teacher's hours without waiting for the shelf", async () => {
+    let releaseShelf: () => void = () => undefined;
+
+    storeItems.mockReturnValue(
+      new Promise((resolve) => {
+        releaseShelf = () => resolve(EMPTY_SHELF);
+      }),
+    );
+    teacher.mockResolvedValue({ data: { availability: [] } });
+
+    const { default: CoursePage } = await import("./page");
+    const page = CoursePage({ params: Promise.resolve({ slug: "asasyat-altfadl" }) });
+
+    await vi.waitFor(() => expect(teacher).toHaveBeenCalledTimes(1), { timeout: 500 });
+
+    releaseShelf();
+    render(await page);
+
+    expect(storeItems).toHaveBeenCalledTimes(1);
+  });
+
+  it("redirects an old uuid URL before reading anything else", async () => {
+    storeItems.mockResolvedValue(EMPTY_SHELF);
+    teacher.mockResolvedValue({ data: { availability: [] } });
+
+    const { default: CoursePage } = await import("./page");
+
+    await expect(CoursePage({ params: Promise.resolve({ slug: course.uuid }) })).rejects.toThrow(
+      "NEXT_REDIRECT /courses/asasyat-altfadl",
+    );
+    expect(storeItems).not.toHaveBeenCalled();
+    expect(teacher).not.toHaveBeenCalled();
   });
 });

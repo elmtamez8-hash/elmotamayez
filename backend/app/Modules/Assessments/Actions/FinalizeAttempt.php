@@ -30,17 +30,29 @@ class FinalizeAttempt extends Action
 {
     use LogsActivity;
 
-    public function handle(Attempt $attempt): Attempt
+    /**
+     * `$earned` and `$total` are given ONLY by `GradeAttempt`'s auto-marked
+     * branch, which has just added them up from the rows it wrote in this same
+     * request. Every other caller — an essay marked, a grade revised — changed
+     * the answers after submission and must leave them null, so the paper is
+     * re-read here.
+     */
+    public function handle(Attempt $attempt, ?float $earned = null, ?int $total = null): Attempt
     {
-        return DB::transaction(function () use ($attempt): Attempt {
-            $answers = $attempt->answers()->get();
-            $items = $attempt->items()->get();
+        return DB::transaction(function () use ($attempt, $earned, $total): Attempt {
+            if ($earned !== null && $total !== null) {
+                $totalPoints = $total;
+                $earnedPoints = $earned;
+            } else {
+                $answers = $attempt->answers()->get();
+                $items = $attempt->items()->get();
 
-            $totalPoints = (int) $items->sum('points');
-            // ⚠️ FLOAT, NOT INT. A rubric awards halves, and an `(int)` here
-            // rounds the whole paper down once per essay — after the mark scheme
-            // has already been validated as adding up.
-            $earnedPoints = (float) $answers->sum('points');
+                $totalPoints = (int) $items->sum('points');
+                // ⚠️ FLOAT, NOT INT. A rubric awards halves, and an `(int)` here
+                // rounds the whole paper down once per essay — after the mark scheme
+                // has already been validated as adding up.
+                $earnedPoints = (float) $answers->sum('points');
+            }
 
             $maxScore = max($totalPoints, 1);
             $scorePct = round(($earnedPoints / $maxScore) * 100, 2);

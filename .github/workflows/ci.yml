@@ -287,3 +287,36 @@ jobs:
         run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: '1'
+
+  # ⚠️ deploy.sh RECREATES THE NGINX CONTAINER WHENEVER `docker/nginx.prod.conf`
+  # CHANGES, so a line nginx refuses takes the whole site down on the merge —
+  # and no PHP or vitest test parses nginx syntax (`StaticAssetCacheConfigTest`
+  # checks a PHP re-implementation of the maps, not the file). This runs the
+  # SAME image and the SAME template path as docker-compose.prod.yml, so the
+  # entrypoint's envsubst fills `${DOMAIN}` exactly as on the server; only the
+  # certificate is a throwaway one, because `ssl_certificate` is read at load.
+  # Every upstream is a variable behind `resolver`, so `nginx -t` resolves no
+  # container name and needs none running.
+  nginx:
+    name: nginx — config test
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Throwaway certificate
+        run: |
+          mkdir -p "$RUNNER_TEMP/letsencrypt/live/example.test"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=example.test" \
+            -keyout "$RUNNER_TEMP/letsencrypt/live/example.test/privkey.pem" \
+            -out "$RUNNER_TEMP/letsencrypt/live/example.test/fullchain.pem"
+
+      - name: nginx -t
+        run: |
+          image=$(grep -m1 -oE 'image: nginx:[^ ]+' docker/docker-compose.prod.yml | cut -d' ' -f2)
+          echo "image: $image"
+          docker run --rm \
+            -e DOMAIN=example.test \
+            -v "$PWD/docker/nginx.prod.conf:/etc/nginx/templates/default.conf.template:ro" \
+            -v "$RUNNER_TEMP/letsencrypt:/etc/letsencrypt:ro" \
+            "$image" nginx -t

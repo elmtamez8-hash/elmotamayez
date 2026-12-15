@@ -1,3 +1,4 @@
+import { dateTimeFormat, formatInstant } from "@/lib/intl-cache";
 import { timezoneLabel } from "@/lib/labels";
 
 /**
@@ -15,15 +16,18 @@ import { timezoneLabel } from "@/lib/labels";
  * browser's — and these functions stay pure so a test can name any zone.
  */
 export function formatSessionTime(iso: string, timeZone: string): string {
-  return new Date(iso).toLocaleString("ar", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone,
-    numberingSystem: "latn",
-  });
+  return formatInstant(
+    dateTimeFormat("ar", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone,
+      numberingSystem: "latn",
+    }),
+    iso,
+  );
 }
 
 /**
@@ -75,19 +79,25 @@ export function formatSessionTimeBoth(
  * that date in THIS zone (01:00 Doha is the previous evening in Cairo).
  */
 export function formatCohortSlot(iso: string, timeZone: string): string {
-  const weekday = new Date(iso).toLocaleDateString("ar", { weekday: "long", timeZone });
+  const weekday = formatInstant(
+    dateTimeFormat("ar", { weekday: "long", timeZone, numberingSystem: "latn" }),
+    iso,
+  );
 
   return `${weekday} ${formatSessionClock(iso, timeZone)}`;
 }
 
 /** Just the clock part — for a row that already shows the day. */
 export function formatSessionClock(iso: string, timeZone: string): string {
-  return new Date(iso).toLocaleTimeString("ar", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone,
-    numberingSystem: "latn",
-  });
+  return formatInstant(
+    dateTimeFormat("ar", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone,
+      numberingSystem: "latn",
+    }),
+    iso,
+  );
 }
 
 /**
@@ -101,7 +111,7 @@ export function formatSessionClock(iso: string, timeZone: string): string {
  * `en-CA` is the shortest locale that formats as `YYYY-MM-DD`, which sorts.
  */
 export function sessionDayKey(iso: string, timeZone: string): string {
-  return new Date(iso).toLocaleDateString("en-CA", { timeZone });
+  return formatInstant(dateTimeFormat("en-CA", { timeZone }), iso);
 }
 
 /**
@@ -120,11 +130,14 @@ export function formatSessionDay(iso: string, timeZone: string, now: Date = new 
 
   if (day === sessionDayKey(tomorrow.toISOString(), timeZone)) return "غداً";
 
-  return new Date(iso).toLocaleDateString("ar", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    timeZone,
-    numberingSystem: "latn",
-  });
+  return formatInstant(
+    dateTimeFormat("ar", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      timeZone,
+      numberingSystem: "latn",
+    }),
+    iso,
+  );
 }

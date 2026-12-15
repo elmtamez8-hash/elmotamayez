@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Tenancy\Support\Roles;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 
 /*
@@ -93,6 +94,39 @@ it('serves the grading queue at a fixed cost', function (): void {
     // count of unmarked answers still cost what two papers cost.
     expect($large)->toBeLessThanOrEqual($small)
         ->and($response->json('meta.total'))->toBe(10);
+});
+
+it('counts the grading queue for the sidebar badge with one query and no page', function (): void {
+    [$workspace, $owner] = $this->createWorkspaceWithOwner();
+    $this->setCurrentWorkspace($workspace, $owner);
+
+    foreach (range(1, 3) as $ignored) {
+        sitEssayExam($workspace, $this->addWorkspaceMember($workspace));
+    }
+
+    Sanctum::actingAs($owner);
+    $this->getJson('/api/v1/manage/grading/queue?per_page=1')->assertOk();
+    $this->getJson('/api/v1/manage/grading/queue/count')->assertOk();
+
+    [$page] = countingQueries(
+        fn () => $this->getJson('/api/v1/manage/grading/queue?per_page=1')->assertOk(),
+    );
+
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+    $response = $this->getJson('/api/v1/manage/grading/queue/count')->assertOk();
+    $queries = array_column(DB::getQueryLog(), 'query');
+    DB::disableQueryLog();
+
+    /*
+    | The badge reads one number on every navigation. A page of the queue costs
+    | the count, the page with its unmarked-answers subquery, the exam titles
+    | and the students' names — four reads, and the rows are thrown away.
+    */
+    expect($response->json('data.total'))->toBe(3)
+        ->and(count($queries))->toBeLessThan($page)
+        ->and(collect($queries)->filter(fn (string $sql): bool => str_contains($sql, '"exam_attempts"'))->count())->toBe(1)
+        ->and(collect($queries)->filter(fn (string $sql): bool => str_contains($sql, '"exam_answers"'))->all())->toBe([]);
 });
 
 it('serves the mistake notebook at a fixed cost', function (): void {

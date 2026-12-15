@@ -180,11 +180,11 @@ function studentAnswer(overrides: Record<string, unknown> = {}) {
         meta: { total: 37 },
       });
     }
-    if (path === "/enrollments?status=completed") {
+    if (path === "/enrollments?status=completed&per_page=1") {
       return Promise.resolve({ data: [], meta: { total: 4 } });
     }
     // «Is this a new student?» — every status. A student with courses is not.
-    if (path === "/enrollments") {
+    if (path === "/enrollments?per_page=1") {
       return Promise.resolve({ data: [], meta: { total: 41 } });
     }
     if (path.startsWith("/certificates")) {
@@ -259,7 +259,7 @@ function asStudent(overrides: Record<string, unknown> = {}) {
 
 describe("DashboardPage · الطالب الجديد", () => {
   const nothingYet = {
-    "/enrollments": Promise.resolve({ data: [], meta: { total: 0 } }),
+    "/enrollments?per_page=1": Promise.resolve({ data: [], meta: { total: 0 } }),
     "/orders": Promise.resolve({ data: [], meta: { total: 0 } }),
   };
 
@@ -277,11 +277,11 @@ describe("DashboardPage · الطالب الجديد", () => {
   });
 
   it("treats a student with an order waiting as started, not new", async () => {
-    asStudent({ "/enrollments": Promise.resolve({ data: [], meta: { total: 0 } }) });
+    asStudent({ "/enrollments?per_page=1": Promise.resolve({ data: [], meta: { total: 0 } }) });
     get.mockImplementation((path: string) =>
       path === "/orders"
         ? Promise.resolve({ data: [], meta: { total: 1 } })
-        : studentAnswer({ "/enrollments": Promise.resolve({ data: [], meta: { total: 0 } }) })(path),
+        : studentAnswer({ "/enrollments?per_page=1": Promise.resolve({ data: [], meta: { total: 0 } }) })(path),
     );
 
     render(<DashboardPage />);
@@ -319,7 +319,7 @@ describe("DashboardPage · الطالب الجديد", () => {
   });
 
   it("shows the full dashboard when the question cannot be answered", async () => {
-    asStudent({ "/enrollments": Promise.reject(new Error("boom")) });
+    asStudent({ "/enrollments?per_page=1": Promise.reject(new Error("boom")) });
 
     render(<DashboardPage />);
 
@@ -396,6 +396,18 @@ describe("DashboardPage · الطالب", () => {
     expect(paths.some((p) => p.startsWith("/marketplace/courses"))).toBe(false);
     expect(paths).toContain("/enrollments?status=active");
     expect(paths.some((p) => p.startsWith("/schedule"))).toBe(true);
+    // The three count-only reads ask for one row; the active read keeps its
+    // rows, because `ProgressChartCard` draws them (`FR-018`).
+    await waitFor(() =>
+      expect(get.mock.calls.map((c) => c[0] as string)).toEqual(
+        expect.arrayContaining([
+          "/enrollments?per_page=1",
+          "/enrollments?status=completed&per_page=1",
+          "/certificates?per_page=1",
+        ]),
+      ),
+    );
+    expect(paths.filter((p) => p.startsWith("/enrollments?status=active"))).toEqual(["/enrollments?status=active"]);
   });
 
   it("counts from the total, never from the rows of one page", async () => {
@@ -428,7 +440,7 @@ describe("DashboardPage · الطالب", () => {
     asStudent({
       // ⚠️ «مكتملة» تُبعَدُ عن الرقمِ ٤ عمداً: بطاقةُ الأعدادِ تطبعُه، فتوكيدٌ
       // على غيابِه كان سيسقطُ على رقمٍ لا علاقةَ له بالجمع.
-      "/enrollments?status=completed": Promise.resolve({ data: [], meta: { total: 9 } }),
+      "/enrollments?status=completed&per_page=1": Promise.resolve({ data: [], meta: { total: 9 } }),
       "/billing/balance": Promise.resolve({
         data: [
           balanceRow({
@@ -806,8 +818,10 @@ function teacherAnswer(path: string) {
     // هذا المسار، وترسمُ اسمَ زميلٍ تحتَ «حصصي» في الاختبارِ وحدَه.
     return Promise.resolve({ data: [{ ...SESSION, teacher_name: undefined }] });
   }
-  if (path.startsWith("/manage/grading/queue")) {
-    return Promise.resolve({ data: [], meta: { total: 7 } });
+  // The card reads the COUNT endpoint — a page of the queue is never fetched
+  // for one number, so this fixture answers the count alone.
+  if (path === "/manage/grading/queue/count") {
+    return Promise.resolve({ data: { total: 7 } });
   }
   if (path.startsWith("/manage/private-session-requests")) {
     return Promise.resolve({ data: [], meta: { total: 3 } });
@@ -858,7 +872,7 @@ function teacherAnswer(path: string) {
       meta: { total: 2, current_page: 1, last_page: 1, anonymous: false },
     });
   }
-  if (path.startsWith("/courses?")) {
+  if (path.startsWith("/courses?") || path === "/courses/options") {
     return Promise.resolve({
       data: [
         { uuid: "c-1", title: "الفيزياء", status: "published" },
@@ -1029,6 +1043,8 @@ describe("DashboardPage · المدرّس", () => {
     // From `meta.withheld_students` (4), never from the page's rows — which would
     // give «١» here and undercount any teacher with more than one page.
     expect(card("طلاب محجوبون").getByText("4")).toBeDefined();
+    // One row asked for: the number is the meta's, never the 50-row page's.
+    expect(get.mock.calls.map((c) => c[0] as string)).toContain("/manage/billing/students?page=1&per_page=1");
     // والرقمانِ الآخرانِ من `meta.total` لا من طولِ الصفحةِ الفارغة.
     expect(card("بانتظار التصحيح").getByText("7")).toBeDefined();
     expect(card("طلبات الحصص الخاصة").getByText("3")).toBeDefined();

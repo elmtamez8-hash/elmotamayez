@@ -1,9 +1,9 @@
 "use client";
 
 import { use, useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 
-import { BroadcastStage } from "@/components/sessions/BroadcastStage";
 import { PresenceLoop, type EvictionReason } from "@/components/sessions/PresenceLoop";
 import { RecordingNotice } from "@/components/compliance/RecordingNotice";
 import { SessionChat } from "@/components/community/SessionChat";
@@ -26,6 +26,18 @@ import { backoffDelay, isTransientFailure, MAX_AUTOMATIC_TRIES } from "@/lib/ret
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 import { useAuth } from "@/lib/auth-context";
 import { P, can } from "@/lib/permissions";
+
+/*
+  The broadcast SDK (livekit-client + @livekit/components-react) is reached only
+  through the stage, and the stage renders only once a ticket exists — so it is
+  loaded then, not with the page. A student waiting for the host, or refused at
+  the door, never downloads WebRTC. Props are unchanged: `audio`/`video` on
+  LiveKitRoom and the heartbeat's unmount path stay exactly as they were.
+*/
+const BroadcastStage = dynamic(
+  () => import("@/components/sessions/BroadcastStage").then((m) => m.BroadcastStage),
+  { ssr: false, loading: () => <div className="aspect-video w-full animate-pulse rounded-lg bg-line" /> },
+);
 
 /** How often a student who is early asks whether the host has opened the room. */
 const WAITING_POLL_MS = 20_000;

@@ -90,23 +90,25 @@ class MarkMissedSubmissionsJob implements ShouldQueue
         $stamp = $now->toDateTimeString();
 
         foreach ($expected as $studentId) {
-            /*
-            | ⚠️ THE STUDENT'S OWN DEADLINE, NOT THE ASSIGNMENT'S. An extension
-            | on the row beats everything; otherwise the standing accommodation
-            | adds whole days. Sweeping on the raw `due_at` marks precisely the
-            | people who were told they had longer.
-            */
-            $extension = $existing[$studentId] ?? null;
-
-            $deadline = $extension !== null
-                ? Carbon::parse((string) $extension)
-                : Carbon::parse($assignment->due_at)->addDays($accommodations->extendedDays($workspaceId, $studentId));
-
-            if ($deadline->greaterThan($now)) {
+            // Already on the register: a pending row with an extension is
+            // `markLapsedExtensions()`'s to judge, and any other row stands.
+            // Asked FIRST, so the accommodation lookup below runs only for the
+            // students the sweep might actually write — on every night after the
+            // first, that is nobody.
+            if ($existing->has($studentId)) {
                 continue;
             }
 
-            if ($existing->has($studentId)) {
+            /*
+            | ⚠️ THE STUDENT'S OWN DEADLINE, NOT THE ASSIGNMENT'S. An extension
+            | lives on a row, so it was handled above; here the standing
+            | accommodation adds whole days. Sweeping on the raw `due_at` marks
+            | precisely the people who were told they had longer.
+            */
+            $deadline = Carbon::parse($assignment->due_at)
+                ->addDays($accommodations->extendedDays($workspaceId, $studentId));
+
+            if ($deadline->greaterThan($now)) {
                 continue;
             }
 

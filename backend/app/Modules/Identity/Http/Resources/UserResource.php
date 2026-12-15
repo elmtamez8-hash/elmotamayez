@@ -8,7 +8,6 @@ use App\Models\User;
 use App\Modules\Identity\Actions\SaveAccountPhoto;
 use App\Modules\Identity\Support\AccountPhoto;
 use App\Modules\Marketplace\Support\SchoolYearDirectory;
-use App\Modules\Tenancy\Models\Workspace;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Contracts\AssistantScopeDirectory;
@@ -54,7 +53,7 @@ class UserResource extends JsonResource
             | الفئةُ لمن» في الجدول. والواجهةُ تتقاطعُ مجموعتَينِ وصلتاها، ولا
             | تشتقُّ قاعدةً — وهو الفرقُ بينَ قراءةِ جوابٍ وتهجئتِه ثانيةً.
             */
-            'data_subject_roles' => $this->resource->dataSubjectRoles(),
+            'data_subject_roles' => $this->subjectRoles(),
             // FR-012: the frontend routes on this after login. Hidden on the model
             // so it never leaks through a stray ->toArray(); named here on purpose.
             'platform_role' => $this->platform_role?->value,
@@ -256,13 +255,37 @@ class UserResource extends JsonResource
      */
     private function workplaces(): array
     {
+        return array_map(
+            static fn (array $place): array => ['uuid' => $place['uuid'], 'name' => $place['name']],
+            array_values($this->workplaceRows() ?? []),
+        );
+    }
+
+    /**
+     * The places rows keyed by workspace id, read ONCE per payload — or null for
+     * a student or parent account, for whom the read is skipped (see above).
+     *
+     * The same rows answer «teaches» ({@see subjectRoles()}) and name the current
+     * workspace when it is one of them ({@see currentWorkspace()}), so neither
+     * asks the pivot or the workspace row a second time.
+     *
+     * @return array<int, array{uuid: string, name: string}>|null
+     */
+    private function workplaceRows(): ?array
+    {
+        if ($this->workplaceRowsRead) {
+            return $this->workplaceRows;
+        }
+
+        $this->workplaceRowsRead = true;
+
         $role = $this->platform_role?->value;
 
         if ($role === 'student' || $role === 'parent') {
-            return [];
+            return $this->workplaceRows = null;
         }
 
-        return $this->resource->workspaces()
+        return $this->workplaceRows = $this->resource->workspaces()
             /*
             | ⚠️ A `student` PIVOT ROW IS NOT A PLACE THIS PERSON WORKS. A teacher,
             | an invitation or a seeder can put a student INTO a workspace (six
@@ -274,12 +297,35 @@ class UserResource extends JsonResource
             | «a teacher never buys» guard — so the screen and the door agree.
             */
             ->wherePivot('role', '!=', Roles::STUDENT)
-            ->get(['workspaces.uuid', 'workspaces.name'])
-            ->map(fn ($workspace): array => [
+            ->get(['workspaces.id', 'workspaces.uuid', 'workspaces.name'])
+            ->mapWithKeys(fn ($workspace): array => [(int) $workspace->id => [
                 'uuid' => (string) $workspace->uuid,
                 'name' => (string) $workspace->name,
-            ])
+            ]])
             ->all();
+    }
+
+    /** @var array<int, array{uuid: string, name: string}>|null */
+    private ?array $workplaceRows = null;
+
+    private bool $workplaceRowsRead = false;
+
+    /**
+     * `User::dataSubjectRoles()`, with «teaches» taken from the places rows when
+     * they were read: same relation, same `role != student` predicate, so a
+     * non-empty list IS `teachesOnPlatform()`. A student or parent account
+     * skipped that read, so the model asks its own question — which still
+     * matters for them (rows written before the 2026-09-26 rule).
+     *
+     * @return list<string>
+     */
+    private function subjectRoles(): array
+    {
+        $rows = $this->workplaceRows();
+
+        return $rows === null
+            ? $this->resource->dataSubjectRoles()
+            : $this->resource->dataSubjectRolesGiven($rows !== []);
     }
 
     /**
@@ -299,11 +345,10 @@ class UserResource extends JsonResource
             return null;
         }
 
-        $workspace = Workspace::query()->whereKey($workspaceId)->first(['uuid', 'name']);
-
-        return $workspace === null
-            ? null
-            : ['uuid' => (string) $workspace->uuid, 'name' => (string) $workspace->name];
+        // One of the places already read, or the context's per-id read that
+        // `RefuseStaleWorkspace` used for the same row earlier in this request.
+        return $this->workplaceRows()[(int) $workspaceId]
+            ?? app(WorkspaceContext::class)->summaryOf((int) $workspaceId);
     }
 
     /**

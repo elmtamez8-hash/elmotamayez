@@ -35,7 +35,10 @@ class BuildProgressPayload extends Action
      */
     public function handle(User $student, ?int $purseWorkspaceId = null): array
     {
-        $progress = $this->progress->progressFor((int) $student->getKey());
+        // A page view is a read: `progressFor()` inserts first because concurrent
+        // AWARDS race to create the row, and only a student with no row needs it.
+        $progress = StudentProgress::query()->where('user_id', $student->getKey())->first()
+            ?? $this->progress->progressFor((int) $student->getKey());
 
         /*
         | ⚠️ THE CATALOGUE IS FETCHED ONCE AND KEYED BY SLUG, not joined.

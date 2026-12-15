@@ -176,3 +176,28 @@ it('leaves a student\'s own paper readable to them', function (): void {
 
     $this->getJson("/api/v1/attempts/{$this->farPaper->uuid}")->assertOk();
 });
+
+it('counts for the sidebar badge exactly what the queue counts, confined or not', function (): void {
+    foreach ([$this->owner, $this->assistant] as $grader) {
+        Sanctum::actingAs($grader);
+
+        $this->getJson('/api/v1/manage/grading/queue/count')
+            ->assertOk()
+            ->assertExactJson(['data' => ['total' => gradingQueueRead()['total']]]);
+    }
+
+    confineGraderTo($this->near);
+    Sanctum::actingAs($this->assistant->refresh());
+
+    $this->getJson('/api/v1/manage/grading/queue/count')
+        ->assertOk()
+        ->assertJsonPath('data.total', 1);
+
+    expect(gradingQueueRead()['total'])->toBe(1);
+});
+
+it('refuses the badge count to someone who does not grade', function (): void {
+    Sanctum::actingAs(User::query()->findOrFail($this->student->getKey()));
+
+    $this->getJson('/api/v1/manage/grading/queue/count')->assertForbidden();
+});

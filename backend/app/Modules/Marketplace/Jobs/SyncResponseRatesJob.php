@@ -75,6 +75,12 @@ class SyncResponseRatesJob implements ShouldQueue
             $messages = DB::table('messages')
                 ->join('conversations', 'conversations.id', '=', 'messages.conversation_id')
                 ->where('conversations.workspace_id', $workspaceId)
+                // Redundant with the join — every message carries its
+                // conversation's workspace — and the only way in: no `messages`
+                // index leads with `conversation_id`, so naming the workspace is
+                // what reaches `(workspace_id, conversation_id, id)`, which also
+                // serves the ORDER BY.
+                ->where('messages.workspace_id', $workspaceId)
                 ->where('conversations.kind', 'private')
                 ->whereNull('messages.hidden_at')
                 ->where('messages.created_at', '>=', $now->subDays(self::WINDOW_DAYS))

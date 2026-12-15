@@ -25,7 +25,7 @@ use App\Modules\Assessments\Models\Accommodation;
  */
 class ApplyAccommodation
 {
-    /** @var array<int, Accommodation|null> memoised per request, keyed by student */
+    /** @var array<string, Accommodation|null> memoised per instance, keyed "{workspace}:{student}" */
     private array $cache = [];
 
     public function forStudent(int $workspaceId, int $studentId): ?Accommodation
@@ -33,12 +33,23 @@ class ApplyAccommodation
         // ⚠️ Memoised because it is asked on every submission, every sweep row
         // and every attempt start. Without it the sweep asks once per student
         // per assignment, which is the N+1 the sweep exists to avoid being.
-        return $this->cache[$studentId] ??= Accommodation::query()
-            ->withoutWorkspaceScope()
-            ->where('workspace_id', $workspaceId)
-            ->where('student_user_id', $studentId)
-            ->active()
-            ->first();
+        //
+        // ⚠️ KEYED BY THE WORKSPACE TOO: one instance serves every workspace the
+        // nightly sweep walks, and an arrangement is one workspace's. And
+        // `array_key_exists`, never `??=` — that re-asks a memoised NULL, which
+        // is the commonest answer («no arrangement») and was never cached.
+        $key = $workspaceId.':'.$studentId;
+
+        if (! array_key_exists($key, $this->cache)) {
+            $this->cache[$key] = Accommodation::query()
+                ->withoutWorkspaceScope()
+                ->where('workspace_id', $workspaceId)
+                ->where('student_user_id', $studentId)
+                ->active()
+                ->first();
+        }
+
+        return $this->cache[$key];
     }
 
     /** Extra days on a homework deadline, or zero. */
@@ -72,6 +83,10 @@ class ApplyAccommodation
     /** Forget what was memoised — for a caller that has just granted or revoked one. */
     public function forget(int $studentId): void
     {
-        unset($this->cache[$studentId]);
+        foreach (array_keys($this->cache) as $key) {
+            if (str_ends_with($key, ':'.$studentId)) {
+                unset($this->cache[$key]);
+            }
+        }
     }
 }

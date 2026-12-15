@@ -8,6 +8,7 @@ use App\Modules\LiveSessions\Actions\BookSeat;
 use App\Modules\LiveSessions\Actions\CancelBooking;
 use App\Modules\LiveSessions\Actions\CancelClassSession;
 use App\Modules\LiveSessions\Actions\CreateFreezePeriod;
+use App\Modules\LiveSessions\Listeners\NotifySeatHolders;
 use App\Modules\LiveSessions\Models\Attendance;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\SessionBooking;
@@ -147,6 +148,7 @@ it('does not tell a released seat that its session was cancelled', function (): 
     );
 
     app(CancelClassSession::class)->handle($this->session->refresh(), 'مرض المدرّس');
+    runFakedQueuedListener(NotifySeatHolders::class); // the notice is queued
 
     $told = Notification::query()
         ->where('type', NotificationType::SessionCancelled->value)

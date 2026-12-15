@@ -7,6 +7,7 @@ use App\Modules\Certificates\Models\Certificate;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Learning\Models\Enrollment;
 use App\Modules\Notifications\Support\NotificationType;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
@@ -75,6 +76,47 @@ describe('certificate listing', function (): void {
             ->assertJsonCount(15, 'data')
             ->assertJsonPath('meta.last_page', 2)
             ->assertJsonPath('meta.total', 16);
+    });
+
+    it('answers a one-row page with the same total, for a count card', function (): void {
+        [$workspace, $owner] = $this->createWorkspaceWithOwner();
+        $student = $this->addWorkspaceMember($workspace, 'student');
+
+        foreach (range(1, 3) as $ignored) {
+            createCertificate($workspace->id, $student->id);
+        }
+
+        Sanctum::actingAs($student);
+
+        $this->getJson('/api/v1/certificates?per_page=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.per_page', 1)
+            ->assertJsonPath('meta.total', 3);
+
+        $this->getJson('/api/v1/certificates?per_page=16')->assertStatus(422);
+    });
+
+    it('reads no account row: the student name is the frozen column', function (): void {
+        [$workspace, $owner] = $this->createWorkspaceWithOwner();
+        $student = $this->addWorkspaceMember($workspace, 'student');
+        $cert = createCertificate($workspace->id, $student->id);
+
+        Sanctum::actingAs($student);
+
+        $usersQueries = 0;
+        DB::listen(function ($query) use (&$usersQueries): void {
+            if (preg_match('/from\s+"?users"?\s+where\s+"?users"?\."?id"?\s+in/i', $query->sql) === 1) {
+                $usersQueries++;
+            }
+        });
+
+        $this->getJson('/api/v1/certificates')
+            ->assertOk()
+            ->assertJsonPath('data.0.student_name', $cert->student_display_name);
+        $this->getJson('/api/v1/certificates/'.$cert->uuid)->assertOk();
+
+        expect($usersQueries)->toBe(0);
     });
 
     it('shows a single certificate', function (): void {

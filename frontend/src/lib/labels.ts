@@ -1,3 +1,4 @@
+import { dateTimeFormat, formatInstant, numberFormat } from "./intl-cache";
 import { arabicNumber } from "./numerals";
 import { zonedWallTimeToInstant } from "./timezone";
 import { timezonePlace } from "./timezone-names";
@@ -350,12 +351,15 @@ export function roleLabel(role: string, label?: string | null): string {
  *  Latin-heavy UI (invoice numbers, IDs) read as a different number system. */
 export function formatDate(value: string | null): string {
   if (!value) return "—";
-  return new Date(value).toLocaleDateString("ar", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    numberingSystem: "latn",
-  });
+  return formatInstant(
+    dateTimeFormat("ar", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      numberingSystem: "latn",
+    }),
+    value,
+  );
 }
 
 /**
@@ -402,15 +406,18 @@ export function relativeDayLabel(value: string | null): string {
  */
 export function formatDateTime(value: string | null, timeZone?: string): string {
   if (!value) return "—";
-  return new Date(value).toLocaleString("ar", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    numberingSystem: "latn",
-    ...(timeZone ? { timeZone } : {}),
-  });
+  return formatInstant(
+    dateTimeFormat("ar", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      numberingSystem: "latn",
+      ...(timeZone ? { timeZone } : {}),
+    }),
+    value,
+  );
 }
 
 /**
@@ -422,11 +429,14 @@ export function formatDateTime(value: string | null, timeZone?: string): string 
  */
 export function formatTime(value: string | null): string {
   if (!value) return "—";
-  return new Date(value).toLocaleTimeString("ar", {
-    hour: "2-digit",
-    minute: "2-digit",
-    numberingSystem: "latn",
-  });
+  return formatInstant(
+    dateTimeFormat("ar", {
+      hour: "2-digit",
+      minute: "2-digit",
+      numberingSystem: "latn",
+    }),
+    value,
+  );
 }
 
 /**
@@ -498,7 +508,7 @@ export function isoToLocalDateTime(iso: string | null | undefined): string {
 }
 
 export function formatMoney(amount: number, currency: string): string {
-  return new Intl.NumberFormat("ar", {
+  return numberFormat("ar", {
     style: "currency",
     currency,
     numberingSystem: "latn",

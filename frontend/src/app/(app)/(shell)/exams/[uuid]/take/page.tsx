@@ -40,6 +40,66 @@ function isEssay(q: AttemptResponse["questions"][number]): boolean {
   return q.type === "essay";
 }
 
+type SaveState = "idle" | "saving" | "saved" | "retrying";
+
+/*
+  The countdown, to the SERVER's deadline. At zero the screen hands in what is
+  on it — inside the server's minute of grace, so it is marked as sent.
+
+  ⚠️ IT OWNS ITS OWN CLOCK. The tick used to live in the page, so every second
+  drew every question and every option again — 3600 times in an hour's exam, on
+  a student's phone. Here a tick redraws this bar and nothing else; the page's
+  `submittedRef` still stops the clock and the button from both submitting.
+*/
+function ExamCountdown({
+  deadlineMs,
+  saveState,
+  onExpire,
+}: {
+  deadlineMs: number | null;
+  saveState: SaveState;
+  onExpire: () => Promise<void>;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  const left = secondsLeft(deadlineMs, now);
+
+  useEffect(() => {
+    if (deadlineMs === null) return;
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+
+    return () => clearInterval(tick);
+  }, [deadlineMs]);
+
+  useEffect(() => {
+    if (left === 0) void onExpire();
+  }, [left, onExpire]);
+
+  if (left === null) return null;
+
+  return (
+    <div
+      role="timer"
+      aria-live="off"
+      className={`sticky top-2 z-10 flex items-center justify-between rounded-2xl border px-4 py-3 text-sm shadow-sm ${
+        left <= 60 ? "border-danger/40 bg-danger/10 text-danger-ink" : "border-line bg-surface text-ink"
+      }`}
+    >
+      <span>
+        الوقت المتبقي: <bdi className="font-bold tabular-nums">{formatClock(left)}</bdi>
+      </span>
+      <span className="text-xs text-ink-muted">
+        {saveState === "saving"
+          ? "جارٍ حفظ إجاباتك…"
+          : saveState === "retrying"
+            ? "لم تُحفَظ آخر إجابة بعد — نعيد المحاولة."
+            : saveState === "saved"
+              ? "حُفظت إجاباتك."
+              : "تُحفَظ إجاباتك تلقائياً، ويُسلَّم الاختبار عند انتهاء الوقت."}
+      </span>
+    </div>
+  );
+}
+
 export default function TakeExamPage({
   params,
 }: {
@@ -58,10 +118,9 @@ export default function TakeExamPage({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [started, setStarted] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
   // The deadline on this device's clock, fixed when the server's answer lands.
   const [deadlineMs, setDeadlineMs] = useState<number | null>(null);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "retrying">("idle");
+  const [saveState, setSaveState] = useState<SaveState>("idle");
   // Once a submit has gone out (by the student or by the clock) nothing else
   // may start one — the clock and the button must not both fire.
   const submittedRef = useRef(false);
@@ -202,21 +261,6 @@ export default function TakeExamPage({
     return () => window.removeEventListener("pagehide", flush);
   }, []);
 
-  // The countdown, to the SERVER's deadline. At zero the screen hands in what is
-  // on it — inside the server's minute of grace, so it is marked as sent.
-  const left = secondsLeft(deadlineMs, now);
-
-  useEffect(() => {
-    if (deadlineMs === null) return;
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-
-    return () => clearInterval(tick);
-  }, [deadlineMs]);
-
-  useEffect(() => {
-    if (left === 0) void submit();
-  }, [left, submit]);
-
   if (!started) {
     return (
       <div className="space-y-6">
@@ -268,28 +312,7 @@ export default function TakeExamPage({
         }
       />
 
-      {left !== null && (
-        <div
-          role="timer"
-          aria-live="off"
-          className={`sticky top-2 z-10 flex items-center justify-between rounded-2xl border px-4 py-3 text-sm shadow-sm ${
-            left <= 60 ? "border-danger/40 bg-danger/10 text-danger-ink" : "border-line bg-surface text-ink"
-          }`}
-        >
-          <span>
-            الوقت المتبقي: <bdi className="font-bold tabular-nums">{formatClock(left)}</bdi>
-          </span>
-          <span className="text-xs text-ink-muted">
-            {saveState === "saving"
-              ? "جارٍ حفظ إجاباتك…"
-              : saveState === "retrying"
-                ? "لم تُحفَظ آخر إجابة بعد — نعيد المحاولة."
-                : saveState === "saved"
-                  ? "حُفظت إجاباتك."
-                  : "تُحفَظ إجاباتك تلقائياً، ويُسلَّم الاختبار عند انتهاء الوقت."}
-          </span>
-        </div>
-      )}
+      <ExamCountdown deadlineMs={deadlineMs} saveState={saveState} onExpire={submit} />
 
       {error && <Alert tone="danger" title={error} />}
 

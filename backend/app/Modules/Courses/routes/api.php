@@ -27,6 +27,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/course-subjects', [CourseController::class, 'subjects']);
 
     Route::get('/courses', [CourseController::class, 'index']);
+    // A picker's light read — above `{course}` so the binding never takes the word.
+    Route::get('/courses/options', [CourseController::class, 'options']);
     Route::post('/courses', [CourseController::class, 'store']);
     Route::get('/courses/{course}', [CourseController::class, 'show']);
     Route::put('/courses/{course}', [CourseController::class, 'update']);

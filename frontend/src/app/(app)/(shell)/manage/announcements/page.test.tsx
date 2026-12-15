@@ -86,7 +86,7 @@ describe("announcements page", () => {
       render(<AnnouncementsPage />);
     });
 
-    expect(get).toHaveBeenCalledWith("/courses?per_page=200");
+    expect(get).toHaveBeenCalledWith("/courses/options");
   });
 
   it("keeps an urgent announcement urgent when its text is corrected", async () => {

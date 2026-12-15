@@ -34,7 +34,7 @@ import { assignments, stateLabel, type Assignment, type Submission } from "@/lib
 import { counted, formatDateTime, NOUNS } from "@/lib/labels";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { usePagedList } from "@/lib/use-paged-list";
-import type { Course } from "@/lib/types";
+import type { CourseOption } from "@/lib/types";
 
 import { AssignmentForm } from "./AssignmentForm";
 import { arabicNumber } from "@/lib/numerals";
@@ -65,7 +65,7 @@ export default function ManageAssignmentsPage() {
   const [open, setOpen] = useState<string | null>(null);
   // `"new"`, the assignment being edited, or nothing — one form on the page.
   const [editing, setEditing] = useState<Assignment | "new" | null>(null);
-  const [courses, setCourses] = useState<Course[]>([]);
+  const [courses, setCourses] = useState<CourseOption[]>([]);
   // A refused publish, against the row that was refused. It used to be
   // `.catch(() => load())`: the server's «واجبٌ بلا موعد لا يُنشر» was thrown
   // away and the teacher watched the button do nothing.
@@ -89,7 +89,7 @@ export default function ManageAssignmentsPage() {
   // — the form stays usable rather than blocked on a list.
   useEffect(() => {
     api
-      .get<{ data: Course[] }>("/courses?per_page=200")
+      .get<{ data: CourseOption[] }>("/courses/options")
       .then((response) => setCourses(response.data ?? []))
       .catch(() => setCourses([]));
   }, []);

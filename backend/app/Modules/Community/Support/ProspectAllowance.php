@@ -71,13 +71,13 @@ class ProspectAllowance
      * Whether the cap refuses one more message now. The count `PostMessage`
      * trusts is this one, asked AFTER it takes the conversation's row lock.
      */
-    public function exhausted(int $conversationId, ?CarbonImmutable $epoch): bool
+    public function exhausted(Conversation $conversation, ?CarbonImmutable $epoch): bool
     {
-        if ($this->teacherAnsweredSince($conversationId, $epoch)) {
+        if ($this->teacherAnsweredSince($conversation, $epoch)) {
             return false;
         }
 
-        return $this->sentSince($conversationId, $epoch) >= CommunitySettings::prospectMessageCap();
+        return $this->sentSince($conversation, $epoch) >= CommunitySettings::prospectMessageCap();
     }
 
     /**
@@ -97,20 +97,28 @@ class ProspectAllowance
         }
 
         $epoch = $this->epoch($conversation);
-        $id = (int) $conversation->getKey();
 
-        if ($this->teacherAnsweredSince($id, $epoch)) {
+        if ($this->teacherAnsweredSince($conversation, $epoch)) {
             return null;
         }
 
-        return max(0, CommunitySettings::prospectMessageCap() - $this->sentSince($id, $epoch));
+        return max(0, CommunitySettings::prospectMessageCap() - $this->sentSince($conversation, $epoch));
     }
 
-    public function teacherAnsweredSince(int $conversationId, ?CarbonImmutable $epoch): bool
+    /*
+    | ⚠️ BOTH READS NAME THE CONVERSATION'S WORKSPACE, and not for tenancy: the
+    | only index on `messages` that holds `conversation_id` starts with
+    | `workspace_id`, so a read by the conversation alone scanned every message
+    | on the platform — `exhausted()`'s while holding the conversation's row lock.
+    | Every message carries its conversation's workspace (copied from it in
+    | `PostMessage`), so the predicate matches exactly the same rows.
+    */
+    public function teacherAnsweredSince(Conversation $conversation, ?CarbonImmutable $epoch): bool
     {
         return Message::query()
             ->withoutWorkspaceScope()
-            ->where('conversation_id', $conversationId)
+            ->where('workspace_id', $conversation->workspace_id)
+            ->where('conversation_id', $conversation->getKey())
             ->where('from_staff', true)
             // Strictly after: a reply in the very second access ended is a reply
             // to the student they were, not to the prospect they became.
@@ -119,11 +127,12 @@ class ProspectAllowance
     }
 
     /** Every message since the epoch, hidden ones included. */
-    public function sentSince(int $conversationId, ?CarbonImmutable $epoch): int
+    public function sentSince(Conversation $conversation, ?CarbonImmutable $epoch): int
     {
         return Message::query()
             ->withoutWorkspaceScope()
-            ->where('conversation_id', $conversationId)
+            ->where('workspace_id', $conversation->workspace_id)
+            ->where('conversation_id', $conversation->getKey())
             ->when($epoch !== null, fn ($query) => $query->where('created_at', '>=', $epoch?->format('Y-m-d H:i:s')))
             ->count();
     }

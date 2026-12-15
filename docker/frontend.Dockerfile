@@ -62,7 +62,13 @@ ENV PORT=3000
 # root تعني أنّ كلَّ إعادةِ توليدٍ تفشلُ بسطرٍ في السجلِّ وحدَه، والصفحةُ القديمةُ
 # تُخدَمُ إلى الأبد — لا خطأَ يراه أحد. و`.next` نفسُه يُنشأُ مسبقاً بمالكِه كما
 # في مثالِ Next الرسميّ، فلا يبقى مجلّدٌ أبٌ ضمنيٌّ ملكَ root.
-RUN mkdir -p .next && chown node:node .next
+#
+# `.next/cache/images` is created here too, owned by `node`, because the compose
+# file mounts a named volume on it (the image optimiser's cache, kept across
+# deploys): an empty named volume takes the owner of the directory it lands on,
+# and a root-owned one would make every write fail — Next only logs that, and
+# every picture would be re-encoded on every request after its TTL.
+RUN mkdir -p .next/cache/images && chown -R node:node .next
 COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/public ./public

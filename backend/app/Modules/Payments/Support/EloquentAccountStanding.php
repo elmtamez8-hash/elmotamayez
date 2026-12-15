@@ -122,7 +122,7 @@ class EloquentAccountStanding implements AccountStanding
             return ['withheld' => false, 'credits_needed' => 0];
         }
 
-        $own = $this->accounts->balancesFor($student)->firstWhere('course_id', $courseId);
+        $own = $this->accounts->existingBalanceInCourse($student, $courseId);
 
         if ($own === null) {
             // One session's worth, when the missing row is itself the refusal.

@@ -23,7 +23,7 @@ import {
 } from "@/lib/class-sessions";
 import { api, fieldErrors } from "@/lib/api";
 import { localDateTimeToIso, counted, NOUNS } from "@/lib/labels";
-import type { Course } from "@/lib/types";
+import type { CourseOption } from "@/lib/types";
 import { manageCohorts, type CohortOption } from "@/lib/cohorts";
 import { userMessage } from "@/lib/errors";
 import { useAuth } from "@/lib/auth-context";
@@ -219,7 +219,7 @@ export default function ManageSessionsPage() {
    * could not see.
    */
   const [courseUuid, setCourseUuid] = useState("");
-  const [courseList, setCourseList] = useState<Course[]>([]);
+  const [courseList, setCourseList] = useState<CourseOption[]>([]);
   // «No courses» is said only once the list has answered — not on the first paint.
   const [coursesLoaded, setCoursesLoaded] = useState(false);
   const noCourses = coursesLoaded && courseList.length === 0;
@@ -260,7 +260,7 @@ export default function ManageSessionsPage() {
       .catch(() => setTeachers([]));
 
     api
-      .get<{ data: Course[] }>("/courses?per_page=200")
+      .get<{ data: CourseOption[] }>("/courses/options")
       .then((response) => {
         setCourseList(response.data);
         setCoursesLoaded(true);

@@ -35,7 +35,7 @@ use Illuminate\Queue\InteractsWithQueue;
  *
  * **Queued, for the same reason the exam backfill is.** The set is every student
  * of the course, which is not a number this code gets to assume, and each one
- * costs an update and a count. Run inline it would hold the publish request open
+ * costs an update (the completed counts are one grouped query per chunk). Run inline it would hold the publish request open
  * behind work the teacher is not waiting for.
  */
 class ResyncCourseProgress implements ShouldQueueAfterCommit
@@ -72,11 +72,16 @@ class ResyncCourseProgress implements ShouldQueueAfterCommit
             // as we go — nothing here changes `course_id` or moves a row out of
             // `active`/`completed` except into `completed`, which the filter still
             // covers — so the walk cannot skip a page.
-            ->chunkById(200, function ($enrollments) use ($total): void {
+            ->chunkById(200, function ($enrollments) use ($course, $total): void {
+                // One grouped count for the chunk, not one COUNT per student:
+                // the same filter `CourseProgress::completed()` runs, keyed by
+                // enrolment. A student with nothing counted is absent — zero.
+                $completed = CourseProgress::completedFor($course, $enrollments->modelKeys());
+
                 foreach ($enrollments as $enrollment) {
                     $wasComplete = $enrollment->isCompleted();
 
-                    if (CourseProgress::sync($enrollment, $total) && ! $wasComplete) {
+                    if (CourseProgress::syncWith($enrollment, $total, $completed[$enrollment->getKey()] ?? 0) && ! $wasComplete) {
                         // Only on the transition. Firing for everyone already
                         // complete would send a "you finished the course"
                         // notification to every past student on every publish.

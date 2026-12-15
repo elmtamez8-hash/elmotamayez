@@ -67,6 +67,26 @@ class CountWithheldStudents extends Action
             ->whereExists(fn (QueryBuilder $query) => $query->selectRaw('1')
                 ->from('courses')
                 ->whereColumn('courses.id', 'credit_balances.course_id'))
+            /*
+            | ⚠️ A NECESSARY CONDITION, NEVER THE PREDICATE. `stamp()` below still
+            | decides every row it is handed; this only stops handing it rows it
+            | can never mark, so every paying student is not hydrated and stamped
+            | on each dashboard load to find the few who owe.
+            |
+            | The proof, from `CreditLedger`: `isBlocked()` returns false whenever
+            | `canAfford($balance, 1, $floor)`, i.e. `remaining - 1 >= floor`; and
+            | `floorFor()` returns either `0` or `-credit_limit_credits`, whatever
+            | the mode, exam window or consent. With `remaining >= 1` and
+            | `credit_limit_credits >= 0` the floor is `<= 0 <= remaining - 1`, so
+            | the row is never withheld. Everything else is walked: a balance below
+            | one, or a negative ceiling (whose floor could be POSITIVE). Columns
+            | are compared to literals only — no floor arithmetic in SQL, which is
+            | where MySQL's unsigned overflow lives (`database.md`). Grouped in one
+            | closure so `chunkById`'s `id >` is not swallowed by the OR.
+            */
+            ->where(fn ($query) => $query
+                ->where('credit_balances.remaining_credits', '<', 1)
+                ->orWhere('credit_balances.credit_limit_credits', '<', 0))
             ->chunkById(self::CHUNK, function (Collection $balances) use (&$withheld): void {
                 foreach ($this->withholding->stamp($balances) as $balance) {
                     if ((bool) $balance->getAttribute('is_withheld')) {

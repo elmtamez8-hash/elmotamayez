@@ -7,6 +7,8 @@ namespace App\Modules\Learning\Support;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Models\Lesson;
 use App\Modules\Learning\Models\Enrollment;
+use App\Modules\Learning\Models\LessonProgress;
+use App\Shared\Scopes\WorkspaceScope;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -64,7 +66,19 @@ final class CourseProgress
      */
     private static function countable(Enrollment $enrollment): HasMany
     {
-        return $enrollment->course->lessons()
+        return self::countableIn($enrollment->course);
+    }
+
+    /**
+     * The same denominator, keyed by the course — for a caller walking many
+     * enrolments of one course. One spelling, so the resync and the single
+     * student can never disagree about what counts.
+     *
+     * @return HasMany<Lesson, Course>
+     */
+    private static function countableIn(Course $course): HasMany
+    {
+        return $course->lessons()
             ->withoutWorkspaceScope()
             ->countableForProgress();
     }
@@ -85,6 +99,33 @@ final class CourseProgress
                 self::countable($enrollment)->select('lessons.id'),
             )
             ->count();
+    }
+
+    /**
+     * `completed()` for a batch of enrolments of ONE course, in one grouped
+     * query instead of one per enrolment. Same filter, same subquery, same
+     * scope bypass as `Enrollment::progress()` — the resync runs in a queue
+     * with no context, and a worker may still carry a previous job's.
+     *
+     * @param  array<int, int|string>  $enrollmentIds  `modelKeys()` of the chunk
+     * @return array<int, int> enrolment id => completed countable items (absent = 0)
+     */
+    public static function completedFor(Course $course, array $enrollmentIds): array
+    {
+        if ($enrollmentIds === []) {
+            return [];
+        }
+
+        return LessonProgress::query()
+            ->withoutGlobalScope(WorkspaceScope::class)
+            ->whereIn('lesson_progress.enrollment_id', $enrollmentIds)
+            ->where('lesson_progress.status', 'completed')
+            ->whereIn('lesson_progress.lesson_id', self::countableIn($course)->select('lessons.id'))
+            ->groupBy('lesson_progress.enrollment_id')
+            ->selectRaw('lesson_progress.enrollment_id, count(*) as completed_count')
+            ->pluck('completed_count', 'lesson_progress.enrollment_id')
+            ->map(static fn (mixed $count): int => (int) $count)
+            ->all();
     }
 
     /**
@@ -109,8 +150,18 @@ final class CourseProgress
         $enrollment->loadMissing('course');
 
         $total ??= self::total($enrollment);
-        $completed = self::completed($enrollment);
 
+        return self::syncWith($enrollment, $total, self::completed($enrollment));
+    }
+
+    /**
+     * `sync()` with both counts already in hand — the resync counts a whole
+     * chunk of enrolments in one query (`completedFor()`) and hands each its
+     * own number here, so the percentage and the one-way completion stay
+     * written in one place.
+     */
+    public static function syncWith(Enrollment $enrollment, int $total, int $completed): bool
+    {
         $enrollment->update(['progress_pct' => self::percentage($completed, $total)]);
 
         $isComplete = $total > 0 && $completed >= $total;

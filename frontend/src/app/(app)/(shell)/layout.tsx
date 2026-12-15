@@ -125,8 +125,8 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
     if (!can(user, P.gradingPerform)) return;
 
     grading
-      .queue(1, 1)
-      .then((response) => setPendingGrading(response.meta?.total ?? 0))
+      .pendingCount()
+      .then((total) => setPendingGrading(total ?? 0))
       // Silent: a failed count must never take the sidebar down with it.
       .catch(() => setPendingGrading(0));
   }, [user, pathname]);

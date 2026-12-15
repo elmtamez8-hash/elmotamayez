@@ -148,7 +148,7 @@ export default function AnnouncementsPage() {
     api
       // The index pages at 15 by default — a picker needs the whole list, so
       // ask for the controller's ceiling (200) or course 16 cannot be chosen.
-      .get<{ data: Array<{ uuid: string; title: string }> }>("/courses?per_page=200")
+      .get<{ data: Array<{ uuid: string; title: string }> }>("/courses/options")
       .then((response) => setCourses(response.data ?? []))
       .catch(() => setCourses([]));
 

@@ -30,9 +30,25 @@ class NotifyOfflineRecipient implements ShouldQueue
 {
     public function __construct(private readonly DispatchNotification $notifications) {}
 
+    /**
+     * ⚠️ NOBODY TO TELL, NO JOB. A public room carries an empty recipient list by
+     * design (`PostMessage::announce()`), and queueing for it cost a worker a
+     * model restore, a sender read and a `whereIn('uuid', [])` per line of a
+     * class chat — to loop over nothing. Laravel asks this before it pushes.
+     */
+    public function shouldQueue(MessagePosted $event): bool
+    {
+        return $event->recipientUuids !== [];
+    }
+
     public function handle(MessagePosted $event): void
     {
-        $sender = User::query()->find($event->message->sender_user_id);
+        // The same predicate, for a job already on the queue when this shipped.
+        if (! $this->shouldQueue($event)) {
+            return;
+        }
+
+        $sender = User::query()->find($event->senderUserId);
 
         if (! $sender instanceof User) {
             return;
@@ -50,7 +66,7 @@ class NotifyOfflineRecipient implements ShouldQueue
                 type: NotificationType::ChatMessage,
                 variables: ['sender_name' => $sender->name],
                 actionUrl: '/messages/'.$event->conversationUuid,
-                workspaceId: (int) $event->message->workspace_id,
+                workspaceId: $event->workspaceId,
             ));
         }
     }

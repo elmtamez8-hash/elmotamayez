@@ -23,6 +23,7 @@ use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\CohortDirectory;
 use App\Shared\Support\WorkspaceContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,6 +31,9 @@ use Illuminate\Support\Facades\DB;
 
 class CourseController extends Controller
 {
+    /** The most rows one read of the course list returns — see `index()`. */
+    private const PAGE_CEILING = 200;
+
     /**
      * The teacher's own courses.
      *
@@ -60,28 +64,9 @@ class CourseController extends Controller
         | server-side filter with facets computed over the whole set — not a
         | bigger number.
         */
-        $perPage = min(max($request->integer('per_page', 15), 1), 200);
+        $perPage = min(max($request->integer('per_page', 15), 1), self::PAGE_CEILING);
 
-        /*
-        | ⛔ `viewAny` IS `COURSES_VIEW`, AND THE STUDENT ROLE HOLDS IT — so a
-        | student member of a workspace read every DRAFT course here. Whoever
-        | cannot edit a course sees the published ones only, the same line
-        | `CoursePolicy::view()` draws: the workspace question is about drafts.
-        */
-        $user = $this->currentUser($request);
-        $publishedOnly = ! $user->can(Permissions::COURSES_UPDATE);
-
-        /*
-        | ⛔ A CONFINED ASSISTANT LISTS THE COURSES THEY WERE GIVEN, NOT THE
-        | WORKSPACE'S. `CoursePolicy::update()` refused them the far course while
-        | this list still named it, drafts and all. `null` is «not confined» (not
-        | an assistant, or an empty scope — every course, as before); the method
-        | never answers `[]`.
-        */
-        $contextId = app(WorkspaceContext::class)->id();
-        $scoped = $contextId === null
-            ? null
-            : $assistants->scopedCourseIdsFor($user, $contextId);
+        [$publishedOnly, $scoped] = $this->readerLimits($request, $assistants);
 
         /*
         | ⚠️ A CONFINED READER NEVER SEARCHES THROUGH SCOUT. `id` is not one of
@@ -95,7 +80,8 @@ class CourseController extends Controller
             // Scout queries the search engine directly, outside the WorkspaceScope
             // global scope — constrain it or the page is filled with other tenants'
             // hits that then get filtered out during hydration.
-            $search = Course::search($searchTerm);
+            // The id alone comes back: Scout hydrates the rows from the database.
+            $search = Course::search($searchTerm)->options(['attributesToRetrieve' => ['id']]);
 
             $workspaceId = app(WorkspaceContext::class)->id();
             if ($workspaceId !== null) {
@@ -127,17 +113,10 @@ class CourseController extends Controller
                 ->query(fn ($query) => $query->with('subject')->withExists('classSessions'))
                 ->paginate($perPage);
         } else {
-            $courses = Course::query()
+            $courses = $this->listQuery($publishedOnly, $scoped, $searchTerm)
                 ->with('subject')
                 // بُولِيّ واحد، لا فصلٌ دراسيٌّ من الحصصِ يُحمَّلُ ليُعَدَّ لا شيء.
                 ->withExists('classSessions')
-                ->when($publishedOnly, fn ($query) => $query->where('status', 'published'))
-                ->when($scoped !== null, fn ($query) => $query->whereIn('id', $scoped ?? []))
-                ->when(
-                    $searchTerm !== '',
-                    fn ($query) => $query->where('title', 'like', '%'.$searchTerm.'%'),
-                )
-                ->orderByDesc('created_at')
                 ->paginate($perPage);
         }
 
@@ -160,21 +139,110 @@ class CourseController extends Controller
             array_values(array_map(fn (Course $course): int => (int) $course->getKey(), $items)),
         );
 
-        $payload = CourseResource::collection($courses)->response()->getData(true);
-
-        $payload['data'] = array_values(array_map(
-            fn (Course $course): array => CourseResource::make($course)
+        /*
+        | ONE render per row: the stamped resources replace the collection's own
+        | before it is resolved, rather than resolving the page and then every
+        | row again (CommonMark ran twice per description). `$collection` is
+        | public, and `response()->getData(true)` still carries the paginator's
+        | `links` and `meta`; `ResourceCollection` resolves each row through
+        | `resolve()`, so a `whenLoaded` MissingValue (`sections`) is filtered.
+        */
+        $collection = CourseResource::collection($courses);
+        $collection->collection = collect(array_map(
+            fn (Course $course): CourseResource => CourseResource::make($course)
+                ->asListRow()
                 ->withCohorts($byCourse[(int) $course->getKey()] ?? [])
-                ->withTeacherName($course->teacherUser()?->name)
-                // `resolve()`, never `toArray()`: the latter skips the filter
-                // that strips a `whenLoaded` MissingValue, and `sections` is one
-                // — `CourseSectionResource::collection(MissingValue)` then dies
-                // inside `json_encode` with «first() on null».
-                ->resolve($request),
+                ->withTeacherName($course->teacherUser()?->name),
             $items,
         ));
 
+        $payload = $collection->response()->getData(true);
+
         return response()->json($payload);
+    }
+
+    /**
+     * The courses a PICKER offers — `{uuid, title, status, is_free}` and nothing
+     * else. Every picker used to ask the index at `per_page=200` for the whole
+     * authoring row (the Markdown source and its render, the groups, the
+     * teacher) to read a uuid and a title.
+     *
+     * ⛔ THE SAME LIST AS THE INDEX, FROM THE SAME BUILDER — `readerLimits()` and
+     * `listQuery()` — never a second spelling of the predicate: a picker that
+     * named a course the management list hides is a confined assistant shown
+     * another teacher's course. Up to the index's own ceiling, newest first.
+     */
+    public function options(Request $request, AssistantScopeDirectory $assistants): JsonResponse
+    {
+        $this->authorize('viewAny', Course::class);
+
+        [$publishedOnly, $scoped] = $this->readerLimits($request, $assistants);
+
+        return response()->json([
+            'data' => $this->listQuery($publishedOnly, $scoped, '')
+                // `isFree()` reads `is_free_enrollment` alone.
+                ->select(['id', 'uuid', 'title', 'status', 'is_free_enrollment'])
+                ->limit(self::PAGE_CEILING)
+                ->get()
+                ->map(fn (Course $course): array => [
+                    'uuid' => (string) $course->uuid,
+                    'title' => (string) $course->title,
+                    'status' => (string) $course->status,
+                    'is_free' => $course->isFree(),
+                ])
+                ->all(),
+        ]);
+    }
+
+    /**
+     * Who may see which rows of the course list — shared by `index()` and
+     * `options()`, so the two can never disagree.
+     *
+     * @return array{0: bool, 1: list<int>|null}
+     */
+    private function readerLimits(Request $request, AssistantScopeDirectory $assistants): array
+    {
+        /*
+        | ⛔ `viewAny` IS `COURSES_VIEW`, AND THE STUDENT ROLE HOLDS IT — so a
+        | student member of a workspace read every DRAFT course here. Whoever
+        | cannot edit a course sees the published ones only, the same line
+        | `CoursePolicy::view()` draws: the workspace question is about drafts.
+        */
+        $user = $this->currentUser($request);
+        $publishedOnly = ! $user->can(Permissions::COURSES_UPDATE);
+
+        /*
+        | ⛔ A CONFINED ASSISTANT LISTS THE COURSES THEY WERE GIVEN, NOT THE
+        | WORKSPACE'S. `CoursePolicy::update()` refused them the far course while
+        | this list still named it, drafts and all. `null` is «not confined» (not
+        | an assistant, or an empty scope — every course, as before); the method
+        | never answers `[]`.
+        */
+        $contextId = app(WorkspaceContext::class)->id();
+        $scoped = $contextId === null
+            ? null
+            : $assistants->scopedCourseIdsFor($user, $contextId);
+
+        return [$publishedOnly, $scoped];
+    }
+
+    /**
+     * The database half of the course list (the Scout search is `index()`'s
+     * alone).
+     *
+     * @param  list<int>|null  $scoped
+     * @return Builder<Course>
+     */
+    private function listQuery(bool $publishedOnly, ?array $scoped, string $searchTerm): Builder
+    {
+        return Course::query()
+            ->when($publishedOnly, fn ($query) => $query->where('status', 'published'))
+            ->when($scoped !== null, fn ($query) => $query->whereIn('id', $scoped ?? []))
+            ->when(
+                $searchTerm !== '',
+                fn ($query) => $query->where('title', 'like', '%'.$searchTerm.'%'),
+            )
+            ->orderByDesc('created_at');
     }
 
     /**

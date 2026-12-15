@@ -38,7 +38,8 @@ import { CountCard } from "./CountCard";
  * مدرّسٍ تتجاوزُ قائمتُه صفحةً واحدة. الخادمُ يعدُّ الأشخاصَ عبرَ كلِّ الصفحات.
  */
 const countWithheldStudents = () =>
-  billing.students().then((result) => result.meta?.withheld_students ?? 0);
+  // One row: the number is the meta's, so the 50-row page was built to be thrown away.
+  billing.students(1, 1).then((result) => result.meta?.withheld_students ?? 0);
 
 export function WithheldStudentsCard() {
   const { user } = useAuth();

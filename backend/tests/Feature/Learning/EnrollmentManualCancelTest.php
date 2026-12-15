@@ -9,6 +9,7 @@ use App\Modules\Learning\Models\Enrollment;
 use App\Shared\Support\WorkspaceContext;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Forms\Components\Select;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -36,6 +37,9 @@ beforeEach(function (): void {
             'created_by' => $teacher->getKey(),
         ]),
     );
+
+    $this->course = $course;
+    $this->away = $away;
 
     $this->makeEnrollment = fn (string $status): Enrollment => Enrollment::query()->withoutWorkspaceScope()->create([
         'workspace_id' => $away->getKey(),
@@ -134,4 +138,42 @@ it('still saves the other status transitions', function (): void {
         ->assertHasNoFormErrors();
 
     expect(statusOnDisk($enrollment))->toBe('expired');
+});
+
+/*
+| ⚠️ The course and the student are shown, never chosen — yet a disabled Select
+| that is not `searchable()` is a NATIVE select, and Filament fills a native
+| select with every option: every user on the platform and every course,
+| deleted ones included, on every render of this page. Searchable, it resolves
+| the one selected label and nothing else.
+*/
+it('shows the course and the student without loading every user and course on the platform', function (): void {
+    $this->course->forceFill(['title' => 'Physics Deleted Course'])->save();
+    $this->course->delete();
+
+    $enrollment = ($this->makeEnrollment)('active');
+    $student = User::query()->findOrFail($enrollment->student_user_id);
+
+    $bystander = User::factory()->create(['email' => 'bystander@example.test']);
+    app(WorkspaceContext::class)->forWorkspace($this->away, fn (): Course => Course::factory()->create([
+        'workspace_id' => $this->away->getKey(),
+        'title' => 'Bystander Course',
+    ]));
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $html = editEnrollmentPage($enrollment)->assertSuccessful()->html();
+    $queries = collect(DB::getQueryLog())->pluck('query');
+    DB::disableQueryLog();
+
+    // The current values still read on the locked fields — a deleted course from
+    // another workspace included.
+    expect($html)->toContain('Physics Deleted Course')
+        ->and($html)->toContain($student->email)
+        ->and($html)->not->toContain('bystander@example.test')
+        ->and($html)->not->toContain('Bystander Course');
+
+    $optionLists = $queries->filter(fn (string $sql): bool => preg_match('/from [`"](users|courses)[`"].* order by/i', $sql) === 1);
+
+    expect($optionLists->all())->toBe([]);
 });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Http\JsonResponseFactory;
 use App\Models\User;
 use App\Modules\Community\Support\CommunitySettings;
 use App\Modules\Identity\Support\TwoFactorChallenges;
@@ -11,6 +12,8 @@ use App\Modules\Tenancy\Support\PlatformSettings;
 use App\Shared\Scopes\WorkspaceScope;
 use App\Shared\Support\WorkspaceContext;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Routing\ResponseFactory as ResponseFactoryContract;
+use Illuminate\Contracts\View\Factory as ViewFactoryContract;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Middleware\TrustProxies;
@@ -44,6 +47,11 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(WorkspaceContext::class);
         $this->app->singleton(WorkspaceScope::class);
 
+        // Arabic as UTF-8 text in every JSON response, not `\u06XX` — see the class.
+        $this->app->singleton(ResponseFactoryContract::class, fn ($app): JsonResponseFactory => new JsonResponseFactory(
+            $app[ViewFactoryContract::class],
+            $app['redirect'],
+        ));
     }
 
     /**

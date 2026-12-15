@@ -9,7 +9,7 @@ import { teachesOnPlatform, useAuth } from "@/lib/auth-context";
 import { arabicNumber } from "@/lib/numerals";
 import { P, can } from "@/lib/permissions";
 import { plans, type ManagedPlan } from "@/lib/plans";
-import type { Course } from "@/lib/types";
+import type { CourseOption } from "@/lib/types";
 
 type Step = { title: string; line: string; href: string; cta: string; done: boolean; Icon: ComponentType<IconProps> };
 
@@ -42,7 +42,7 @@ export function TeacherStartCard() {
     let live = true;
 
     Promise.all([
-      api.get<{ data: Course[] }>("/courses?per_page=50"),
+      api.get<{ data: CourseOption[] }>("/courses/options"),
       mayPlans ? plans.manage.list() : Promise.resolve({ data: [] as ManagedPlan[] }),
     ])
       .then(([courses, offers]) => {

@@ -9,6 +9,7 @@ use App\Modules\Gamification\Models\GamificationAction;
 use App\Modules\Gamification\Models\StudentProgress;
 use App\Modules\LiveSessions\Models\FreezePeriod;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The streak grows, breaks, survives a freeze, and is saved by a shield
@@ -189,4 +190,40 @@ it('starts at one for a student who has never been active', function (): void {
     expect($progress->current_streak)->toBe(1)
         ->and($progress->best_streak)->toBe(1)
         ->and($progress->last_active_day)->toBe('2026-08-10');
+});
+
+/*
+ * ⚠️ THE GAP WALK STOPS AT THE SECOND UNFROZEN DAY.
+ *
+ * Two missed days already decide the answer — no shield covers them — so every
+ * freeze lookup after that one is a query inside the award transaction that can
+ * only repeat it. A student back after a month used to pay one per missed day.
+ */
+it('asks about at most two freeze days once the run is already broken', function (): void {
+    $ws = (int) $this->workspace->getKey();
+
+    awardOn('2026-08-01', $this->student, $ws, 1);
+
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-08-31 12:00', 'Asia/Qatar'));
+
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+
+    app(AwardPoints::class)->handle(new AwardRequest(
+        studentUserId: (int) $this->student->getKey(),
+        actionKey: 'session_attended',
+        sourceType: 'streak',
+        sourceId: 2,
+        workspaceId: $ws,
+    ));
+
+    $freezeLookups = collect(DB::getQueryLog())
+        ->filter(fn (array $q): bool => str_contains($q['query'], 'freeze_periods'))
+        ->count();
+
+    DB::disableQueryLog();
+    CarbonImmutable::setTestNow();
+
+    expect($freezeLookups)->toBeLessThanOrEqual(2)
+        ->and(streakOf($this->student)->current_streak)->toBe(1);
 });

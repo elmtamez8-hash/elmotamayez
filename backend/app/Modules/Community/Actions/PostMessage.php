@@ -224,7 +224,7 @@ class PostMessage extends Action
         } elseif ($capped) {
             DB::update('UPDATE conversations SET id = id WHERE id = ?', [$conversation->getKey()]);
 
-            if ($this->allowance->exhausted((int) $conversation->getKey(), $epoch)) {
+            if ($this->allowance->exhausted($conversation, $epoch)) {
                 throw new DomainException(ProspectAllowance::refusal(CommunitySettings::prospectMessageCap()));
             }
         }
@@ -494,6 +494,9 @@ class PostMessage extends Action
         if ($guardianIds !== []) {
             $spoke = Message::query()
                 ->withoutWorkspaceScope()
+                // Names the workspace to reach the only index holding
+                // `conversation_id` (see `ProspectAllowance`); same rows.
+                ->where('workspace_id', $conversation->workspace_id)
                 ->where('conversation_id', $conversation->getKey())
                 ->whereIn('sender_user_id', $guardianIds)
                 ->distinct()

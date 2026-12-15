@@ -65,6 +65,22 @@ final class BoardLock
         $expired = self::stamp($now->subSeconds(self::EXPIRES_AFTER_SECONDS));
         $stale = self::stamp($now->subSeconds(self::HANDOVER_STALE_SECONDS));
 
+        // 0. The ordinary beat: this tab holds it and nobody has asked for it. The
+        //    WHERE clause answers «handover pending?» (no), so no read follows — the
+        //    heartbeat is the most frequent request in the product. Anything else
+        //    (a handover, MySQL's zero rows for an unchanged stamp) falls to 1.
+        $quiet = DB::table('boards')
+            ->where('id', $board->id)
+            ->where('editor_user_id', $userId)
+            ->where('editor_tab_id', $tab)
+            ->whereNull('editor_handover_tab')
+            ->whereNull('editor_handover_at')
+            ->update(['editor_seen_at' => $stamp]);
+
+        if ($quiet === 1) {
+            return ['held' => true, 'handover_requested' => false];
+        }
+
         // 1. Renew: this tab holds it and no handover's grace has run out. Touches
         //    editor_seen_at ONLY, through DB::table, so `updated_at` does not churn.
         $renewed = DB::table('boards')

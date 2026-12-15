@@ -107,12 +107,12 @@ final class EloquentAssistantScopeDirectory implements AssistantScopeDirectory
         | `assistant_scopes` HAS. The table carries no `workspace_id` and no
         | global scope, so a query that did not start from an assignment already
         | proved to be in this workspace would read every teacher's confinements.
+        | `assignmentId()` is that proof (live, this workspace), so the rows are
+        | read through the id directly — as `primeScopes()` does — rather than by
+        | fetching the assignment row a second time only to walk `scopes()`.
         */
-        $rows = AssistantAssignment::query()
-            ->withoutWorkspaceScope()
-            ->whereKey($assignmentId)
-            ->firstOrFail()
-            ->scopes()
+        $rows = AssistantScope::query()
+            ->where('assistant_assignment_id', $assignmentId)
             ->pluck('course_id');
 
         $courseIds = [];

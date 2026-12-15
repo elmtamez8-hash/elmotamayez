@@ -72,7 +72,8 @@ it('records the assistant as the creator and the owner\'s profile as the teacher
 
     expect((int) $course->created_by)->toBe($this->assistant->getKey())
         ->and((int) $course->teacher_profile_id)->toBe($this->profile->getKey())
-        ->and($course->fresh()?->teacherUser()?->getKey())->toBe($this->owner->getKey());
+        ->and($course->fresh()?->teacherUser()?->getKey())->toBe($this->owner->getKey())
+        ->and($course->fresh()?->teacherUserId())->toBe($this->owner->getKey());
 });
 
 it('lists the assistant-built course in the marketplace under the TEACHER, not the assistant', function (): void {
@@ -236,7 +237,8 @@ it('keeps a co-teacher the teacher of their own course though the OWNER\'s profi
 
     // The pricing fallback is untouched: the owner's profile is recorded.
     expect((int) $course->teacher_profile_id)->toBe($this->profile->getKey())
-        ->and($course->fresh()?->teacherUser()?->getKey())->toBe($coTeacher->getKey());
+        ->and($course->fresh()?->teacherUser()?->getKey())->toBe($coTeacher->getKey())
+        ->and($course->fresh()?->teacherUserId())->toBe($coTeacher->getKey());
 
     $student = User::factory()->create();
     $enrollment = Enrollment::query()->withoutWorkspaceScope()->create([
@@ -343,7 +345,8 @@ it('hands the course to the recorded teacher when its creator has LEFT the works
         'teacher_profile_id' => $this->profile->getKey(),
     ]);
 
-    expect($course->fresh()?->teacherUser()?->getKey())->toBe($this->owner->getKey());
+    expect($course->fresh()?->teacherUser()?->getKey())->toBe($this->owner->getKey())
+        ->and($course->fresh()?->teacherUserId())->toBe($this->owner->getKey());
 });
 
 it('still answers with the creator for a course that has no profile recorded — the legacy truth', function (): void {
@@ -353,5 +356,18 @@ it('still answers with the creator for a course that has no profile recorded —
         'teacher_profile_id' => null,
     ]);
 
-    expect($course->fresh()?->teacherUser()?->getKey())->toBe($this->owner->getKey());
+    expect($course->fresh()?->teacherUser()?->getKey())->toBe($this->owner->getKey())
+        ->and($course->fresh()?->teacherUserId())->toBe($this->owner->getKey());
+});
+
+it('answers no teacher id for a course whose creator id points at no account', function (): void {
+    // `created_by` has no foreign key; the id twin must not invent a teacher.
+    $course = Course::factory()->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'created_by' => 999999,
+        'teacher_profile_id' => null,
+    ]);
+
+    expect($course->fresh()?->teacherUser())->toBeNull()
+        ->and($course->fresh()?->teacherUserId())->toBeNull();
 });

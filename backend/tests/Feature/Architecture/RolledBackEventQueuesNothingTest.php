@@ -6,6 +6,9 @@ use App\Modules\Assessments\Events\AttemptPendingGrading;
 use App\Modules\Assessments\Events\MistakeResolved;
 use App\Modules\Assessments\Models\Attempt;
 use App\Modules\Gamification\Listeners\AwardOnMistakeResolved;
+use App\Modules\LiveSessions\Events\SessionCancelled;
+use App\Modules\LiveSessions\Listeners\NotifySeatHolders;
+use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\Marketplace\Events\TeacherApproved;
 use App\Modules\Marketplace\Events\TeacherRejected;
 use App\Modules\Marketplace\Models\TeacherApplication;
@@ -63,6 +66,16 @@ dataset('events raised inside a transaction', [
     'MistakeResolved' => [
         fn (): object => new MistakeResolved(987654, 987654, 987654),
         AwardOnMistakeResolved::class,
+    ],
+    // `CancelClassSession` and `CreateFreezePeriod` raise it after their own
+    // transactions, but either may itself run inside a caller's.
+    'SessionCancelled' => [
+        fn (): object => new SessionCancelled(
+            (new ClassSession)->forceFill(['id' => 987654, 'workspace_id' => 987654]),
+            'reason',
+            [987654],
+        ),
+        NotifySeatHolders::class,
     ],
 ]);
 

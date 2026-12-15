@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\User;
 use App\Modules\Courses\Actions\CreateCourse;
 use App\Modules\Courses\DTOs\CreateCourseDTO;
+use App\Modules\Courses\Listeners\ClaimCoursesForNewTeacherProfile;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Identity\Support\PlatformRole;
 use App\Modules\Marketplace\Events\TeacherApplicationSubmitted;
@@ -188,4 +189,44 @@ it('backfills the rows that were born before any of this, and skips what it cann
         // ⚠️ الفراغُ حالةٌ مشروعةٌ يجيبُ عنها المنتَجُ بصدق: مساحةٌ بلا ملفِّ
         // مدرّسٍ لا سعرَ فيها فعلاً. والرميُ يوقفُ النشرةَ على صفوفِ عرض.
         ->and(DB::table('courses')->where('id', $orphan)->value('teacher_profile_id'))->toBeNull();
+});
+
+it('resolves each author once and claims their courses in one write', function (): void {
+    /*
+    | The claim runs inside the teacher's submit request. `resolve()` is the one
+    | rule (never a `created_by` shortcut), but it answers the same thing for
+    | every course by the same author — so it is asked once per AUTHOR, and that
+    | author's courses are claimed in one UPDATE. An assistant's courses resolve
+    | through the owner fallback and are claimed by the same profile.
+    */
+    $assistant = $this->addWorkspaceMember($this->workspace, 'assistant-teacher');
+
+    $mine = collect(range(1, 4))->map(fn (): Course => courseHere());
+    $theirs = collect(range(1, 2))->map(fn (): Course => courseHere($assistant));
+
+    $profile = TeacherProfile::factory()->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'user_id' => $this->teacher->getKey(),
+    ]);
+
+    $application = TeacherApplication::query()->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'user_id' => $this->teacher->getKey(),
+        'teacher_profile_id' => $profile->getKey(),
+        'status' => TeacherApplication::STATUS_SUBMITTED,
+        'current_step' => 4,
+    ]);
+
+    $listener = app(ClaimCoursesForNewTeacherProfile::class);
+
+    // One read of the unclaimed courses; the author's own profile (one read) and
+    // one write; the assistant's — no profile, the owner, the owner's profile —
+    // and one write. Seventeen before: a resolve and a write per course.
+    [$queries] = countingQueries(fn () => $listener->handle(new TeacherApplicationSubmitted($application)));
+
+    expect($queries)->toBeLessThanOrEqual(7);
+
+    foreach ($mine->concat($theirs) as $course) {
+        expect($course->fresh()?->teacher_profile_id)->toBe($profile->getKey());
+    }
 });

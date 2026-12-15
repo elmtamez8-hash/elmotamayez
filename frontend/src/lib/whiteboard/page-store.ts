@@ -58,6 +58,11 @@ export class PageStore<E> extends Map<string, readonly E[]> {
     return this.waiting.size;
   }
 
+  /** The pages whose scene is here already (none pending), so the rest of the board need not carry it. Walks nothing. */
+  held(): string[] {
+    return [...this.parsed.keys(), ...super.keys()];
+  }
+
   isPending(uuid: string): boolean {
     return this.waiting.has(uuid);
   }

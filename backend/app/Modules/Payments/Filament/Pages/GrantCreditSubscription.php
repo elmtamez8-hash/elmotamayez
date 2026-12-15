@@ -381,6 +381,9 @@ class GrantCreditSubscription extends Page implements AwaitsDecision, HasTable
             ->with([
                 'course' => fn ($relation) => $relation->withoutGlobalScope(WorkspaceScope::class),
                 'user',
+                // The receipt column reads `latestReceipt()` on every row, and
+                // the table polls — loaded here, or it is a query per row per poll.
+                'media' => fn ($relation) => $relation->where('collection_name', 'receipt'),
             ])
             /*
             | ⚠️ EXISTENCE SUBQUERIES, NOT A CLOSURE PER ROW. A column body runs

@@ -89,6 +89,18 @@ class ReadPlatformAnalytics extends Action
     }
 
     /**
+     * The region part of {@see handle()} alone, for a reader that draws nothing
+     * else — the same answer, without the metrics and the two top-ten reads.
+     *
+     * @param  string|null  $day  `Y-m-d`; today in the platform's timezone by default.
+     * @return list<array{slug: string, name: string, students: int}>
+     */
+    public function regionsFor(?string $day = null): array
+    {
+        return $this->regions($day ?? $this->calendar->dayKey());
+    }
+
+    /**
      * Students per region — every ACTIVE region, including the empty ones.
      *
      * @return list<array{slug: string, name: string, students: int}>

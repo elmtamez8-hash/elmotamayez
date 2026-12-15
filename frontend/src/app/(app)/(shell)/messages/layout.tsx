@@ -5,11 +5,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ChatSoundToggle } from "@/components/community/ChatSoundToggle";
 import { ConversationList } from "@/components/community/ConversationList";
+import { ConversationRowsContext } from "@/components/community/ConversationRowsContext";
 import { MessagesIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/Alert";
 import { ErrorState } from "@/components/ui/states/ErrorState";
 import { RowsSkeleton } from "@/components/ui/states/LoadingSkeleton";
 import { useAuth } from "@/lib/auth-context";
+import { coalesce } from "@/lib/chat-refresh";
 import { CHAT_PRESENCE_CHANGED, conversations, type Conversation } from "@/lib/conversations";
 import { listen } from "@/lib/echo";
 import { userMessage } from "@/lib/errors";
@@ -27,7 +29,9 @@ import { userMessage } from "@/lib/errors";
  * ⚠️ AND THE LIST IS FETCHED ONCE, HERE. A layout does not re-mount when the
  * child route changes, so moving between threads costs no second request and the
  * sidebar does not blink — which is the whole reason the list lives at this level
- * rather than inside each page.
+ * rather than inside each page. The thread takes its own row from these rows
+ * (`ConversationRowsContext`) and asks the server by name only for a row the list
+ * leaves out.
  *
  * The mobile rule is one pane at a time and it is expressed in CSS, not in a
  * media-query hook: `hidden md:block` renders both on the server and lets the
@@ -55,13 +59,14 @@ export default function MessagesLayout({ children }: { children: React.ReactNode
    */
   const [rows, setRows] = useState<Conversation[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // Two refreshes in flight answer in any order; only the newest may land.
+  // Kept as a guard: `load` below lets one read out at a time, but should two
+  // ever overlap, only the newest may land.
   const latest = useRef(0);
 
-  const load = useCallback(() => {
+  const read = useCallback(() => {
     const request = ++latest.current;
 
-    conversations
+    return conversations
       .list()
       .then((response) => {
         if (request !== latest.current) return;
@@ -78,6 +83,16 @@ export default function MessagesLayout({ children }: { children: React.ReactNode
         setProblem(userMessage(error));
       });
   }, []);
+
+  /*
+   * ⚠️ ONE READ AT A TIME, AND ONE MORE FOR WHATEVER ARRIVED DURING IT. Every
+   * frame on `user.{uuid}` and every send re-reads the whole list; a burst of N
+   * messages inside one round-trip used to be N list builds on the server, of
+   * which only the newest answer was kept. The frame still only decides WHEN to
+   * read — the rows always come from the API (community.md «The broadcast
+   * payload is two identifiers»).
+   */
+  const load = useMemo(() => coalesce(read), [read]);
 
   // The retry from the error box: back to the skeleton, since there is nothing
   // else to show while it asks.
@@ -107,14 +122,19 @@ export default function MessagesLayout({ children }: { children: React.ReactNode
   const [platformOnline, setPlatformOnline] = useState<ReadonlySet<string>>(new Set());
   const [threadPresence, setThreadPresence] = useState<{ uuid: string; present: boolean } | null>(null);
 
-  const refreshOnline = useCallback(() => {
-    conversations
-      .online()
-      .then((response) => setPlatformOnline(new Set(response.online ?? [])))
-      // A dot that cannot be fetched is a dot that stays dark — not a banner
-      // over a list that is otherwise working.
-      .catch(() => undefined);
-  }, []);
+  // Coalesced like the list: a burst of frames asks the dots once more, not N times.
+  const refreshOnline = useMemo(
+    () =>
+      coalesce(() =>
+        conversations
+          .online()
+          .then((response) => setPlatformOnline(new Set(response.online ?? [])))
+          // A dot that cannot be fetched is a dot that stays dark — not a banner
+          // over a list that is otherwise working.
+          .catch(() => undefined),
+      ),
+    [],
+  );
 
   useEffect(() => {
     refreshOnline();
@@ -146,6 +166,11 @@ export default function MessagesLayout({ children }: { children: React.ReactNode
     return () => window.removeEventListener(CHAT_PRESENCE_CHANGED, onPresence);
   }, []);
 
+  const listed = useMemo(
+    () => ({ rows, failed: rows === null && problem !== null }),
+    [rows, problem],
+  );
+
   const onlineRows = useMemo(() => {
     if (threadPresence === null || !threadPresence.present) return platformOnline;
 
@@ -165,8 +190,10 @@ export default function MessagesLayout({ children }: { children: React.ReactNode
    * ⚠️ AND THE SENDER IS NOT A RECIPIENT OF THEIR OWN MESSAGE, by design — which
    * would leave a preview stale on the one screen whose owner just caused the
    * change. `conversations:changed` is the composer saying so directly: a window
-   * event rather than shared state, because the two live on opposite sides of a
-   * route boundary and a context spanning them would exist for this one line.
+   * event rather than a callback in `ConversationRowsContext`: that context carries
+   * the rows DOWN to the thread, read-only, and the composer's signal is also heard
+   * by `refreshOnline` above — one event, two listeners, no setter handed across
+   * the route boundary.
    */
   useEffect(() => {
     let cancelled = false;
@@ -279,7 +306,7 @@ export default function MessagesLayout({ children }: { children: React.ReactNode
       {/* `min-h-0`: the thread's message box is the only thing that scrolls, and
           a flex child without it grows to its content instead. */}
       <main className={(openUuid === null ? "hidden" : "flex") + " min-h-0 min-w-0 flex-1 md:flex"}>
-        {children}
+        <ConversationRowsContext.Provider value={listed}>{children}</ConversationRowsContext.Provider>
       </main>
     </div>
   );

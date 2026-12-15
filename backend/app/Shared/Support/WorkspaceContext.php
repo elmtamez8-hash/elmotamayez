@@ -88,6 +88,44 @@ class WorkspaceContext
     }
 
     /**
+     * A workspace's `{uuid, name}`, read once per id for the life of this context.
+     *
+     * `RefuseStaleWorkspace` reads the resolved workspace's uuid on every staff
+     * request, and `/auth/me` then named the same row again — two reads of one
+     * row in one request. This keeps the last answer, KEYED BY THE ID it was
+     * asked for, so a change of id (`set()`, `forWorkspace()`, `withoutScope()`)
+     * misses by construction and none of those paths has a reset to forget.
+     *
+     * ⚠️ ONE ENTRY, NEVER A MISS. The context is an application-wide singleton
+     * and a queue worker's outlives the job, so this holds only the latest id
+     * (replaced, not accumulated) and a null answer — a deleted workspace — is
+     * never remembered. Its readers are HTTP-only; a job that needs a workspace
+     * reads its own row.
+     *
+     * @return array{uuid: string, name: string}|null
+     */
+    public function summaryOf(int $id): ?array
+    {
+        if ($this->summary !== null && array_key_exists($id, $this->summary)) {
+            return $this->summary[$id];
+        }
+
+        $workspace = Workspace::query()->whereKey($id)->first(['uuid', 'name']);
+
+        if ($workspace === null) {
+            return null;
+        }
+
+        $pair = ['uuid' => (string) $workspace->uuid, 'name' => (string) $workspace->name];
+        $this->summary = [$id => $pair];
+
+        return $pair;
+    }
+
+    /** @var array<int, array{uuid: string, name: string}>|null */
+    private ?array $summary = null;
+
+    /**
      * Persist the current workspace for the authenticated user.
      */
     public function set(Workspace $workspace): void

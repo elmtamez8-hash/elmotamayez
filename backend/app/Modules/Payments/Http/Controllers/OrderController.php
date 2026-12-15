@@ -95,7 +95,9 @@ class OrderController extends Controller
                 'creditPurchase' => fn ($rows) => $rows->withoutWorkspaceScope(),
             ])
             ->orderByDesc('created_at')
-            ->paginate(15);
+            // The dashboard card asks for the three it shows; the orders screen
+            // keeps the default fifteen.
+            ->paginate(min(50, max(1, $request->integer('per_page', 15))));
 
         /*
         | ⚠️ RETURNED, NOT `response()->json(...)`-ED, AND THE PAGE DEPENDED ON IT.

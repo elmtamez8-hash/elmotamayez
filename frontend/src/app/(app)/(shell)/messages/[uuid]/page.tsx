@@ -1,10 +1,11 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { ChatHeader } from "@/components/community/ChatHeader";
 import { Composer, type PendingAttachment } from "@/components/community/Composer";
+import { ConversationRowsContext } from "@/components/community/ConversationRowsContext";
 import { MessageList } from "@/components/community/MessageList";
 import { Alert } from "@/components/ui/Alert";
 import { ErrorState } from "@/components/ui/states/ErrorState";
@@ -20,6 +21,7 @@ import {
   type ChatMessage,
   type Conversation,
 } from "@/lib/conversations";
+import { coalesce, holds } from "@/lib/chat-refresh";
 import { join, listen } from "@/lib/echo";
 import { fieldErrors } from "@/lib/api";
 import { userMessage } from "@/lib/errors";
@@ -51,7 +53,6 @@ export default function ConversationPage() {
 
   const { user } = useAuth();
 
-  const [thread, setThread] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [problem, setProblem] = useState<string | null>(null);
@@ -105,7 +106,7 @@ export default function ConversationPage() {
     (mode: "initial" | "catch-up") => {
       if (mode === "initial") setState("loading");
 
-      conversations
+      return conversations
         .messages(uuid)
         .then((response) => {
           setMessages((current) => mergeMessages(current, response.data ?? []));
@@ -124,7 +125,25 @@ export default function ConversationPage() {
     [uuid],
   );
 
-  useEffect(() => refresh("initial"), [refresh]);
+  useEffect(() => {
+    refresh("initial");
+  }, [refresh]);
+
+  /*
+   * What the frame handler and «older» read without re-subscribing or re-creating
+   * a callback on every message (a new callback would redraw every bubble).
+   */
+  const held = useRef(messages);
+
+  useEffect(() => {
+    held.current = messages;
+  }, [messages]);
+
+  /*
+   * ⚠️ ONLY THE CATCH-UP IS COALESCED. The first load and its retry stay direct:
+   * folded into a trailing catch-up that failed, they would leave the skeleton up.
+   */
+  const catchUp = useMemo(() => coalesce(() => refresh("catch-up")), [refresh]);
 
   /*
    * The thread's own row, for the title and the moderation control.
@@ -134,8 +153,20 @@ export default function ConversationPage() {
    * and the layout above has just fetched it — a `GET /conversations/{uuid}` built
    * for this heading would be a second place for «who am I talking to» to be
    * answered, and the two would disagree the first time one of them changed.
+   *
+   * ⚠️ AND TAKEN FROM THE LAYOUT'S OWN ROWS, NOT A SECOND READ OF THE SAME LIST.
+   * The page asks by name only when there is no list to take it from: no layout
+   * around it, a first read that failed, or a list that leaves this row out. A
+   * list still loading is waited for, not raced.
    */
+  const listed = useContext(ConversationRowsContext);
+  const listedRow = listed?.rows?.find((row) => row.uuid === uuid) ?? null;
+  const askByName = listed === null || (listed.rows === null ? listed.failed : listedRow === null);
+  const [namedRow, setNamedRow] = useState<{ uuid: string; row: Conversation | null } | null>(null);
+
   useEffect(() => {
+    if (!askByName) return;
+
     let cancelled = false;
 
     conversations
@@ -145,24 +176,33 @@ export default function ConversationPage() {
       .then((response) => {
         if (cancelled) return;
 
-        setThread((response.data ?? []).find((row) => row.uuid === uuid) ?? null);
+        setNamedRow({ uuid, row: (response.data ?? []).find((row) => row.uuid === uuid) ?? null });
       })
       .catch(() => {
         // The heading falls back to a neutral word; the thread itself is already
         // readable and a refusal banner over a working chat helps nobody.
-        if (!cancelled) setThread(null);
+        if (!cancelled) setNamedRow({ uuid, row: null });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [uuid]);
+  }, [uuid, askByName]);
+
+  const thread = listedRow ?? (namedRow?.uuid === uuid ? namedRow.row : null);
 
   useEffect(() => {
     let cancelled = false;
     let unsubscribe: (() => void) | null = null;
 
-    listen(`conversation.${uuid}`, "message.posted", () => refresh("catch-up"))
+    // ⚠️ THE FRAME STILL ONLY DECIDES WHETHER TO FETCH: a uuid already on screen
+    // is the sender's own echo, merged from the POST; anything else is re-read
+    // through the authenticated route, never taken from the payload.
+    listen(`conversation.${uuid}`, "message.posted", (payload) => {
+      if (holds(held.current, payload?.message_uuid)) return;
+
+      catchUp();
+    })
       .then((off) => {
         if (cancelled) {
           off();
@@ -181,7 +221,7 @@ export default function ConversationPage() {
       cancelled = true;
       unsubscribe?.();
     };
-  }, [uuid, refresh]);
+  }, [uuid, catchUp]);
 
   /*
    * Who else is here, and who is typing (`FR-058` · `FR-059`).
@@ -291,8 +331,8 @@ export default function ConversationPage() {
       .finally(() => setSending(false));
   };
 
-  const loadOlder = () => {
-    const oldest = messages[0];
+  const loadOlder = useCallback(() => {
+    const oldest = held.current[0];
 
     if (!oldest) return;
 
@@ -305,7 +345,7 @@ export default function ConversationPage() {
         setMessages((current) => mergeMessages(older, current));
       })
       .catch((error: unknown) => setProblem(userMessage(error)));
-  };
+  }, [uuid]);
 
   /*
    * ⚠️ THE BUTTON TRACKS LOCAL STATE, AND `banned` IS NOT READ BACK FROM THE
@@ -336,14 +376,26 @@ export default function ConversationPage() {
       .finally(() => setModerating(false));
   };
 
-  const report = (messageUuid: string) => {
+  /*
+   * ⚠️ STABLE, ALL FOUR OF THE LIST'S CALLBACKS. `MessageList` is memoised, and a
+   * fresh closure per render redrew every bubble of the thread on every key typed
+   * in the composer below it.
+   */
+  const report = useCallback((messageUuid: string) => {
     setProblem(null);
 
     rooms
       .report(messageUuid)
       .then((response) => setNotice(response.message))
       .catch((error: unknown) => setProblem(userMessage(error)));
-  };
+  }, []);
+
+  const hide = useCallback((messageUuid: string) => {
+    conversations
+      .hide(messageUuid)
+      .then(() => setMessages((current) => current.filter((m) => m.uuid !== messageUuid)))
+      .catch((error: unknown) => setProblem(userMessage(error)));
+  }, []);
 
   if (state === "loading") return <RowsSkeleton count={5} />;
   if (state === "error") {
@@ -398,14 +450,9 @@ export default function ConversationPage() {
         messages={messages}
         currentUserUuid={user?.uuid ?? null}
         onLoadOlder={olderExhausted ? undefined : loadOlder}
-        onRefreshLinks={() => refresh("catch-up")}
+        onRefreshLinks={catchUp}
         onReport={report}
-        onHide={(messageUuid) => {
-          conversations
-            .hide(messageUuid)
-            .then(() => setMessages((current) => current.filter((m) => m.uuid !== messageUuid)))
-            .catch((error: unknown) => setProblem(userMessage(error)));
-        }}
+        onHide={hide}
       />
 
       <div className="shrink-0">

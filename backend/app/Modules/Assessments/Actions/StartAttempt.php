@@ -206,11 +206,12 @@ class StartAttempt extends Action
     private function freezeItems(Attempt $attempt, Exam $exam): void
     {
         $items = $exam->items()->with('question.options')->get();
+        $rows = [];
 
         foreach ($items as $index => $item) {
             $question = $item->question;
 
-            AttemptItem::create([
+            $rows[] = [
                 'workspace_id' => $attempt->workspace_id,
                 'attempt_id' => $attempt->getKey(),
                 'question_id' => $question->getKey(),
@@ -219,8 +220,10 @@ class StartAttempt extends Action
                 // Built by the shared builder, because BuildPracticeFromMistakes
                 // writes the same array and GradeAttempt reads one key out of it.
                 'snapshot' => QuestionSnapshot::of($question),
-            ]);
+            ];
         }
+
+        AttemptItem::freezeAll($rows);
     }
 
     /**
@@ -378,20 +381,31 @@ class StartAttempt extends Action
     }
 
     /**
+     * The attempt's frozen items in paper order, each with its live question and
+     * options — the one read both the questions and their snapshots come from.
+     *
+     * ⚠️ THROUGH THE FROZEN ITEMS, NOT THROUGH THE LIVE EXAM. Reading the exam
+     * means a question added or removed mid-attempt changes the paper in the
+     * student's hands, and a question deleted after the fact makes the review
+     * of a graded attempt impossible to render.
+     *
+     * @return Collection<int, AttemptItem>
+     */
+    public function itemsForAttempt(Attempt $attempt): Collection
+    {
+        return $attempt->items()->with('question.options')->get();
+    }
+
+    /**
      * Returns the questions for this attempt, optionally randomized using the
      * attempt's stored seed (reproducible).
      *
+     * @param  Collection<int, AttemptItem>|null  $items  the attempt's items as {@see itemsForAttempt()} reads them, when the caller already holds them
      * @return Collection<int, Question>
      */
-    public function questionsForAttempt(Attempt $attempt): Collection
+    public function questionsForAttempt(Attempt $attempt, ?Collection $items = null): Collection
     {
-        // ⚠️ THROUGH THE FROZEN ITEMS, NOT THROUGH THE LIVE EXAM. Reading the exam
-        // means a question added or removed mid-attempt changes the paper in the
-        // student's hands, and a question deleted after the fact makes the review
-        // of a graded attempt impossible to render.
-        $questions = $attempt->items()
-            ->with('question.options')
-            ->get()
+        $questions = ($items ?? $this->itemsForAttempt($attempt))
             ->map(fn (AttemptItem $item) => $item->question)
             ->filter()
             ->values();

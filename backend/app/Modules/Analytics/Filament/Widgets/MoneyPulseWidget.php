@@ -86,13 +86,15 @@ class MoneyPulseWidget extends BaseWidget
 
         // ⚠️ CAST إلى SIGNED: الأعمدةُ غيرُ مُوقَّعةٍ على MySQL، وجمعُ سالبٍ عليها
         // يرفعُ ERROR 1690 — ولا حسابَ غيرَ مُوقَّعٍ في SQLite ليُظهِرَه محليّاً.
-        $overdue = (int) CreditBalance::query()
+        // The sum and the head count in one read of the same rows.
+        $arrears = CreditBalance::query()
             ->withoutWorkspaceScope()
             ->where('remaining_credits', '<', 0)
-            ->sum(DB::raw('CAST(remaining_credits AS SIGNED)'));
+            ->selectRaw('SUM(CAST(remaining_credits AS SIGNED)) as owed, COUNT(DISTINCT student_user_id) as students')
+            ->toBase()->first();
 
-        $defaulters = CreditBalance::query()->withoutWorkspaceScope()
-            ->where('remaining_credits', '<', 0)->distinct()->count('student_user_id');
+        $overdue = (int) ($arrears->owed ?? 0);
+        $defaulters = (int) ($arrears->students ?? 0);
 
         $stats[] = Stat::make('المتأخّرات', number_format(abs($overdue)).' حصّة')
             ->description($defaulters.' طالباً برصيد سالب')

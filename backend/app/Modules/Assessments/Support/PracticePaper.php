@@ -45,16 +45,14 @@ class PracticePaper
                 'started_at' => now(),
             ]);
 
-            foreach ($questions->values() as $index => $question) {
-                AttemptItem::create([
-                    'workspace_id' => $workspaceId,
-                    'attempt_id' => $attempt->getKey(),
-                    'question_id' => $question->getKey(),
-                    'order' => $index + 1,
-                    'points' => (int) $question->points,
-                    'snapshot' => QuestionSnapshot::of($question),
-                ]);
-            }
+            AttemptItem::freezeAll($questions->values()->map(fn (Question $question, int $index): array => [
+                'workspace_id' => $workspaceId,
+                'attempt_id' => $attempt->getKey(),
+                'question_id' => $question->getKey(),
+                'order' => $index + 1,
+                'points' => (int) $question->points,
+                'snapshot' => QuestionSnapshot::of($question),
+            ])->all());
 
             return $attempt;
         });

@@ -92,6 +92,28 @@ describe("numerals are pinned in one place", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("pins Latin digits on every Arabic Intl formatter, cached or constructed", () => {
+    // ⚠️ THE GREP ABOVE READS `.toLocaleString(` ONLY. The date and money helpers
+    // now keep one formatter per key (`intl-cache.ts`), so a dropped
+    // `numberingSystem: "latn"` there would pass it in silence. Every Arabic
+    // call is read up to the `})` that closes its options.
+    const CALL = /(?:dateTimeFormat|numberFormat|new Intl\.(?:DateTimeFormat|NumberFormat))\(\s*["'`]ar["'`]/g;
+    const offenders: string[] = [];
+
+    for (const path of tsFilesUnder(SRC).filter((file) => !/\.test\.tsx?$/.test(file))) {
+      const source = withoutComments(readFileSync(path, "utf8"));
+
+      for (const match of source.matchAll(CALL)) {
+        const end = source.indexOf("})", match.index);
+        const options = source.slice(match.index, end === -1 ? undefined : end);
+
+        if (!options.includes('numberingSystem: "latn"')) offenders.push(`${path}@${match.index}`);
+      }
+    }
+
+    expect(offenders).toEqual([]);
+  });
+
   it("pins the numbering system where the decision lives", () => {
     // ⛔ THE POSITIVE HALF. The check above is equally green on a tree that
     // formats no numbers at all, or on one whose owner quietly dropped the pin.

@@ -41,6 +41,11 @@ final class DeleteBoardPage extends Action
             $this->gate->place($board, array_values(array_map('intval',
                 BoardPage::query()->where('board_id', $board->getKey())->orderBy('position')->pluck('id')->all(),
             )));
+
+            // The deleted page may have been the last to name a file: the nightly
+            // file sweep looks at this board again (`PruneBoardFilesJob`). It does
+            // not touch `updated_at` — the board's own edit time is not this.
+            DB::update('UPDATE boards SET files_checked_through = NULL WHERE id = ?', [$board->getKey()]);
         });
     }
 }

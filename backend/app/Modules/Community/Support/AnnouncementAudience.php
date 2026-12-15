@@ -37,19 +37,25 @@ class AnnouncementAudience
         private readonly CohortDirectory $cohorts,
     ) {}
 
-    /** @return list<int> user ids, ascending */
-    public function userIdsFor(Announcement $announcement): array
+    /**
+     * In full by default (the publisher's «how many were told»). The fan-out
+     * asks for one PAGE — the ids after its cursor, ascending, at most `$limit`
+     * — and asks again on every pass, so the audience is re-derived each time.
+     *
+     * @return list<int> user ids, ascending
+     */
+    public function userIdsFor(Announcement $announcement, int $afterUserId = 0, ?int $limit = null): array
     {
         $workspaceId = (int) $announcement->workspace_id;
 
         return match ($announcement->scope) {
-            Announcement::SCOPE_ALL => $this->enrollments->activeStudentIdsFor($workspaceId),
+            Announcement::SCOPE_ALL => $this->enrollments->activeStudentIdsFor($workspaceId, null, $afterUserId, $limit),
             Announcement::SCOPE_COURSE => $announcement->scope_id === null
                 ? []
-                : $this->enrollments->activeStudentIdsFor($workspaceId, $announcement->scope_id),
+                : $this->enrollments->activeStudentIdsFor($workspaceId, $announcement->scope_id, $afterUserId, $limit),
             Announcement::SCOPE_SESSION => $announcement->scope_id === null
                 ? []
-                : $this->sessions->seatHolderUserIds($announcement->scope_id, $workspaceId),
+                : $this->sessions->seatHolderUserIds($announcement->scope_id, $workspaceId, $afterUserId, $limit),
             /*
             | ⚠️ THE ACTIVE MEMBERS, NOT EVERYONE WHO WAS EVER IN THE GROUP. A
             | notice about next Saturday's lesson sent to the student who moved
@@ -60,7 +66,7 @@ class AnnouncementAudience
             */
             Announcement::SCOPE_COHORT => $announcement->scope_id === null
                 ? []
-                : $this->cohorts->activeMemberIdsFor($announcement->scope_id),
+                : $this->cohorts->activeMemberIdsFor($announcement->scope_id, $afterUserId, $limit),
             default => [],
         };
     }

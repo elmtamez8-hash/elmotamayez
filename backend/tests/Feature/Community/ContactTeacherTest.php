@@ -21,6 +21,7 @@ use App\Shared\Support\GuardianPermission;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -729,4 +730,80 @@ it('grants messages to every ACCEPTED guardian on deploy, and to nobody else', f
     expect($permissions($accepted))->toBe(['attendance', 'messages'])
         ->and($permissions($pending))->toBe(['attendance'])
         ->and($permissions($revoked))->toBe(['attendance']);
+});
+
+/*
+| The cap's two counts and the guardian fan-out read `messages` with no workspace
+| scope. The table's only composite index starts with `workspace_id`, so a read
+| by `conversation_id` alone scanned every message on the platform — the cap's
+| count while holding the conversation's row lock. Each names the conversation's
+| own workspace, which every one of its messages carries (copied from it).
+*/
+it('reads the prospect budget and the guardians who spoke through an index, never a table scan', function (): void {
+    contactGuardian($this->prospect);
+    $uuid = contactAsProspect($this)->assertCreated()->json('uuid');
+
+    $plans = sqlitePlansOn('messages', fn () => app(PostMessage::class)
+        ->handle($this->prospect, new PostMessageData($uuid, 'الثانية')));
+
+    // Beside the three reads by conversation, only primary-key loads of the new row.
+    $byConversation = array_values(array_filter($plans, fn (string $plan): bool => ! str_contains($plan, 'INTEGER PRIMARY KEY')));
+
+    // teacherAnsweredSince, sentSince, and the guardian fan-out.
+    expect($byConversation)->toHaveCount(3);
+
+    foreach ($plans as $plan) {
+        expect($plan)->not->toContain('SCAN messages');
+    }
+
+    foreach ($byConversation as $plan) {
+        expect($plan)->toContain('SEARCH messages USING')
+            ->toContain('INDEX messages_workspace_id_conversation_id_id_index');
+    }
+});
+
+it('lists a guardian\'s threads through an index, never a scan of every conversation', function (): void {
+    /*
+    | A guardian has no participant row — their list ORs «private threads whose
+    | student is my child» into the query, across workspaces. No index on
+    | `conversations` led with `student_user_id`, so that disjunct alone made the
+    | whole OR a table scan on every load of the guardian's inbox.
+    */
+    $guardian = contactGuardian($this->subscriber);
+    Sanctum::actingAs($guardian);
+
+    $uuid = $this->postJson('/api/v1/conversations', [
+        'workspace' => $this->workspace->uuid,
+        'student' => $this->subscriber->uuid,
+        'body' => 'متى الامتحان؟',
+    ])->assertCreated()->json('uuid');
+
+    $plans = sqlitePlansOn('conversations', function () use ($uuid): void {
+        $listed = collect($this->getJson('/api/v1/conversations')->assertOk()->json())->pluck('uuid')->all();
+
+        expect($listed)->toContain($uuid);
+    });
+
+    expect($plans)->not->toBeEmpty();
+
+    foreach ($plans as $plan) {
+        expect($plan)->not->toContain('SCAN conversations');
+    }
+
+    expect(array_filter($plans, fn (string $plan): bool => str_contains($plan, 'conversations_student_kind_index')))
+        ->not->toBeEmpty();
+});
+
+it('drops the guardian inbox index on rollback and adds it back on migrate, idempotently', function (): void {
+    $migration = require app_path('Modules/Community/Database/Migrations/2026_12_15_000100_index_conversations_by_student_and_kind.php');
+
+    expect(Schema::hasIndex('conversations', 'conversations_student_kind_index'))->toBeTrue();
+
+    $migration->down();
+    $migration->down();
+    expect(Schema::hasIndex('conversations', 'conversations_student_kind_index'))->toBeFalse();
+
+    $migration->up();
+    $migration->up();
+    expect(Schema::hasIndex('conversations', 'conversations_student_kind_index'))->toBeTrue();
 });

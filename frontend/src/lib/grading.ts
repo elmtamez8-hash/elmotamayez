@@ -98,6 +98,14 @@ export const grading = {
       `/manage/grading/queue?page=${page}&per_page=${perPage}`,
     ),
 
+  /**
+   * How many papers are waiting — the sidebar badge and the dashboard card.
+   * A COUNT on the queue's own filters (a confined assistant's included), so a
+   * reader that wants one number no longer fetches a page of rows to get it.
+   */
+  pendingCount: () =>
+    api.get<{ data: { total: number } }>("/manage/grading/queue/count").then((response) => response.data.total),
+
   paper: (attemptUuid: string) =>
     api.get<{ data: GradingPaper }>(`/manage/grading/attempts/${attemptUuid}`),
 

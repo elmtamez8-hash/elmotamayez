@@ -232,6 +232,25 @@ it('opens on its first screen with `?scenes=first`: every page and version, the 
         ->and(array_filter(array_column($whole, 'scene'), 'is_null'))->toBe([]);
 });
 
+it('sends the rest of the board without the scenes the browser already holds (`?except=`)', function (): void {
+    $this->postJson(wbUrl(), ['tab' => $this->tab, 'after' => wbOrder()[2]])->assertCreated();
+    $this->postJson(wbUrl(), ['tab' => $this->tab, 'after' => wbOrder()[3]])->assertCreated();
+    $order = wbOrder();
+    // Held by uuid, never by position: a page the opening did not carry is sent whatever its place.
+    $held = [$order[0], $order[2], $order[4]];
+
+    $rest = $this->getJson('/api/v1/boards/'.$this->board->uuid.'?except='.implode(',', $held))->assertOk()->json('pages');
+    $whole = $this->getJson('/api/v1/boards/'.$this->board->uuid)->assertOk()->json('pages');
+    $scenes = array_column($rest, 'scene', 'uuid');
+    $wholeScenes = array_column($whole, 'scene', 'uuid');
+
+    expect(array_column($rest, 'uuid'))->toBe($order)
+        ->and(array_column($rest, 'version'))->toBe(array_column($whole, 'version'))
+        ->and(array_map(fn (string $uuid) => $scenes[$uuid], $held))->toBe([null, null, null])
+        ->and([$scenes[$order[1]], $scenes[$order[3]]])->toBe([$wholeScenes[$order[1]], $wholeScenes[$order[3]]])
+        ->and(array_filter($wholeScenes, 'is_null'))->toBe([]);
+});
+
 /*
 | File mode — every page of a PDF in ONE request, each a frame naming its PDF page.
 */
@@ -349,4 +368,25 @@ it('tells the screen the board\'s page ceiling', function (): void {
 
     $this->getJson('/api/v1/boards/'.$this->board->uuid)->assertOk()->assertJsonPath('max_pages', 40);
     expect(collect($this->getJson('/api/v1/boards')->json('data'))->firstWhere('uuid', (string) $this->board->uuid)['max_pages'])->toBe(40);
+});
+
+it('renumbers a board of many pages in two statements, not one per page', function (): void {
+    foreach (range(4, 40) as $position) {
+        BoardPage::factory()->create(['board_id' => $this->board->id, 'workspace_id' => $this->workspace->getKey(), 'position' => $position]);
+    }
+    DB::table('boards')->where('id', $this->board->id)->update(['pages_count' => 40]);
+    $order = array_reverse(wbOrder());
+    $renumbers = 0;
+    DB::listen(function (QueryExecuted $query) use (&$renumbers): void {
+        if (str_contains($query->sql, 'board_pages SET position')) {
+            $renumbers++;
+        }
+    });
+
+    $this->putJson(wbUrl('/order'), ['tab' => $this->tab, 'pages' => $order])->assertOk();
+
+    // park, then ONE CASE update — never the 40 single-row updates it replaced
+    expect($renumbers)->toBe(2)
+        ->and(wbOrder())->toBe($order)
+        ->and(DB::table('board_pages')->where('board_id', $this->board->id)->orderBy('position')->pluck('position')->all())->toBe(range(1, 40));
 });

@@ -66,8 +66,12 @@ class MarkLessonComplete extends Action
 
             // Dispatch events after the transaction commits so listeners
             // (certificate issuance, notifications) don't run inside the open transaction.
-            $progress->refresh();
-            $enrollment->refresh();
+            //
+            // No `refresh()` of either model here: `update()` set the progress
+            // row's attributes and `CourseProgress::sync()` wrote the enrolment's
+            // through this same instance, so each re-read (two or three SELECTs
+            // with the loaded relations) returned what was already held. The
+            // completing branch below still re-reads before announcing.
 
             DB::afterCommit(function () use ($progress, $enrollment, $shouldComplete): void {
                 event(new LessonCompleted($progress));

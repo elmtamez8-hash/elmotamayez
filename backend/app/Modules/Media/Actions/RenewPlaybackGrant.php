@@ -14,7 +14,6 @@ use App\Shared\Actions\Action;
 use App\Shared\Scopes\WorkspaceScope;
 use Carbon\CarbonInterface;
 use DomainException;
-use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Extends a grant, and records where the viewer has got to.
@@ -51,6 +50,8 @@ class RenewPlaybackGrant extends Action
         | to 480 renewals (~40 hours). Only a LESSON's file has that door; a store
         | product's grant answers to its own purchase.
         */
+        $lesson = null;
+
         if ($grant->asset->owner_type === Lesson::class) {
             $lesson = Lesson::query()->withoutGlobalScope(WorkspaceScope::class)->find($grant->asset->owner_id);
             $viewer = $grant->user;
@@ -74,8 +75,8 @@ class RenewPlaybackGrant extends Action
             'last_seen_at' => now(),
         ])->save();
 
-        if ($positionSeconds !== null) {
-            $this->rememberPosition($grant, $positionSeconds);
+        if ($positionSeconds !== null && $lesson !== null) {
+            $this->rememberPosition($grant, $lesson, $positionSeconds);
         }
 
         $this->announceIfSustained($grant, $previousSeenAt);
@@ -137,23 +138,25 @@ class RenewPlaybackGrant extends Action
      * lesson, a free lesson) simply has no position to remember, and that is not
      * an error worth failing the renewal over.
      */
-    private function rememberPosition(PlaybackGrant $grant, int $positionSeconds): void
+    private function rememberPosition(PlaybackGrant $grant, Lesson $lesson, int $positionSeconds): void
     {
         // Only a LESSON's file has a lesson to remember a place in — a store
         // product's `owner_id` is a `store_items.id`, and read as a lesson id it
-        // wrote a position onto whichever lesson shared that number.
-        if ($grant->asset->owner_type !== Lesson::class) {
-            return;
-        }
+        // wrote a position onto whichever lesson shared that number. The caller
+        // passes the lesson the door above just loaded, and only for a lesson.
+        $lessonId = (int) $lesson->getKey();
 
-        $lessonId = (int) $grant->asset->owner_id;
-
+        /*
+        | The lesson's course is already in hand, so this is a point lookup on the
+        | (workspace, course, student) unique index — once a minute per watching
+        | student. It used to rediscover the course through a nested EXISTS on
+        | `course.lessons`. The door above has just admitted this viewer to this
+        | lesson, so the position is remembered wherever they may watch.
+        */
         $enrollment = Enrollment::withoutWorkspaceScope()
             ->where('student_user_id', $grant->user_id)
             ->where('workspace_id', $grant->workspace_id)
-            ->whereHas('course.lessons', fn (Builder $query) => $query
-                ->withoutGlobalScope(WorkspaceScope::class)
-                ->where('lessons.id', $lessonId))
+            ->where('course_id', $lesson->course_id)
             ->first();
 
         if ($enrollment === null) {

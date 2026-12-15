@@ -10,6 +10,7 @@ use App\Modules\Settlement\Models\TeachingUnit;
 use App\Modules\Settlement\Support\TeacherFieldAllowlist;
 use App\Shared\Actions\Action;
 use App\Shared\Support\CsvCell;
+use Closure;
 
 /**
  * The same statement, as a file (FR-021).
@@ -34,46 +35,47 @@ class ExportTeacherStatement extends Action
         private readonly BuildTeacherStatement $build,
     ) {}
 
-    public function handle(TeacherProfile $teacher): string
+    /**
+     * Builds the statement NOW and returns the writer that streams the file.
+     *
+     * ⚠️ TWO STEPS ON PURPOSE. The statement's queries run here, before any byte
+     * is sent, so a failure still answers as an error rather than a truncated
+     * 200; only the BOM and the rows are written later, straight to the stream the
+     * caller hands in (`php://output` inside a `streamDownload`). The whole file
+     * used to be built in `php://temp` and copied into a string first — held twice
+     * in memory, then echoed — for the one request that carries a teacher's year.
+     *
+     * @return Closure(resource): void
+     */
+    public function handle(TeacherProfile $teacher): Closure
     {
         $statement = $this->build->handle($teacher);
+        $teacherId = $teacher->getKey();
 
-        $handle = fopen('php://temp', 'r+');
+        return function ($handle) use ($statement, $teacherId): void {
+            // A UTF-8 BOM. Without it Excel on Windows reads Arabic column values as
+            // mojibake, and the teacher's first act is to email a screenshot of it.
+            fwrite($handle, "\xEF\xBB\xBF");
 
-        if ($handle === false) {
-            // Unreachable in practice; typed rather than assumed, because the
-            // alternative is an fputcsv() on false further down.
-            return '';
-        }
+            foreach ($this->summaryRows($statement) as $row) {
+                fputcsv($handle, $row);
+            }
 
-        // A UTF-8 BOM. Without it Excel on Windows reads Arabic column values as
-        // mojibake, and the teacher's first act is to email a screenshot of it.
-        fwrite($handle, "\xEF\xBB\xBF");
+            // A blank line between the summary and the ledger of units — one file,
+            // two shapes, which is how every accounting export reads.
+            fputcsv($handle, []);
+            fputcsv($handle, TeacherFieldAllowlist::EXPORT_COLUMNS);
 
-        foreach ($this->summaryRows($statement) as $row) {
-            fputcsv($handle, $row);
-        }
+            $units = TeachingUnit::query()
+                ->where('teacher_profile_id', $teacherId)
+                ->whereNull('settlement_period_id')
+                ->orderBy('delivered_at')
+                ->lazy();
 
-        // A blank line between the summary and the ledger of units — one file,
-        // two shapes, which is how every accounting export reads.
-        fputcsv($handle, []);
-        fputcsv($handle, TeacherFieldAllowlist::EXPORT_COLUMNS);
-
-        $units = TeachingUnit::query()
-            ->where('teacher_profile_id', $teacher->getKey())
-            ->whereNull('settlement_period_id')
-            ->orderBy('delivered_at')
-            ->lazy();
-
-        foreach ($units as $unit) {
-            fputcsv($handle, $this->unitRow($unit));
-        }
-
-        rewind($handle);
-        $csv = (string) stream_get_contents($handle);
-        fclose($handle);
-
-        return $csv;
+            foreach ($units as $unit) {
+                fputcsv($handle, $this->unitRow($unit));
+            }
+        };
     }
 
     /**

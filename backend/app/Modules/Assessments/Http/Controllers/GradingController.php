@@ -48,16 +48,7 @@ class GradingController extends Controller
 
         $anonymous = $this->anonymous($settings);
 
-        $query = Attempt::query()
-            ->where('status', Attempt::STATUS_PENDING_GRADING)
-            /*
-             | ⚠️ A PRACTICE PAPER NEVER ENTERS THE QUEUE. Both generators refuse
-             | essays today, so this filter matches nothing — but `StartAttempt`
-             | takes `isPractice: true` against a real exam, and that paper WOULD
-             | carry one. A teacher's queue filling with revision papers students
-             | set themselves is a queue nobody keeps clear.
-             */
-            ->where('is_practice', false)
+        $query = $this->waitingPapers($request, $assistants)
             ->withCount(['answers as pending_answers_count' => fn (Builder $answers): Builder => $answers
                 ->where('requires_grading', true)
                 ->whereNull('graded_at')])
@@ -71,6 +62,57 @@ class GradingController extends Controller
         if (! $anonymous) {
             $query->with('student:id,uuid,first_name,last_name');
         }
+
+        $page = $query->paginate(min(50, max(5, (int) $request->integer('per_page', 20))));
+
+        return response()->json([
+            'data' => array_map(
+                fn (Attempt $attempt): GradingQueueResource => new GradingQueueResource($attempt, $anonymous),
+                $page->items(),
+            ),
+            'meta' => [
+                'total' => $page->total(),
+                'current_page' => $page->currentPage(),
+                'last_page' => $page->lastPage(),
+                // The workspace setting itself, not read off a row: an empty
+                // queue has no row to carry it, and the toggle on the board
+                // must still say which way it currently stands.
+                'anonymous' => $anonymous,
+            ],
+        ]);
+    }
+
+    /**
+     * How many papers are waiting — the sidebar badge and the dashboard card.
+     *
+     * ⚠️ THE SAME BUILDER AS THE QUEUE, so the badge and the board cannot
+     * disagree (a confined assistant's number included). It exists because both
+     * readers wanted one number and fetched a page of rows to get it, the badge
+     * on every navigation: a COUNT here, where the page cost the count, the
+     * page with its unmarked-answers subquery, the exam titles and the names.
+     */
+    public function count(Request $request, AssistantScopeDirectory $assistants): JsonResponse
+    {
+        $this->authorizeGrading($request);
+
+        return response()->json([
+            'data' => ['total' => $this->waitingPapers($request, $assistants)->count()],
+        ]);
+    }
+
+    /** @return Builder<Attempt> */
+    private function waitingPapers(Request $request, AssistantScopeDirectory $assistants): Builder
+    {
+        $query = Attempt::query()
+            ->where('status', Attempt::STATUS_PENDING_GRADING)
+            /*
+             | ⚠️ A PRACTICE PAPER NEVER ENTERS THE QUEUE. Both generators refuse
+             | essays today, so this filter matches nothing — but `StartAttempt`
+             | takes `isPractice: true` against a real exam, and that paper WOULD
+             | carry one. A teacher's queue filling with revision papers students
+             | set themselves is a queue nobody keeps clear.
+             */
+            ->where('is_practice', false);
 
         /*
         | ⛔ A CONFINED ASSISTANT'S QUEUE HOLDS THEIR OWN COURSES' PAPERS ONLY —
@@ -96,23 +138,7 @@ class GradingController extends Controller
             $query->whereHas('exam', fn (Builder $exam): Builder => $exam->where('uuid', $examUuid));
         }
 
-        $page = $query->paginate(min(50, max(5, (int) $request->integer('per_page', 20))));
-
-        return response()->json([
-            'data' => array_map(
-                fn (Attempt $attempt): GradingQueueResource => new GradingQueueResource($attempt, $anonymous),
-                $page->items(),
-            ),
-            'meta' => [
-                'total' => $page->total(),
-                'current_page' => $page->currentPage(),
-                'last_page' => $page->lastPage(),
-                // The workspace setting itself, not read off a row: an empty
-                // queue has no row to carry it, and the toggle on the board
-                // must still say which way it currently stands.
-                'anonymous' => $anonymous,
-            ],
-        ]);
+        return $query;
     }
 
     /** One paper, opened to be marked. */

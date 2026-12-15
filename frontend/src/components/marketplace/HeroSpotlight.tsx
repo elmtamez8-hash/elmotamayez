@@ -16,7 +16,7 @@ function initialsOf(name: string): string {
   return name.split(" ").slice(0, 2).map((part) => part.charAt(0)).join("");
 }
 
-function Slide({ teacher, hidden }: { teacher: TeacherCard; hidden: boolean }) {
+function Slide({ teacher, hidden, first }: { teacher: TeacherCard; hidden: boolean; first: boolean }) {
   const subject = teacher.subjects[0];
   const Icon = subject ? subjectIcon(subject) : null;
 
@@ -26,7 +26,17 @@ function Slide({ teacher, hidden }: { teacher: TeacherCard; hidden: boolean }) {
     <article aria-roledescription="slide" aria-hidden={hidden} inert={hidden} className="w-full shrink-0">
       <div className="relative aspect-[4/3] bg-primary-soft">
         {teacher.photo_url ? (
-          <img src={teacher.photo_url} alt="" className="h-full w-full object-cover" />
+          // The first slide's photo is the home page's largest paint, so it
+          // outranks the face thumbnails below that load at the same time.
+          // The rest wait for their turn (the thumbnails share their URLs, so
+          // this mostly orders the fetches rather than saving any).
+          <img
+            src={teacher.photo_url}
+            alt=""
+            className="h-full w-full object-cover"
+            fetchPriority={first ? "high" : undefined}
+            loading={first ? undefined : "lazy"}
+          />
         ) : (
           <span
             className="flex h-full w-full items-center justify-center text-6xl font-extrabold text-primary-ink"
@@ -142,7 +152,7 @@ export function HeroSpotlight({ teachers, total }: { teachers: TeacherCard[]; to
           style={{ transform: `translateX(${index * 100}%)` }}
         >
           {teachers.map((teacher, i) => (
-            <Slide key={teacher.uuid} teacher={teacher} hidden={i !== index} />
+            <Slide key={teacher.uuid} teacher={teacher} hidden={i !== index} first={i === 0} />
           ))}
         </div>
 

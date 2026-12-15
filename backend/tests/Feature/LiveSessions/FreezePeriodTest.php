@@ -12,6 +12,7 @@ use App\Modules\LiveSessions\Enums\BookingStatus;
 use App\Modules\LiveSessions\Enums\ClassSessionStatus;
 use App\Modules\LiveSessions\Enums\ClassSessionType;
 use App\Modules\LiveSessions\Jobs\MarkAbsenteesJob;
+use App\Modules\LiveSessions\Listeners\NotifySeatHolders;
 use App\Modules\LiveSessions\Models\Attendance;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\Marketplace\Models\TeacherProfile;
@@ -132,6 +133,9 @@ it('suspends the sessions already booked inside it and tells their seats', funct
 
     $result = freeze();
 
+    // The notice is queued (`NotifySeatHolders`), and this file fakes the queue.
+    expect(runFakedQueuedListener(NotifySeatHolders::class))->toBe(1);
+
     expect($result['suspended'])->toHaveCount(1)
         ->and($result['notified'])->toBe(1)
         ->and($session->refresh()->status)->toBe(ClassSessionStatus::Suspended)
@@ -226,6 +230,7 @@ it('takes only the frozen student\'s seat out of a group session', function (): 
     expect($session->refresh()->seats_taken)->toBe(3);
 
     $result = freeze($frozen);
+    runFakedQueuedListener(NotifySeatHolders::class); // the notice is queued
 
     $statusOf = fn (User $student): BookingStatus => $session->bookings()
         ->where('student_user_id', $student->getKey())
@@ -266,6 +271,7 @@ it('suspends the frozen student\'s individual session and nothing else', functio
     $this->setCurrentWorkspace($this->workspace, $this->owner);
 
     $result = freeze($frozen);
+    runFakedQueuedListener(NotifySeatHolders::class); // the notice is queued
 
     expect($individual->refresh()->status)->toBe(ClassSessionStatus::Suspended)
         ->and($second->refresh()->status)->toBe(ClassSessionStatus::Scheduled)
