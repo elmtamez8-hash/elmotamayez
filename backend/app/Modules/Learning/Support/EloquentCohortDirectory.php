@@ -12,6 +12,7 @@ use App\Modules\Learning\Models\CohortMembership;
 use App\Shared\Contracts\CohortDirectory;
 use App\Shared\Contracts\CohortScheduleDirectory;
 use App\Shared\Support\CountedNoun;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use RuntimeException;
 
@@ -187,12 +188,17 @@ class EloquentCohortDirectory implements CohortDirectory
     }
 
     /** @return list<int> */
-    public function activeMemberIdsFor(int $cohortId): array
+    public function activeMemberIdsFor(int $cohortId, int $afterUserId = 0, ?int $limit = null): array
     {
         $ids = CohortMembership::query()
             ->withoutWorkspaceScope()
             ->where('cohort_id', $cohortId)
             ->whereNull('closed_at')
+            ->when($afterUserId > 0, fn (Builder $page) => $page->where('student_user_id', '>', $afterUserId))
+            // A page is a keyset, so it must be ordered: the fan-out resumes after
+            // the largest id it reached, and an unordered page skips everyone
+            // below that id it had not reached yet.
+            ->when($limit !== null, fn (Builder $page) => $page->distinct()->orderBy('student_user_id')->limit((int) $limit))
             ->pluck('student_user_id')
             ->map(fn (mixed $id): int => (int) $id)
             ->all();

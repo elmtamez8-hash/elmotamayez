@@ -8,7 +8,6 @@ use App\Modules\Community\Models\Message;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
-use Illuminate\Queue\SerializesModels;
 
 /**
  * A message was written.
@@ -28,17 +27,33 @@ use Illuminate\Queue\SerializesModels;
  * the same withdrawal takes effect only when they close the tab.
  *
  * Two channels, because two screens listen: the open thread, and the list.
+ *
+ * ⚠️ IT CARRIES THE MESSAGE'S SCALARS, NOT THE MODEL. The event crosses the queue
+ * twice per line (the broadcast job, then `NotifyOfflineRecipient`), and a model
+ * on it is a `SELECT` on `messages` in each job only to restore three values.
+ * The scalars are a TRANSPORT, not a payload: `broadcastWith()` still sends the
+ * two identifiers and nothing else, for both reasons above.
  */
 class MessagePosted implements ShouldBroadcast
 {
-    use Dispatchable, SerializesModels;
+    use Dispatchable;
+
+    public readonly string $messageUuid;
+
+    public readonly int $senderUserId;
+
+    public readonly int $workspaceId;
 
     /** @param  list<string>  $recipientUuids  everyone whose list should move */
     public function __construct(
-        public readonly Message $message,
+        Message $message,
         public readonly string $conversationUuid,
         public readonly array $recipientUuids,
-    ) {}
+    ) {
+        $this->messageUuid = (string) $message->uuid;
+        $this->senderUserId = (int) $message->sender_user_id;
+        $this->workspaceId = (int) $message->workspace_id;
+    }
 
     /** @return list<PrivateChannel> */
     public function broadcastOn(): array
@@ -61,7 +76,7 @@ class MessagePosted implements ShouldBroadcast
     public function broadcastWith(): array
     {
         return [
-            'message_uuid' => (string) $this->message->uuid,
+            'message_uuid' => $this->messageUuid,
             'conversation_uuid' => $this->conversationUuid,
         ];
     }

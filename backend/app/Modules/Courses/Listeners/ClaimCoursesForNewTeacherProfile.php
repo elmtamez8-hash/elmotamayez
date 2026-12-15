@@ -46,23 +46,30 @@ class ClaimCoursesForNewTeacherProfile
         | تُقرّرُ صاحبَ الكورس، وشرطُ `created_by` وحدَه هنا هجاءٌ ثانٍ للسؤالِ
         | نفسِه يفترقُ عن الأوّلِ عندَ أوّلِ كورسٍ يُنشئُه مساعد.
         */
-        Course::query()
+        $unclaimed = Course::query()
             ->withoutGlobalScope(WorkspaceScope::class)
             ->where('workspace_id', $workspaceId)
             ->whereNull('teacher_profile_id')
-            ->get(['id', 'workspace_id', 'created_by'])
-            ->each(function (Course $course) use ($profileId, $workspaceId): void {
-                $resolved = CourseTeacherProfile::resolve($workspaceId, $course->created_by);
+            ->get(['id', 'workspace_id', 'created_by']);
 
-                if ($resolved !== $profileId) {
-                    return;
-                }
+        // `resolve()` answers per AUTHOR, so it is asked once per author and
+        // that author's courses are claimed in one write. Grouped on the id as
+        // read off a row, never on the group key — `groupBy` turns a null
+        // author into `''`, which `resolve(?int)` refuses.
+        foreach ($unclaimed->groupBy(fn (Course $course): string => (string) $course->created_by) as $courses) {
+            /** @var Course $first */
+            $first = $courses->first();
 
-                Course::query()
-                    ->withoutGlobalScope(WorkspaceScope::class)
-                    ->whereKey($course->getKey())
-                    ->whereNull('teacher_profile_id')
-                    ->update(['teacher_profile_id' => $profileId]);
-            });
+            if (CourseTeacherProfile::resolve($workspaceId, $first->created_by) !== $profileId) {
+                continue;
+            }
+
+            Course::query()
+                ->withoutGlobalScope(WorkspaceScope::class)
+                ->where('workspace_id', $workspaceId)
+                ->whereKey($courses->modelKeys())
+                ->whereNull('teacher_profile_id')
+                ->update(['teacher_profile_id' => $profileId]);
+        }
     }
 }

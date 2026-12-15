@@ -103,7 +103,13 @@ class ListConversations extends Action
                 ? ['student:id,uuid', 'workspace:id,owner_user_id', 'workspace.owner:id,uuid']
                 : ['lastMessage.sender', 'lastMessage.mediaAsset', ...ConversationResource::counterpartyLoads()])
             ->where(function (Builder $query) use ($participantIds, $teacherSide, $workspaceId, $childIds): void {
-                $query->whereIn('id', $participantIds);
+                // Skipped rather than compiled to `0 = 1` when empty — the same
+                // predicate, but a constant arm keeps the planner from answering
+                // the OR one index per arm, and a guardian has no participant
+                // rows at all. (A leading `or` in a group is dropped by Laravel.)
+                if ($participantIds !== []) {
+                    $query->whereIn('id', $participantIds);
+                }
 
                 if ($childIds !== []) {
                     $query->orWhere(function (Builder $children) use ($childIds): void {

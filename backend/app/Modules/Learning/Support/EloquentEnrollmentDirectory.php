@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Learning\Models\Enrollment;
 use App\Shared\Contracts\EnrollmentDirectory;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Learning's answer to "is this person entitled?".
@@ -208,7 +209,7 @@ class EloquentEnrollmentDirectory implements EnrollmentDirectory
     }
 
     /** @return list<int> */
-    public function activeStudentIdsFor(int $workspaceId, ?int $courseId = null): array
+    public function activeStudentIdsFor(int $workspaceId, ?int $courseId = null, int $afterUserId = 0, ?int $limit = null): array
     {
         $query = Enrollment::query()
             ->withoutWorkspaceScope()
@@ -227,8 +228,10 @@ class EloquentEnrollmentDirectory implements EnrollmentDirectory
 
         /** @var list<int> $ids */
         $ids = $query
+            ->when($afterUserId > 0, fn (Builder $page) => $page->where('student_user_id', '>', $afterUserId))
             ->distinct()
             ->orderBy('student_user_id')
+            ->when($limit !== null, fn (Builder $page) => $page->limit((int) $limit))
             ->pluck('student_user_id')
             ->map(fn (mixed $id): int => (int) $id)
             ->unique()

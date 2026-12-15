@@ -150,9 +150,13 @@ interface CohortDirectory
      * Everyone whose membership of this group is open — the roster and the
      * announcement fan-out.
      *
+     * Unpaged, in no promised order. PAGED (`$limit`), it is a keyset over the
+     * student id — `> $afterUserId`, ascending, distinct — which is what the
+     * fan-out's cursor needs: it resumes after the largest id it reached.
+     *
      * @return list<int>
      */
-    public function activeMemberIdsFor(int $cohortId): array;
+    public function activeMemberIdsFor(int $cohortId, int $afterUserId = 0, ?int $limit = null): array;
 
     /**
      * Every group this student currently belongs to, across every course.
