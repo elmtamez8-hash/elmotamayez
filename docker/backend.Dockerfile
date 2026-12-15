@@ -62,7 +62,8 @@ RUN apk add --no-cache --virtual .build-deps $PHPIZE_DEPS \
 RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 
 # ⚠️ الرفعُ: أكبرُ رفعٍ عبرَ نموذجٍ (multipart) قاعدتُه ١٠ ميغا (الإيصالُ، الواجبُ، ملفُّ
-# الاستيراد)؛ ٢٠ ميغا تتركُ هامشاً، و`post_max_size` أكبرُ منه بقليلٍ لأنّ الطلبَ يحملُ
+# الاستيراد)، وكتابُ المدرسةِ PDF حتى ٥٠ ميغا (spec 041 · `config/livewire.php`)؛
+# ٥٥ ميغا تتركُ هامشاً فوقَه، و`post_max_size` أكبرُ منه بقليلٍ لأنّ الطلبَ يحملُ
 # حقولاً غيرَ الملفّ. ورفعُ الوسائطِ الكبيرُ على المزوّدِ المحلّيِّ `PUT` بجسمٍ خامٍ
 # يُقرَأُ تدفّقاً (`getContent(true)`)، فلا يمرُّ بأيٍّ من السقفَين — وهو سببُ بقاءِ
 # `client_max_body_size 512m` في nginx.
@@ -75,8 +76,8 @@ RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 # عاملةٍ لا يراه FPM** حتى تُعادَ (`docker compose … restart backend`). وCLI لا يتأثّر:
 # `opcache.enable_cli` مطفأٌ افتراضيّاً.
 RUN printf '%s\n' \
-        'upload_max_filesize = 20M' \
-        'post_max_size = 21M' \
+        'upload_max_filesize = 55M' \
+        'post_max_size = 56M' \
         'memory_limit = 512M' \
         'expose_php = Off' \
         'display_errors = Off' \

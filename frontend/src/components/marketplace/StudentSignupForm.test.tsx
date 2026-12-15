@@ -1,8 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { StudentSignupForm } from "./StudentSignupForm";
-import type { SchoolYearOption, Taxonomy } from "@/lib/public-api";
+import type { SchoolYearOption, SignupSchools, Taxonomy } from "@/lib/public-api";
 
 /*
 | THE FIELD IS FILLED FROM WHAT IT IS HANDED, AND NOTHING ELSE (spec 022 · US1).
@@ -33,10 +33,29 @@ vi.mock("@/lib/auth-context", async (importOriginal) => ({
 }));
 
 const YEARS: SchoolYearOption[] = [
-  { slug: "year-1", name: "الصف الأول الابتدائي", grade_level_slug: "primary" },
-  { slug: "year-7", name: "الصف السابع", grade_level_slug: "preparatory" },
-  { slug: "year-10", name: "الصف العاشر", grade_level_slug: "secondary" },
+  { slug: "year-1", name: "الصف الأول الابتدائي", grade_level_slug: "primary", tracks: [] },
+  { slug: "year-7", name: "الصف السابع", grade_level_slug: "preparatory", tracks: [] },
+  { slug: "year-10", name: "الصف العاشر", grade_level_slug: "secondary", tracks: [] },
+  {
+    slug: "year-11",
+    name: "الصف الحادي عشر",
+    grade_level_slug: "secondary",
+    tracks: [
+      { slug: "science", name: "علمي" },
+      { slug: "literary", name: "أدبي" },
+    ],
+  },
 ];
+
+/** Spec 041 — Qatar requires a school; the default dial code is Qatar's. */
+const SCHOOLS: SignupSchools = {
+  required_countries: ["QA"],
+  schools: [
+    { uuid: "prep-uuid", name: "أسامة بن زيد", country: "QA", stages: ["preparatory"] },
+    { uuid: "sec-uuid", name: "الفرقان", country: "QA", stages: ["preparatory", "secondary"] },
+    { uuid: "eg-uuid", name: "مدرسة القاهرة", country: "EG", stages: ["preparatory"] },
+  ],
+};
 
 const REGIONS: Taxonomy[] = [
   { slug: "doha", name: "الدوحة" },
@@ -54,7 +73,7 @@ function toStepTwo(container: HTMLElement, email = "salma@example.com") {
 
 describe("StudentSignupForm", () => {
   it("renders every school year it is handed", () => {
-    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} />);
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
     toStepTwo(container);
 
     const select = screen.getByLabelText(/^الصف الدراسي/) as HTMLSelectElement;
@@ -66,6 +85,7 @@ describe("StudentSignupForm", () => {
       "year-1",
       "year-7",
       "year-10",
+      "year-11",
     ]);
   });
 
@@ -77,7 +97,7 @@ describe("StudentSignupForm", () => {
   | now scrolls to and focuses the first refused field.
   */
   it("starts with no year chosen, so the grade is one the student picked", () => {
-    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} />);
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
     toStepTwo(container);
 
     const select = screen.getByLabelText(/^الصف الدراسي/) as HTMLSelectElement;
@@ -87,7 +107,7 @@ describe("StudentSignupForm", () => {
 
   it("moves an untouched region to «خارج قطر» for a phone outside Qatar, and back", () => {
     const regions = [...REGIONS, { slug: "outside-qatar", name: "خارج قطر" }];
-    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={regions} />);
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={regions} schools={SCHOOLS} />);
     const dial = screen.getByLabelText("رمز الدولة") as HTMLSelectElement;
 
     fireEvent.change(dial, { target: { value: "+20" } });
@@ -103,7 +123,7 @@ describe("StudentSignupForm", () => {
   it("asks for the year and not for the broad stage", () => {
     // FR-001ج — one question, one stored answer. A form that asked both would
     // be storing two facts that part company at the first edit of the mapping.
-    render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} />);
+    render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
 
     expect(screen.queryByLabelText("المرحلة الدراسية")).toBeNull();
   });
@@ -130,7 +150,7 @@ describe("StudentSignupForm — a minor awaiting consent", () => {
       new ApiError("pending", 403, { code: "pending_guardian_consent", message: "x" }),
     );
 
-    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} />);
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
     toStepTwo(container);
 
     fireEvent.click(container.querySelector("#terms_accepted") as HTMLInputElement);
@@ -146,14 +166,21 @@ describe("StudentSignupForm — a minor awaiting consent", () => {
 | `referral_code`, so not one referral had ever been captured.
 */
 describe("StudentSignupForm — the referral code", () => {
+  /*
+  | A dial code outside the required countries (spec 041): these tests are about
+  | the code, and a Qatari student would also owe a school.
+  */
   function submit(container: HTMLElement) {
-    if (container.querySelector("#terms_accepted") === null) toStepTwo(container);
+    if (container.querySelector("#terms_accepted") === null) {
+      fireEvent.change(screen.getByLabelText("رمز الدولة"), { target: { value: "+20" } });
+      toStepTwo(container);
+    }
     fireEvent.click(container.querySelector("#terms_accepted") as HTMLInputElement);
     fireEvent.submit(container.querySelector("form") as HTMLFormElement);
   }
 
   it("prefills the field from the invitation link's code", () => {
-    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} referralCode="FRIEND23" />);
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} referralCode="FRIEND23" />);
     toStepTwo(container);
 
     // Open already: the link put a code in it.
@@ -164,7 +191,8 @@ describe("StudentSignupForm — the referral code", () => {
     registerStudent.mockReset();
     registerStudent.mockReturnValueOnce(new Promise(() => {}));
 
-    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} />);
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
+    fireEvent.change(screen.getByLabelText("رمز الدولة"), { target: { value: "+20" } });
     toStepTwo(container);
 
     // Behind a link when nobody prefilled it.
@@ -181,7 +209,7 @@ describe("StudentSignupForm — the referral code", () => {
     registerStudent.mockReset();
     registerStudent.mockReturnValueOnce(new Promise(() => {}));
 
-    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} />);
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
 
     submit(container);
 
@@ -199,7 +227,7 @@ describe("StudentSignupForm — the referral code", () => {
     );
 
     const { container } = render(
-      <StudentSignupForm schoolYears={YEARS} regions={REGIONS} referralCode="NOSUCH99" />,
+      <StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} referralCode="NOSUCH99" />,
     );
 
     submit(container);
@@ -219,7 +247,7 @@ describe("StudentSignupForm — the referral code", () => {
 describe("StudentSignupForm — two steps", () => {
   it("keeps step one until its fields are filled, and says which", () => {
     registerStudent.mockReset();
-    render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} />);
+    render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
 
     fireEvent.click(screen.getByRole("button", { name: "التالي" }));
 
@@ -233,7 +261,7 @@ describe("StudentSignupForm — two steps", () => {
     registerStudent.mockReset();
     registerStudent.mockReturnValueOnce(new Promise(() => {}));
 
-    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} />);
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
 
     expect(container.querySelector("#password_confirmation")).toBeNull();
     expect(screen.queryByLabelText("الدولة")).toBeNull();
@@ -256,7 +284,7 @@ describe("StudentSignupForm — two steps", () => {
       new ApiError("invalid", 422, { message: "invalid", errors: { email: ["هذا البريد مسجّل من قبل."] } }),
     );
 
-    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} />);
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
     toStepTwo(container);
     fireEvent.click(container.querySelector("#terms_accepted") as HTMLInputElement);
     fireEvent.submit(container.querySelector("form") as HTMLFormElement);
@@ -266,5 +294,162 @@ describe("StudentSignupForm — two steps", () => {
     // …and what was typed on step two is still there behind «التالي».
     fireEvent.click(screen.getByRole("button", { name: "التالي" }));
     expect((container.querySelector("#terms_accepted") as HTMLInputElement).checked).toBe(true);
+  });
+});
+
+/*
+| Spec 041 · US1 — the school, asked where the platform requires it (T028).
+*/
+describe("StudentSignupForm — the school", () => {
+  function pickYear(slug: string) {
+    fireEvent.change(screen.getByLabelText(/^الصف الدراسي/), { target: { value: slug } });
+  }
+
+  function openList() {
+    fireEvent.focus(document.querySelector("#school_uuid") as HTMLInputElement);
+  }
+
+  it("asks a Qatari student for a school, and nobody else", () => {
+    const { container, unmount } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
+    toStepTwo(container);
+    expect(document.querySelector("#school_uuid")).not.toBeNull();
+    unmount();
+
+    const other = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
+    fireEvent.change(screen.getByLabelText("رمز الدولة"), { target: { value: "+20" } });
+    toStepTwo(other.container);
+    expect(document.querySelector("#school_uuid")).toBeNull();
+    expect(other.container.querySelector("#school_name")).toBeNull();
+  });
+
+  it("lists only the schools of the chosen year's stage, in the student's country", () => {
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
+    toStepTwo(container);
+
+    pickYear("year-7");
+    openList();
+    expect(within(screen.getByRole("listbox")).getAllByRole("option").map((option) => option.textContent)).toEqual(["أسامة بن زيد", "الفرقان"]);
+
+    pickYear("year-10");
+    openList();
+    expect(within(screen.getByRole("listbox")).getAllByRole("option").map((option) => option.textContent)).toEqual(["الفرقان"]);
+  });
+
+  it("clears the picked school and track when the year changes", () => {
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
+    toStepTwo(container);
+
+    pickYear("year-11");
+    openList();
+    fireEvent.click(screen.getByRole("option", { name: "الفرقان" }));
+    fireEvent.change(screen.getByLabelText(/^المسار/), { target: { value: "science" } });
+    expect((document.querySelector("#school_uuid") as HTMLInputElement).value).toBe("الفرقان");
+
+    pickYear("year-10");
+    expect((document.querySelector("#school_uuid") as HTMLInputElement).value).toBe("");
+    // Year 10 has no tracks, so the track field is gone with its answer.
+    expect(screen.queryByLabelText(/^المسار/)).toBeNull();
+  });
+
+  it("sends the picked school and the track", () => {
+    registerStudent.mockReset();
+    registerStudent.mockReturnValueOnce(new Promise(() => {}));
+
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
+    toStepTwo(container);
+    pickYear("year-11");
+    openList();
+    fireEvent.click(screen.getByRole("option", { name: "الفرقان" }));
+    fireEvent.change(screen.getByLabelText(/^المسار/), { target: { value: "science" } });
+    fireEvent.click(container.querySelector("#terms_accepted") as HTMLInputElement);
+    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+
+    const sent = registerStudent.mock.calls[0][0];
+    expect(sent.school_uuid).toBe("sec-uuid");
+    expect(sent.school_year_track_slug).toBe("science");
+    expect("school_name" in sent).toBe(false);
+  });
+
+  it("sends a typed name as school_name when the school is not listed", () => {
+    registerStudent.mockReset();
+    registerStudent.mockReturnValueOnce(new Promise(() => {}));
+
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
+    toStepTwo(container);
+    pickYear("year-7");
+    openList();
+    fireEvent.click(screen.getByRole("button", { name: "مدرستي ليست في القائمة" }));
+    fireEvent.change(container.querySelector("#school_name") as HTMLInputElement, { target: { value: "مدرسة الوكرة" } });
+    fireEvent.click(container.querySelector("#terms_accepted") as HTMLInputElement);
+    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+
+    const sent = registerStudent.mock.calls[0][0];
+    expect(sent.school_name).toBe("مدرسة الوكرة");
+    expect("school_uuid" in sent).toBe(false);
+  });
+
+  it("drops a name typed only because the old year listed no school", () => {
+    registerStudent.mockReset();
+    registerStudent.mockReturnValueOnce(new Promise(() => {}));
+
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
+    toStepTwo(container);
+    // Year 1 (primary) lists no school, so the field starts as a text box.
+    pickYear("year-1");
+    fireEvent.change(container.querySelector("#school_name") as HTMLInputElement, { target: { value: "مدرسة قديمة" } });
+    pickYear("year-7");
+    expect(container.querySelector("#school_name")).toBeNull();
+
+    fireEvent.click(container.querySelector("#terms_accepted") as HTMLInputElement);
+    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+
+    expect("school_name" in registerStudent.mock.calls[0][0]).toBe(false);
+  });
+
+  it("opens the field on a school refusal even when the list said nothing was required", async () => {
+    const { ApiError } = await import("@/lib/api");
+    const sentence = "اختر مدرستك أو اكتب اسمها.";
+
+    registerStudent.mockReset();
+    registerStudent.mockRejectedValueOnce(
+      new ApiError("invalid", 422, { message: "invalid", errors: { school_uuid: [sentence] } }),
+    );
+
+    // The fallback the page uses when `/signup/schools` failed.
+    const { container } = render(
+      <StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={{ required_countries: [], schools: [] }} />,
+    );
+    toStepTwo(container);
+    pickYear("year-7");
+    expect(container.querySelector("#school_name")).toBeNull();
+
+    fireEvent.click(container.querySelector("#terms_accepted") as HTMLInputElement);
+    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+
+    expect(await screen.findByText(sentence)).toBeDefined();
+    // Nothing to pick from, so the student types the name — and it stays open.
+    const typed = container.querySelector("#school_name") as HTMLInputElement;
+    fireEvent.change(typed, { target: { value: "م" } });
+    expect(container.querySelector("#school_name")).not.toBeNull();
+  });
+
+  it("says a refusal of a field that is not on the screen in the banner", async () => {
+    const { ApiError } = await import("@/lib/api");
+    const sentence = "اختر المسار من القائمة.";
+
+    registerStudent.mockReset();
+    registerStudent.mockRejectedValueOnce(
+      new ApiError("invalid", 422, { message: "invalid", errors: { school_year_track_slug: [sentence] } }),
+    );
+
+    const { container } = render(<StudentSignupForm schoolYears={YEARS} regions={REGIONS} schools={SCHOOLS} />);
+    toStepTwo(container);
+    // Year 7 has no tracks, so no track field is drawn.
+    pickYear("year-7");
+    fireEvent.click(container.querySelector("#terms_accepted") as HTMLInputElement);
+    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+
+    expect(await screen.findByText(sentence)).toBeDefined();
+    expect(screen.queryByLabelText(/^المسار/)).toBeNull();
   });
 });

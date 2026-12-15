@@ -564,6 +564,18 @@ enum NotificationType: string
     */
     case LessonLinkReported = 'lesson_link_reported';
 
+    /*
+    | Spec 041 · FR-013 — the platform decided the school a student typed:
+    | approved, merged into a listed one, or rejected. One type, three
+    | sentences (`{{ outcome }}`), because the student's question is one —
+    | «what happened to my school?».
+    |
+    | ⚠️ NO GUARDIAN AND NOT MANDATORY, so it stays out of `targetsGuardians()`
+    | (which would hand it a paid WhatsApp channel `WhatsAppDefaultsTest` pins)
+    | and out of `isMandatory()`: nothing is withheld and no money moved.
+    */
+    case SchoolSuggestionDecided = 'school_suggestion_decided';
+
     public function label(): string
     {
         return match ($this) {
@@ -653,6 +665,7 @@ enum NotificationType: string
             // test, which is the cheapest place to find out.
             self::LessonLinkReported => 'بلاغ عن رابط درس لا يعمل',
             self::WorkspaceMemberJoined => 'انضمام عضو إلى فريقك',
+            self::SchoolSuggestionDecided => 'مراجعة المدرسة التي اقترحتها',
         };
     }
 

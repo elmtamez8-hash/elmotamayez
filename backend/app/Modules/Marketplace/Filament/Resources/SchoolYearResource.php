@@ -7,6 +7,7 @@ namespace App\Modules\Marketplace\Filament\Resources;
 use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Modules\Marketplace\Filament\Resources\SchoolYearResource\Pages;
+use App\Modules\Marketplace\Filament\Resources\SchoolYearResource\RelationManagers\TracksRelationManager;
 use App\Modules\Marketplace\Models\GradeLevel;
 use App\Modules\Marketplace\Models\SchoolYear;
 use App\Modules\Marketplace\Policies\TaxonomyPolicy;
@@ -154,6 +155,17 @@ class SchoolYearResource extends Resource
                         ->all()),
                 TernaryFilter::make('is_active')->label('مفعَّل'),
             ]);
+    }
+
+    /**
+     * «المسارات» (spec 041 · FR-023ب) — behind its own policy, `schools.manage`,
+     * not this resource's `taxonomy.manage`.
+     */
+    public static function getRelations(): array
+    {
+        return [
+            TracksRelationManager::class,
+        ];
     }
 
     /** @return array<string, PageRegistration> */

@@ -583,6 +583,14 @@ class AppServiceProvider extends ServiceProvider
             ->by('user:'.(string) $request->user()?->getKey()));
 
         /*
+         * A school book (spec 041). PDF.js fetches it in ranges, a request per
+         * chunk as the reader scrolls a 50 MB book, so the floor is generous and
+         * keyed by user — the route drops the `api` group's own limiter.
+         */
+        RateLimiter::for('books-files', fn (Request $request) => Limit::perMinute(600)
+            ->by('user:'.(string) $request->user()?->getKey()));
+
+        /*
          * Self-generated practice exams (spec 008, FR-026). Keyed by user and NOT
          * by ip, which matters more here than anywhere else in this file: the
          * people hitting it are students, and students sit in classrooms behind

@@ -23,6 +23,8 @@ function studentPayload(array $overrides = []): array
         'password_confirmation' => 'password123',
         'phone' => '+97455512345',
         'country' => 'QA',
+        // Spec 041 — a Qatari student names a school; a typed name is a suggestion.
+        'school_name' => 'مدرسة الاختبار',
         // Spec 022 · FR-005 — the individual YEAR replaces the broad stage on
         // this form; the stage is derived from it and echoed back unchanged.
         'school_year_slug' => 'year-10',

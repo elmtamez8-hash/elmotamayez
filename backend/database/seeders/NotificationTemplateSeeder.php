@@ -507,6 +507,17 @@ class NotificationTemplateSeeder extends Seeder
                 'قبل {{ name }} دعوتك وانضمّ إلى مكانك بصفة {{ role }}. تجده في «فريقك».',
                 ['name', 'role'],
             ],
+            /*
+            | Spec 041 · FR-013. The whole sentence is the variable: approval,
+            | merge and rejection say different things, and each is written by
+            | `NotifyStudentsSchoolDecided` — never empty, because an empty
+            | variable drops the whole message.
+            */
+            NotificationType::SchoolSuggestionDecided->value => [
+                'راجعنا المدرسة التي كتبتها',
+                '{{ outcome }}',
+                ['outcome'],
+            ],
             NotificationType::DataOwnershipTransferred->value => [
                 'صارت بياناتك ملكَك',
                 'بلغ {{ student_name }} الثامنةَ عشرة، فانتقلت إليه ملكيةُ بياناته: هو وحده من يوافق على معالجتها ويطلب نسخةً منها أو حذفَها. لم ينقطع شيءٌ من الخدمة.',

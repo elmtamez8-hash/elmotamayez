@@ -106,6 +106,8 @@ final class GuardianInvitation
             GuardianPermission::Results,
             GuardianPermission::Payments,
             GuardianPermission::AcademicWarnings,
+            // Spec 041 · FR-024: every new relation receives the shelf.
+            GuardianPermission::Books,
         ]);
     }
 }

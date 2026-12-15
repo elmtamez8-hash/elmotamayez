@@ -95,3 +95,40 @@ it('carries the stage each year belongs to', function (): void {
         ->and($years['year-3']['grade_level_slug'])->toBe('primary')
         ->and($years['university']['grade_level_slug'])->toBe('university');
 });
+
+it('carries the active tracks of each year, by slug', function (): void {
+    // Spec 041 · T019 — «علمي/أدبي» inside year 11, and `[]` for a year with none.
+    $years = collect($this->getJson('/api/v1/signup/school-years')->json())->keyBy('slug');
+
+    expect(collect($years['year-11']['tracks'])->pluck('slug')->all())->toBe(['science', 'literary'])
+        ->and($years['year-10']['tracks'])->toBe([]);
+
+    foreach ($years['year-11']['tracks'] as $track) {
+        expect(array_keys($track))->toBe(['slug', 'name']);
+    }
+});
+
+/*
+| `/signup/schools` (spec 041 · A6) — an OBJECT, not a list of rows, and the one
+| signup read that publishes `uuid` (see `PublicFieldAllowlist::SIGNUP_SCHOOL`
+| for why). So it gets its own walk rather than a place in the loops above.
+*/
+it('publishes only the fields the school picker needs', function (): void {
+    $payload = $this->getJson('/api/v1/signup/schools')->assertOk()->json();
+
+    expect(array_keys($payload))->toBe(['required_countries', 'schools'])
+        ->and($payload['schools'])->not->toBeEmpty();
+
+    foreach ($payload['schools'] as $row) {
+        foreach (array_keys($row) as $key) {
+            expect(PublicFieldAllowlist::SIGNUP_SCHOOL)->toContain($key)
+                ->and(PublicFieldAllowlist::FORBIDDEN)->not->toContain($key);
+        }
+    }
+
+    expect($this->getJson('/api/v1/signup/schools')->getContent())
+        ->not->toContain('"id"')
+        ->not->toContain('"slug"')
+        ->not->toContain('"sort_order"')
+        ->not->toContain('"is_active"');
+});

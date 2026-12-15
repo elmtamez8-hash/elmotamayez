@@ -49,6 +49,15 @@ export type TeacherProfileInput = {
   bio: string;
 };
 
+/** `PATCH /me/student-profile` — every key optional (spec 041 · A6). */
+export type StudentStudiesInput = {
+  school_year_slug?: string;
+  region_slug?: string;
+  school_uuid?: string;
+  school_name?: string;
+  school_year_track_slug?: string;
+};
+
 export const profileApi = {
   teacher: () => api.get<TeacherProfile>("/teacher/profile"),
 
@@ -66,7 +75,13 @@ export const profileApi = {
     timezone: string,
   ) => api.put<TeacherProfile>("/teacher/availability", { availability, timezone }),
 
-  saveStudent: (body: { school_year_slug: string; region_slug: string }) =>
+  /**
+   * ⚠️ PARTIAL (spec 041 · research A6): a key left out stays as it is. The
+   * settings form sends the year and the region, and the school keys only when
+   * the student touched the school; the dashboard card sends the school keys
+   * alone. Sending an EMPTY school key is a refusal, so leave it out instead.
+   */
+  saveStudent: (body: StudentStudiesInput) =>
     api.patch<User>("/me/student-profile", body),
 
   /**

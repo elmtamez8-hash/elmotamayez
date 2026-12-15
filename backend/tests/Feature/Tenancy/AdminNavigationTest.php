@@ -21,6 +21,7 @@ use App\Modules\Payments\Enums\OrderKind;
 use App\Modules\Payments\Filament\Pages\GrantCreditSubscription;
 use App\Modules\Payments\Filament\Pages\ReviewPlanChanges;
 use App\Modules\Payments\Models\Order;
+use App\Modules\Schools\Filament\Resources\SchoolSuggestionResource;
 use App\Modules\Settlement\Filament\Pages\ReviewRateRequests;
 use App\Modules\Settlement\Models\RateChangeRequest;
 use App\Modules\Tenancy\Models\Workspace;
@@ -209,7 +210,8 @@ it('names every group through the constants, never as a string that can drift', 
 
 it('keeps the decision queues in «ينتظر قرارك» and nowhere else', function (): void {
     $queues = [OrderResource::class, GrantCreditSubscription::class, TeacherApplicationResource::class,
-        ReviewRateRequests::class, ReviewPlanChanges::class, ReviewPromoVideos::class];
+        ReviewRateRequests::class, ReviewPlanChanges::class, ReviewPromoVideos::class,
+        SchoolSuggestionResource::class];
 
     $inGroup = array_values(array_filter(
         panelScreens(),
@@ -308,6 +310,9 @@ it('shows the super admin a card per queue, with the badge\'s own numbers, first
             'اعتماد أسعار المدرّسين' => '1',
             'طلبات تعديل الباقات' => '0',
             'فيديوهات تنتظر المراجعة' => '1',
+            // Spec 041 — `schools.manage` is the super admin's alone, so no
+            // officer dataset below gains this card.
+            'مدارس مقترحة' => '0',
             'مبالغ يجب ردّها' => '1',
         ]);
 });

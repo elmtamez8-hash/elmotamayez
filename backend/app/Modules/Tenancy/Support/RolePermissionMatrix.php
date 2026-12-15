@@ -200,6 +200,11 @@ final class RolePermissionMatrix
             | ABSENT, HERE AND EVERYWHERE ELSE IN THIS FILE. Adding either one
             | hands a teacher the ability to set what every action on the platform
             | is worth, or to rewrite the subject list for every other teacher.
+            |
+            | ⚠️ SCHOOLS_MANAGE (spec 041) IS ABSENT FOR THE SAME REASON — from
+            | this array, every other workspace role and BOTH platform roles. It
+            | writes the one schools catalogue every student's shelf is built
+            | from; the super admin holds it through `all()` alone.
             */
             Permissions::REWARDS_MANAGE,
             Permissions::REDEMPTIONS_FULFILL,

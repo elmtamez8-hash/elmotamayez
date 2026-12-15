@@ -13,11 +13,12 @@ import { RowsSkeleton } from "@/components/ui/states/LoadingSkeleton";
 import { AttendanceChartCard } from "./cards/AttendanceChartCard";
 import { TermsConsentCard } from "@/components/billing/TermsConsentCard";
 import { ChildBalanceCard } from "./cards/ChildBalanceCard";
+import { ChildBooksCard } from "./cards/ChildBooksCard";
 import { ChildReportCardCard } from "./cards/ChildReportCardCard";
 import { ChildScheduleCard } from "./cards/ChildScheduleCard";
 import { ChildSubscriptionsCard } from "./cards/ChildSubscriptionsCard";
 import { ChildrenComparisonCard } from "./cards/ChildrenComparisonCard";
-import { ChildSwitcher, selectableChildren } from "./cards/ChildSwitcher";
+import { ChildSwitcher, selectableChildren } from "@/components/family/ChildSwitcher";
 import { PermissionMissingNote } from "./cards/DashboardCard";
 
 /**
@@ -183,6 +184,9 @@ function ChildCards({ child }: { child: GuardianRelation }) {
       ),
     },
     { key: "results", card: <ChildReportCardCard studentUuid={studentUuid} studentName={studentName} /> },
+    // ٠٤١ · `US6`: كتبُ مدرسةِ الابن، تحتَ إذنِ «الكتب» — وتختفي وحدَها لابنٍ
+    // خارجَ الدولِ التي تُطلَبُ فيها المدرسة.
+    { key: "books", card: <ChildBooksCard studentUuid={studentUuid} studentName={studentName} /> },
   ];
 
   return (

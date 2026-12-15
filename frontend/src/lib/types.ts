@@ -207,6 +207,11 @@ export interface User {
    */
   timezone_source: "manual" | "browser" | null;
   student_profile: StudentProfile | null;
+  /**
+   * Spec 041 · A4 — whether «كتبي» has anything to say to this account. The
+   * server's shelf answers it; the sidebar reads this and derives nothing.
+   */
+  books_available: boolean;
   created_at: string;
 }
 
@@ -217,6 +222,15 @@ export interface StudentProfile {
   school_year_name: string | null;
   region_slug: string | null;
   registered_by_parent: boolean;
+  /** Spec 041 — the stored school; a hidden one is still described for a linked student. */
+  school: { uuid: string; name: string } | null;
+  school_year_track: { slug: string; name: string } | null;
+  /** Whether this student's country is one where the school is required. */
+  school_required: boolean;
+  /** The country the school list is filtered by — the server's, never a dial code. */
+  school_country: string | null;
+  /** A school the student typed that is still awaiting review. */
+  school_suggestion: { name: string; status: "pending" } | null;
 }
 
 /**

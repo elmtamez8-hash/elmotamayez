@@ -254,6 +254,11 @@ class AdminPanelProvider extends PanelProvider
                 in: app_path('Modules/Gamification/Filament/Resources'),
                 for: 'App\Modules\Gamification\Filament\Resources',
             )
+            // Spec 041 — «مدارس مقترحة» (US3), and the school catalogue (US5).
+            ->discoverResources(
+                in: app_path('Modules/Schools/Filament/Resources'),
+                for: 'App\Modules\Schools\Filament\Resources',
+            )
             /*
             | ⚠️ SIX ROUTES AND FIVE PERMISSIONS SINCE JULY, AND NO SCREEN. The
             | blog had an API and nothing that reached it — `cms.publish` guarded a

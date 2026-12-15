@@ -130,6 +130,8 @@ function consentDoorsRegistration(string $email, string $dateOfBirth): array
         'password_confirmation' => 'password123',
         'phone' => '+97455512345',
         'country' => 'QA',
+        // Spec 041 — a Qatari student names a school; a typed name is a suggestion.
+        'school_name' => 'مدرسة الاختبار',
         'school_year_slug' => 'year-10',
         'registered_by_parent' => false,
         'terms_accepted' => true,

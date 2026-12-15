@@ -163,7 +163,7 @@ function downloadTarget(path: string): string {
  *
  * Resolves `null` only when a workspace switch is already reloading the page.
  */
-async function blob(path: string): Promise<Blob | null> {
+function fileHeaders(): Record<string, string> {
   const token = getToken();
   const device = deviceId();
   const headers: Record<string, string> = { Accept: "*/*" };
@@ -174,7 +174,20 @@ async function blob(path: string): Promise<Blob | null> {
   const workspace = expectedWorkspace();
   if (workspace !== null && token) headers[WORKSPACE_HEADER] = workspace;
 
-  const res = await fetch(downloadTarget(path), { headers });
+  return headers;
+}
+
+/**
+ * Where a file lives and the headers to ask for it with — for a reader that
+ * fetches the file itself in ranges (PDF.js, spec 041), which `blob()` cannot
+ * serve without downloading the whole of it first.
+ */
+function fileSource(path: string): { url: string; httpHeaders: Record<string, string> } {
+  return { url: downloadTarget(path), httpHeaders: fileHeaders() };
+}
+
+async function blob(path: string): Promise<Blob | null> {
+  const res = await fetch(downloadTarget(path), { headers: fileHeaders() });
 
   if (!res.ok) {
     const body: unknown =
@@ -383,6 +396,7 @@ export const api = {
   putKeepalive: <T>(path: string, data: unknown) =>
     request<T>(path, { method: "PUT", keepalive: true, body: JSON.stringify(data) }),
   blob,
+  fileSource,
   download,
 };
 

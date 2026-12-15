@@ -38,6 +38,8 @@ function schoolYearPayload(array $overrides = []): array
         'password_confirmation' => 'password123',
         'phone' => '+97455512300',
         'country' => 'QA',
+        // Spec 041 — a Qatari student names a school; a typed name is a suggestion.
+        'school_name' => 'مدرسة الاختبار',
         'school_year_slug' => 'year-10',
         'region_slug' => 'doha',
         // An adult by default: a minor lands in `pending_guardian_consent`, which

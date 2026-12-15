@@ -85,6 +85,11 @@ enum NotificationCategory: string
                  * that failed — not a fact about their account.
                  */
                 NotificationType::LessonLinkReported,
+                /*
+                 * Spec 041. «الدراسة», not «الحساب»: the student's school is what
+                 * decides which BOOKS they see, and the message points at «كتبي».
+                 */
+                NotificationType::SchoolSuggestionDecided,
             ],
             self::Sessions => [
                 /*

@@ -7,12 +7,28 @@ use App\Modules\Marketplace\Filament\Resources\RegionResource;
 use App\Modules\Marketplace\Filament\Resources\SchoolYearResource;
 use App\Modules\Marketplace\Models\Region;
 use App\Modules\Marketplace\Models\SchoolYear;
+use App\Modules\Marketplace\Models\SchoolYearTrack;
+use App\Modules\Marketplace\Policies\SchoolYearTrackPolicy;
 use App\Modules\Payments\Filament\Resources\CouponResource;
 use App\Modules\Payments\Models\Coupon;
+use App\Modules\Schools\Models\School;
+use App\Modules\Schools\Models\SchoolBook;
+use App\Modules\Schools\Models\SchoolLink;
+use App\Modules\Schools\Models\SchoolLinkReport;
+use App\Modules\Schools\Models\SchoolSuggestion;
+use App\Modules\Schools\Policies\SchoolBookPolicy;
+use App\Modules\Schools\Policies\SchoolLinkPolicy;
+use App\Modules\Schools\Policies\SchoolLinkReportPolicy;
+use App\Modules\Schools\Policies\SchoolPolicy;
+use App\Modules\Schools\Policies\SchoolSuggestionPolicy;
 use App\Modules\Tenancy\Filament\Resources\FeatureFlagResource;
 use App\Modules\Tenancy\Models\FeatureFlag;
 use App\Modules\Tenancy\Support\Permissions;
+use App\Modules\Tenancy\Support\RolePermissionMatrix;
+use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Traits\BelongsToWorkspace;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
 
 /*
 | Constitution v1.2.0 §I, kind (ب) — PLATFORM REFERENCE DATA: read by everyone
@@ -126,8 +142,131 @@ it('keeps every platform-reference table free of a workspace scope', function ()
     | it would hide the `0` row every reader falls back to; on `coupons` it would
     | silently split one campaign.
     */
-    foreach ([Region::class, SchoolYear::class, FeatureFlag::class, Coupon::class] as $model) {
+    foreach ([
+        Region::class, SchoolYear::class, FeatureFlag::class, Coupon::class,
+        // Spec 041: one «الفرقان» for the product, read by every student there
+        // whoever teaches them — and the student's own suggestion and report,
+        // which are one row per person, not one per teacher.
+        SchoolYearTrack::class, School::class, SchoolLink::class, SchoolBook::class,
+        SchoolSuggestion::class, SchoolLinkReport::class,
+    ] as $model) {
         expect(in_array(BelongsToWorkspace::class, class_uses_recursive($model), true))
             ->toBeFalse("{$model} must not be workspace-scoped");
     }
+});
+
+/*
+| Spec 041 · T017 — the schools catalogue, written with `schools.manage` alone.
+|
+| ⚠️ THE READER IS A FINANCE OFFICER WHO OWNS A WORKSPACE, IN A TREE WITH TWO
+| (research A3). A plain workspace owner is stopped at the panel door before any
+| policy is asked, so a refusal measured on them proves nothing about the
+| screens; the officer is the one non-admin `/admin` actually lets in, and owning
+| a workspace gives them every tenant permission there.
+|
+| ⚠️ MEASURED AT THE POLICY IN THIS PHASE. The Schools screens arrive with US3
+| and US5 (T045, T052–T056), and the Livewire half of this — every action and
+| inline column refused, `DeleteAction` refused even for the super admin — is
+| `tests/Feature/Schools/SchoolAdminTest.php` (T058). Until then the guard is the
+| policy binding itself, which is what a missing screen would fail open on.
+*/
+
+/** @return array<class-string, array{0: class-string, 1: callable(): Model}> */
+function schoolsCatalogueModels(): array
+{
+    return [
+        School::class => [SchoolPolicy::class, fn () => School::factory()->create()],
+        SchoolLink::class => [SchoolLinkPolicy::class, fn () => SchoolLink::factory()->create()],
+        SchoolBook::class => [SchoolBookPolicy::class, fn () => SchoolBook::factory()->create()],
+        SchoolSuggestion::class => [SchoolSuggestionPolicy::class, fn () => SchoolSuggestion::factory()->create()],
+        SchoolLinkReport::class => [SchoolLinkReportPolicy::class, fn () => SchoolLinkReport::factory()->create()],
+        SchoolYearTrack::class => [SchoolYearTrackPolicy::class, fn () => SchoolYearTrack::factory()->create()],
+    ];
+}
+
+const SCHOOLS_CLASS_ABILITIES = ['viewAny', 'create', 'deleteAny', 'forceDeleteAny', 'restoreAny', 'reorder'];
+
+const SCHOOLS_RECORD_ABILITIES = ['view', 'update', 'delete', 'forceDelete', 'restore'];
+
+it('binds every schools model to its own policy explicitly', function (): void {
+    // Laravel's guesser fails OPEN and Filament v5 reads «no policy» as allow,
+    // so an unbound model is a screen every panel reader may write on.
+    foreach (schoolsCatalogueModels() as $model => [$policy]) {
+        expect(Gate::getPolicyFor($model))->toBeInstanceOf($policy);
+    }
+});
+
+it('keeps schools.manage out of every role, platform roles included', function (): void {
+    $officer = makePlatformStaff(Roles::FINANCE_ADMIN, $this->owner);
+
+    expect($this->owner->can(Permissions::SCHOOLS_MANAGE))->toBeFalse()
+        ->and($officer->can(Permissions::SCHOOLS_MANAGE))->toBeFalse()
+        ->and(makePlatformStaff(Roles::COMPLIANCE_OFFICER)->can(Permissions::SCHOOLS_MANAGE))->toBeFalse()
+        ->and(RolePermissionMatrix::platformPermissions())->toContain(Permissions::SCHOOLS_MANAGE);
+});
+
+it('refuses a finance officer who owns a workspace every ability on every schools model', function (): void {
+    [$otherWorkspace] = $this->createWorkspaceWithOwner();
+    $officer = makePlatformStaff(Roles::FINANCE_ADMIN, $this->owner);
+
+    $this->actingAs($officer);
+    $this->setCurrentWorkspace($this->workspace, $officer);
+
+    $allowed = [];
+
+    foreach (schoolsCatalogueModels() as $model => [, $make]) {
+        $record = $make();
+
+        foreach (SCHOOLS_CLASS_ABILITIES as $ability) {
+            if (Gate::forUser($officer)->allows($ability, $model)) {
+                $allowed[] = class_basename($model).'::'.$ability;
+            }
+        }
+
+        foreach (SCHOOLS_RECORD_ABILITIES as $ability) {
+            if (Gate::forUser($officer)->allows($ability, $record)) {
+                $allowed[] = class_basename($model).'::'.$ability;
+            }
+        }
+    }
+
+    expect($allowed)->toBe([])
+        ->and($otherWorkspace->getKey())->not->toBe($this->workspace->getKey());
+});
+
+it('lets the super admin manage the catalogue, and delete a link and a book', function (): void {
+    $admin = User::factory()->create(['is_super_admin' => true]);
+
+    // The allow direction is the one that catches a policy nobody reads.
+    foreach (schoolsCatalogueModels() as $model => [, $make]) {
+        $record = $make();
+
+        expect(Gate::forUser($admin)->allows('viewAny', $model))->toBeTrue(class_basename($model))
+            ->and(Gate::forUser($admin)->allows('update', $record))->toBeTrue(class_basename($model));
+    }
+
+    expect(Gate::forUser($admin)->allows('delete', SchoolLink::factory()->create()))->toBeTrue()
+        ->and(Gate::forUser($admin)->allows('delete', SchoolBook::factory()->create()))->toBeTrue();
+});
+
+it('refuses deleting a school or a track in the policy itself, whoever asks', function (): void {
+    /*
+    | ⚠️ ASKED OF THE POLICY DIRECTLY, NOT THROUGH THE GATE. `Gate::before` waves
+    | the super admin past every policy method, so a Gate check here would be
+    | green whatever the policy said. The binding refusal for the super admin is
+    | the screen's `getDeleteAuthorizationResponse()` (T052/T056, asserted in
+    | T058); this proves the policy beneath it says no as well.
+    */
+    $admin = User::factory()->create(['is_super_admin' => true]);
+    $school = School::factory()->create();
+    $track = SchoolYearTrack::factory()->create();
+
+    foreach ([[new SchoolPolicy, $school], [new SchoolYearTrackPolicy, $track]] as [$policy, $record]) {
+        expect($policy->delete($admin, $record)->denied())->toBeTrue()
+            ->and($policy->deleteAny($admin)->denied())->toBeTrue()
+            ->and($policy->forceDelete($admin, $record)->denied())->toBeTrue()
+            ->and($policy->forceDeleteAny($admin)->denied())->toBeTrue();
+    }
+
+    expect((new SchoolLinkPolicy)->delete($admin, SchoolLink::factory()->create())->allowed())->toBeTrue();
 });

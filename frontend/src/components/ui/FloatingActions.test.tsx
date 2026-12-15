@@ -85,6 +85,8 @@ describe("where it deliberately does not appear", () => {
     "/messages/abc-123",
     // السبّورةُ هي التبويبُ الذي يُشارَكُ مع الصفّ: زرٌّ عليها يُرسَمُ في فيديو كلِّ طالب.
     "/whiteboard/abc-123",
+    // «كتبي»: صفحاتُ الكتابِ تُقرَأُ حتّى آخرِها، والزرُّ كانَ سيجلسُ على كلِّ صفحة.
+    "/books",
   ])(
     "draws nothing on %s",
     (path) => {
@@ -96,7 +98,7 @@ describe("where it deliberately does not appear", () => {
     },
   );
 
-  it.each(["/messagesX", "/settings/messages-sound", "/orders"])(
+  it.each(["/messagesX", "/settings/messages-sound", "/orders", "/bookshelf"])(
     "still draws on %s, which only looks like the chat",
     (path) => {
       expect(hidesFloatingChrome(path)).toBe(false);

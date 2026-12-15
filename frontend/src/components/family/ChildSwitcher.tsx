@@ -23,7 +23,8 @@ export function selectableChildren(relations: GuardianRelation[]): GuardianRelat
 }
 
 /**
- * مَن مِن الأبناءِ تُعرَضُ بياناتُه (٠٢٩ · `US3` · سيناريو ٢).
+ * مَن مِن الأبناءِ تُعرَضُ بياناتُه (٠٢٩ · `US3` · سيناريو ٢) — في اللوحةِ وفي
+ * «كتب أبنائي» (٠٤١ · `US6`)، ولذلك يسكنُ هنا لا تحتَ `dashboard/cards`.
  *
  * ⚠️ لا يظهرُ لابنٍ واحد: قائمةُ اختيارٍ بخيارٍ وحيدٍ سؤالٌ لا جوابَ له غيرُ
  * جوابِه. ولا يُحفَظُ الاختيارُ بينَ الزيارات — «آخرُ ابنٍ نظرتِ إليه» تفضيلٌ لم
@@ -34,10 +35,15 @@ export function ChildSwitcher({
   options,
   value,
   onChange,
+  id = "dashboard-child",
+  label = "الابن المعروضة بياناته",
 }: {
   options: GuardianRelation[];
   value: string;
   onChange: (studentUuid: string) => void;
+  /** يُمرَّرُ من كلِّ شاشةٍ غيرِ اللوحة: معرِّفٌ واحدٌ لحقلَينِ في صفحةٍ واحدةٍ يكسرُ `label`. */
+  id?: string;
+  label?: string;
 }) {
   // ⚠️ `options` ولا `children`: الاسمُ الثاني محجوزٌ في React لمحتوى العنصر،
   // فخاصّيّةٌ بهذا الاسمِ تقرأُ عندَ الاستدعاءِ كأنّها شيءٌ آخرُ تماماً.
@@ -46,8 +52,8 @@ export function ChildSwitcher({
   return (
     <div className="max-w-xs">
       <SelectField
-        id="dashboard-child"
-        label="الابن المعروضة بياناته"
+        id={id}
+        label={label}
         value={value}
         onChange={onChange}
         options={options.map((relation) => ({

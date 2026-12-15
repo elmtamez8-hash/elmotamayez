@@ -17,6 +17,7 @@ import type { ComponentType } from "react";
 import {
   AssignmentIcon,
   BellIcon,
+  BookIcon,
   CertificateIcon,
   ChevronEndIcon,
   ChevronStartIcon,
@@ -128,6 +129,17 @@ export type NavItem = {
    */
   needsAdminPanel?: boolean;
   /**
+   * «كتبي» (spec 041) — read from `books_available` on `/auth/me`, the server's
+   * `BookShelf::available()`.
+   *
+   * ⚠️ ITS OWN PREDICATE, NEVER `needsTeacherProfile` (research A10). The shelf
+   * is the student's of a country where the school is required today, and a
+   * guardian's and an approved teacher's later (US6 · US7) — none of which a
+   * profile uuid or a permission can say. The server answers the question once,
+   * and the sidebar reads the answer.
+   */
+  needsBooks?: boolean;
+  /**
    * عنوانٌ خارجَ تطبيقِ Next.
    *
    * ⚠️ `‎/admin` لوحةُ Laravel على المضيفِ نفسِه، و`<Link>` يتصرّفُ معها كمسارٍ
@@ -211,6 +223,15 @@ export const mainNav: NavItem[] = [
     needsTeacherProfile: true,
   },
   { href: "/enrollments", label: "تعلّمي", Icon: LearningIcon, audience: ["student"] },
+  // Spec 041. No `audience`: the guardian (US6) and the approved teacher (US7)
+  // reach it under their own names, and `needsBooks` alone decides who sees it.
+  {
+    href: "/books",
+    label: "كتبي",
+    Icon: BookIcon,
+    needsBooks: true,
+    labels: { guardian: "كتب أبنائي", teacher: "كتب مدارسي" },
+  },
   // ⚠️ The student's own notebook, and it needs its own entry. It is derived
   // from answers rather than authored, so nothing in the product would ever link
   // to it — a screen reachable only by typing its address is a screen nobody
@@ -657,7 +678,7 @@ export const allNav = [...mainNav, ...adminNav, ...platformNav];
 const NAV_GROUPS: { title: string | null; hrefs: string[] }[] = [
   { title: null, hrefs: ["/dashboard"] },
   // The student's side.
-  { title: "دراستي", hrefs: ["/enrollments", "/exams", "/assignments", "/mistakes", "/practice", "/certificates"] },
+  { title: "دراستي", hrefs: ["/enrollments", "/books", "/exams", "/assignments", "/mistakes", "/practice", "/certificates"] },
   { title: "حصصي", hrefs: ["/schedule", "/private-sessions"] },
   { title: "إنجازاتي", hrefs: ["/progress", "/reviews", "/report-cards", "/leaderboard", "/shop"] },
   // The teacher's side.
@@ -749,7 +770,8 @@ export function allowedNav(items: NavItem[], user: User | null): NavItem[] {
         && (item.audience === undefined || item.audience.includes(who))
         && (item.needsTeacherProfile !== true || user?.teacher_profile_uuid != null)
         && (item.needsWorkspace !== true || teachesOnPlatform(user))
-        && (item.needsAdminPanel !== true || user?.may_access_admin_panel === true),
+        && (item.needsAdminPanel !== true || user?.may_access_admin_panel === true)
+        && (item.needsBooks !== true || user?.books_available === true),
     )
     .map((item) => {
       const named = item.labels?.[who];

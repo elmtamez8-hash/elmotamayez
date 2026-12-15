@@ -334,6 +334,14 @@ final class PlatformSettings
         | newest for as long as nobody shipped a change.
         */
         'analytics.min_reviews' => 'analytics.min_reviews',
+        /*
+        | Schools (spec 041 · FR-007). The countries whose students must name
+        | their school at signup — a list of ISO codes, `['QA']` until an
+        | operator adds one. Read through `SchoolsSettings::requiredCountries()`.
+        | Saving it flushes `MarketplaceCache`, because `/signup/schools` carries
+        | the list and the signup form decides from it.
+        */
+        'schools.required_countries' => 'schools.required_countries',
     ];
 
     public static function get(string $key, mixed $default = null): mixed
