@@ -8,10 +8,26 @@ use App\Modules\Assessments\Models\Exam;
 use App\Modules\Courses\Support\MarkdownRenderer;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Str;
 
 /** @mixin Exam */
 class ExamResource extends JsonResource
 {
+    /**
+     * A row of the index, whose one reader of the description is the student's
+     * two-line card summary (`/exams`): `description_excerpt` (plain text,
+     * ≤ 200 characters) replaces the Markdown source and its full render. The
+     * single reads keep both, for the manage form.
+     */
+    private bool $listRow = false;
+
+    public function asListRow(): static
+    {
+        $this->listRow = true;
+
+        return $this;
+    }
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -19,9 +35,10 @@ class ExamResource extends JsonResource
             'uuid' => $this->uuid,
             'course_id' => $this->course_id,
             'title' => $this->title,
-            'description' => $this->description,
+            'description' => $this->unless($this->listRow, fn (): ?string => $this->description),
             // Markdown (written in the rich editor), rendered per response — never stored.
-            'description_html' => MarkdownRenderer::toHtml($this->description),
+            'description_html' => $this->unless($this->listRow, fn (): string => MarkdownRenderer::toHtml($this->description)),
+            'description_excerpt' => $this->when($this->listRow, fn (): string => Str::limit(MarkdownRenderer::toPlainText($this->description), 200)),
             'duration_minutes' => $this->duration_minutes,
             'passing_score' => $this->passing_score,
             'max_attempts' => $this->max_attempts,
