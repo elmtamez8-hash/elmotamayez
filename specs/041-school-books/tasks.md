@@ -515,7 +515,7 @@ Migration filenames are dated in this order (A8).
     - Book files are written only by the four Actions, with `storeFiles(false)`.
     - Production CSP blocks a PDF in a blob iframe.
     - The shelf is not a lock: only freely shareable material may be uploaded.
-- [ ] T072 Gates, run once:
+- [X] T072 Gates, run once:
   - `pint --test`, `phpstan`, `tsc`.
   - `pest tests/Feature/Schools tests/Feature/Identity tests/Feature/Marketplace tests/Feature/Compliance tests/Feature/Notifications tests/Feature/Analytics` — whole modules, because a rule change runs the whole module.
   - `vitest` on the touched directories.
