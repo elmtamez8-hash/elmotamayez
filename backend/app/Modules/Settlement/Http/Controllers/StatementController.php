@@ -50,11 +50,18 @@ class StatementController extends Controller
     {
         $this->authorize('viewAny', TeachingUnit::class);
 
-        $csv = $action->handle($this->ownProfile($request));
+        $write = $action->handle($this->ownProfile($request));
 
         return response()->streamDownload(
-            function () use ($csv): void {
-                echo $csv;
+            function () use ($write): void {
+                $handle = fopen('php://output', 'w');
+
+                if ($handle === false) {
+                    return;
+                }
+
+                $write($handle);
+                fclose($handle);
             },
             'settlement-statement.csv',
             ['Content-Type' => 'text/csv; charset=UTF-8'],

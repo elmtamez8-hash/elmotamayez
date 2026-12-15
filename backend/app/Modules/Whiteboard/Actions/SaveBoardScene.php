@@ -77,7 +77,12 @@ final class SaveBoardScene extends Action
         );
 
         if ($saved === 1) {
-            DB::table('boards')->where('id', $board->getKey())->update(['updated_at' => $now->format('Y-m-d H:i:s')]);
+            // A save may take a file off the page, so the nightly file sweep looks
+            // at this board again (`PruneBoardFilesJob`).
+            DB::table('boards')->where('id', $board->getKey())->update([
+                'updated_at' => $now->format('Y-m-d H:i:s'),
+                'files_checked_through' => null,
+            ]);
 
             return ['version' => $data->version + 1, 'client_rev' => $data->clientRev];
         }

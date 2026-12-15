@@ -38,7 +38,7 @@ use Illuminate\Support\Collection;
  * different tables because they answer different questions, and neither can
  * drift into the other.
  *
- * Every query here is constant in number: eight, whether the teacher has ten
+ * Every query here is constant in number, whether the teacher has ten
  * units or ten thousand. `QueryBudgetTest` measures that by comparing two sizes
  * rather than against a fixed allowance, because a fixed allowance is where an
  * N+1 hides until production.
@@ -68,6 +68,7 @@ class BuildTeacherStatement extends Action
 
         $carriedIn = $lastClosed === null ? 0 : $lastClosed->carried_out_minor;
         $money = $this->money($teacherId, $carriedIn);
+        [$unitCounts, $unitsByType] = $this->unitTallies($teacherId);
 
         return new TeacherStatement(
             periodUuid: $open === null ? null : (string) $open->uuid,
@@ -75,8 +76,8 @@ class BuildTeacherStatement extends Action
             endsOn: $endsOn->toDateString(),
             status: SettlementPeriodStatus::Open,
             studentsCount: $this->studentsCount($teacherId),
-            unitCounts: $this->unitCounts($teacherId),
-            unitsByType: $this->unitsByType($teacherId),
+            unitCounts: $unitCounts,
+            unitsByType: $unitsByType,
             rates: $this->ratesInForce($teacherId),
             pendingRateRequest: $this->pendingRateRequest($teacherId),
             grossMinor: $money['gross'],
@@ -109,50 +110,44 @@ class BuildTeacherStatement extends Action
         return $this->settings->currency();
     }
 
-    /** @return array<string, int> */
-    private function unitCounts(int $teacherId): array
+    /**
+     * The window's units counted by status AND by session type, in ONE grouped
+     * read: `GROUP BY status, session_type`, folded here into the two arrays.
+     *
+     * - by status: every status present, zero-filled, in the enum's order (the
+     *   export writes them in that order);
+     * - by type (FR-017): reversals excluded — a correction is not a second
+     *   session, and counting it would report more work than was taught — so a
+     *   type whose only units are reversed is ABSENT, never a zero, exactly as a
+     *   separate `GROUP BY session_type` over the non-reversed units answered.
+     *
+     * @return array{0: array<string, int>, 1: array<string, int>}
+     */
+    private function unitTallies(int $teacherId): array
     {
-        $counts = [];
+        $byStatus = [];
 
         foreach (TeachingUnitStatus::cases() as $case) {
-            $counts[$case->value] = 0;
+            $byStatus[$case->value] = 0;
         }
-
-        $rows = $this->windowUnits($teacherId)
-            ->groupBy('status')
-            ->selectRaw('status, COUNT(*) as aggregate_count')
-            ->get();
-
-        foreach ($rows as $row) {
-            $counts[$row->status->value] = (int) $row->getAttribute('aggregate_count');
-        }
-
-        return $counts;
-    }
-
-    /**
-     * Delivered work split by session type (FR-017).
-     *
-     * Reversals are excluded: a correction is not a second session, and counting
-     * it would report more work than was taught.
-     *
-     * @return array<string, int>
-     */
-    private function unitsByType(int $teacherId): array
-    {
-        $rows = $this->windowUnits($teacherId)
-            ->where('status', '!=', TeachingUnitStatus::Reversed->value)
-            ->groupBy('session_type')
-            ->selectRaw('session_type, COUNT(*) as aggregate_count')
-            ->get();
 
         $byType = [];
 
+        $rows = $this->windowUnits($teacherId)
+            ->groupBy('status', 'session_type')
+            ->selectRaw('status, session_type, COUNT(*) as aggregate_count')
+            ->get();
+
         foreach ($rows as $row) {
-            $byType[$row->session_type->value] = (int) $row->getAttribute('aggregate_count');
+            $count = (int) $row->getAttribute('aggregate_count');
+            $byStatus[$row->status->value] += $count;
+
+            if ($row->status !== TeachingUnitStatus::Reversed) {
+                $byType[$row->session_type->value] = ($byType[$row->session_type->value] ?? 0) + $count;
+            }
         }
 
-        return $byType;
+        return [$byStatus, $byType];
     }
 
     private function studentsCount(int $teacherId): int
