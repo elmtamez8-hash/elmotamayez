@@ -45,7 +45,8 @@ export function Combobox({
   onChange: (value: string | null) => void;
   placeholder?: string;
   emptyText?: string;
-  emptyAction?: ReactNode;
+  /** Shown under the options; a function receives what was typed. */
+  emptyAction?: ReactNode | ((query: string) => ReactNode);
 }) {
   const listId = useId();
   const selected = options.find((o) => o.value === value) ?? null;
@@ -142,7 +143,11 @@ export function Combobox({
               ))}
             </ul>
             {shown.length === 0 && <p className="px-3 py-2 text-sm text-ink-muted">{emptyText}</p>}
-            {emptyAction && <div className="border-t border-line px-3 py-2">{emptyAction}</div>}
+            {emptyAction && (
+              <div className="border-t border-line px-3 py-2">
+                {typeof emptyAction === "function" ? emptyAction(query.trim()) : emptyAction}
+              </div>
+            )}
           </div>
         )}
       </div>
