@@ -139,15 +139,16 @@ export function SchoolField({
           placeholder="ابحث باسم مدرستك…"
           emptyText="لا توجد مدرسة بهذا الاسم."
           error={schoolError}
-          emptyAction={
+          // One field: what the student typed becomes the suggested name in one press.
+          emptyAction={(typed) => (
             <button
               type="button"
-              onClick={() => onChange({ ...value, school_uuid: "", typing: true })}
+              onClick={() => onChange({ ...value, school_uuid: "", school_name: typed, typing: true })}
               className="text-sm font-bold text-primary-ink underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              مدرستي ليست في القائمة
+              {typed === "" ? "مدرستي ليست في القائمة" : `مدرستي ليست في القائمة — استخدم «${typed}»`}
             </button>
-          }
+          )}
         />
       )}
 

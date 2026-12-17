@@ -13,9 +13,11 @@ use App\Modules\Schools\Filament\Resources\SchoolResource\RelationManagers\Links
 use App\Modules\Schools\Models\School;
 use App\Modules\Schools\Policies\SchoolPolicy;
 use App\Modules\Tenancy\Support\Permissions;
+use App\Shared\Support\Countries;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Pages\PageRegistration;
@@ -118,11 +120,11 @@ class SchoolResource extends Resource
 
                     // Upper case, as `scopeOfferedFor()` and the required-countries
                     // setting compare it.
-                    TextInput::make('country')->label('الدولة')->required()
-                        ->length(2)->regex('/^[A-Za-z]{2}$/')
+                    Select::make('country')->label('الدولة')->required()
+                        ->options(fn (?School $record): array => Countries::options($record?->country))
+                        ->searchable()
                         ->default('QA')
-                        ->dehydrateStateUsing(fn (?string $state): string => strtoupper(trim((string) $state)))
-                        ->helperText('رمز الدولة من حرفين، مثل QA.'),
+                        ->rule('regex:/^[A-Z]{2}$/'),
 
                     CheckboxList::make('stages')->label('المراحل')->required()
                         ->relationship('stages', 'name')
@@ -154,7 +156,8 @@ class SchoolResource extends Resource
                     ->searchable(query: fn (Builder $query, string $search): Builder => $query
                         ->where('name->'.app()->getLocale(), 'like', '%'.$search.'%'))
                     ->sortable(['name->'.app()->getLocale()]),
-                TextColumn::make('country')->label('الدولة')->sortable(),
+                TextColumn::make('country')->label('الدولة')->sortable()
+                    ->formatStateUsing(fn (mixed $state): ?string => Countries::name($state)),
                 TextColumn::make('stages.name')->label('المراحل')->badge()->color('gray'),
                 TextColumn::make('links_count')->label('لينكات')->counts('links'),
                 TextColumn::make('books_count')->label('كتب')->counts('books'),
