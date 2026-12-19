@@ -66,3 +66,15 @@ export function dashboardAudience(user: User | null): DashboardAudience {
 export function isLearner(user: User | null): boolean {
   return user !== null && dashboardAudience(user) !== "teacher";
 }
+
+/**
+ * Platform staff who teach nowhere: `/admin` is their screen, and neither the
+ * teacher's menu nor the student's is. An officer who also teaches keeps the
+ * teacher's. Not a fourth audience: `dashboardAudience()` answers «teacher» for
+ * them on purpose, and `isLearner()` is derived from it.
+ */
+export function isOfficerOnly(user: User | null): boolean {
+  return user?.may_access_admin_panel === true
+    && !teachesOnPlatform(user)
+    && dashboardAudience(user) === "teacher";
+}

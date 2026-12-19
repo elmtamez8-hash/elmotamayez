@@ -13,6 +13,7 @@ import {
   pageTitleFor,
   platformNav,
   quickAccessFor,
+  refusedToOfficer,
 } from "./panel-nav";
 import { P } from "./permissions";
 import type { User } from "./types";
@@ -426,5 +427,45 @@ describe("groupNav · القائمة في مجموعات", () => {
     const tail = groupNav(mainNav).at(-1);
 
     expect(tail?.title === null && tail.items.some((item) => item.href !== "/dashboard")).toBe(false);
+  });
+});
+
+describe("platform staff who teach nowhere", () => {
+  const everything = Object.values(P) as string[];
+  const officer = person({ platform_role: null, may_access_admin_panel: true, workspaces: [], permissions: everything });
+  const teaching = person({
+    ...officer,
+    workspaces: [{ uuid: "w-1", name: "أكاديمية" }],
+  } as unknown as Partial<User>);
+  const hrefs = (user: User) => allowedNav([...mainNav, ...adminNav, ...platformNav], user).map((item) => item.href);
+
+  it("sees the platform's screens and what /admin has no screen for", () => {
+    expect(hrefs(officer)).toEqual(expect.arrayContaining([
+      ...platformNav.map((item) => item.href),
+      "/messages", "/settings", "/manage/sessions", "/manage/certificates",
+    ]));
+  });
+
+  it("is not offered a teacher's, a student's or a guardian's screens, nor opens them by address", () => {
+    for (const href of ["/manage/courses", "/manage/plans", "/members", "/teaching/offboarding", "/enrollments", "/orders", "/family"]) {
+      expect(hrefs(officer)).not.toContain(href);
+      expect(refusedToOfficer(href, officer)).toBe(true);
+      expect(refusedToOfficer(`${href}/abc`, officer)).toBe(true);
+    }
+  });
+
+  it("keeps open what they are offered, the way to /admin, and the rooms", () => {
+    for (const href of [...hrefs(officer), "/dashboard", "/manage/sessions/abc", "/sessions/abc/room", "/settings/security"]) {
+      expect(refusedToOfficer(href, officer)).toBe(false);
+    }
+  });
+
+  it("changes nothing for an officer who teaches, a teacher, or a student", () => {
+    expect(hrefs(teaching)).toContain("/manage/courses");
+
+    for (const user of [teaching, person({ platform_role: "teacher" }), person()]) {
+      expect(refusedToOfficer("/manage/courses", user)).toBe(false);
+      expect(refusedToOfficer("/shop", user)).toBe(false);
+    }
   });
 });

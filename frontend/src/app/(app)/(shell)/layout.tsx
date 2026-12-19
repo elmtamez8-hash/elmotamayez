@@ -27,6 +27,7 @@ import {
   pageTitleFor,
   platformNav,
   quickAccessFor,
+  refusedToOfficer,
   type NavItem,
 } from "@/lib/panel-nav";
 import { TONE_CLASSES } from "@/lib/labels";
@@ -189,6 +190,7 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
    */
   const adminItems = placeLabelled(allowed(adminNav));
 
+  const officerRefused = refusedToOfficer(pathname, user);
   const refused = refusedBy(allNav, pathname, user);
 
   /*
@@ -619,7 +621,15 @@ export default function ShellLayout({ children }: { children: ReactNode }) {
           className={`mx-auto w-full max-w-7xl p-4 sm:p-6 ${hidesFloatingChrome(pathname) ? "" : "pb-36 sm:pb-36"}`}
         >
           <WorkspaceSwitchedNotice />
-          {refused ? (
+          {officerRefused ? (
+            // `/dashboard` and not `/admin`: it carries the sign-in across.
+            <Alert tone="warning" title="هذه الصفحة ليست لحسابك">
+              هذه من صفحات المدرّسين أو الطلاب، وعملك في لوحة الإدارة.{" "}
+              <Link href="/dashboard" className="font-semibold underline">
+                افتح لوحة الإدارة
+              </Link>
+            </Alert>
+          ) : refused ? (
             // No heading of the screen's own above it: «أرصدة الطلاب» over a
             // refusal still tells the reader whose money this page is about.
             <Alert tone="warning" title="هذه الصفحة ليست لك">
