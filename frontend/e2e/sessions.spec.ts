@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 import { useTeacherAccount } from "./teacher-account";
+import { navLink, openNav } from "./nav";
 
 /**
  * The two routes into the sessions feature, walked the way a person walks them.
@@ -14,31 +15,12 @@ import { useTeacherAccount } from "./teacher-account";
  * backend up and seeded.
  */
 
-/**
- * Below `md` the sidebar is a drawer, so the walk starts by opening it — which
- * is also what a person does. On a wide viewport the toggle is not there and
- * this does nothing.
- */
-async function openNav(page: Page): Promise<void> {
-  // Decided from the viewport, not from `isVisible()`. The shell is a client
-  // component that renders "جارٍ التحميل…" until auth resolves, so an immediate
-  // visibility check answers false for a button that is about to appear — and
-  // the helper then does nothing, silently, leaving the test to fail on a link
-  // that was never going to be there. Clicking auto-waits; the check does not.
-  const width = page.viewportSize()?.width ?? 1440;
-
-  // 768px is Tailwind's `md`, which is where the drawer becomes a sidebar.
-  if (width < 768) {
-    await page.getByRole("button", { name: "فتح التنقّل" }).click();
-  }
-}
-
 test.describe("الوصول إلى الحصص", () => {
   test("الشريط الجانبي ← جدولي", async ({ page }) => {
     await page.goto("/dashboard");
     await openNav(page);
 
-    await page.getByRole("link", { name: "جدولي" }).click();
+    await navLink(page, "جدولي").click();
 
     await expect(page).toHaveURL(/\/schedule$/);
     // level: 2 — the shell header repeats the page title as an h1, so an
@@ -64,7 +46,7 @@ test.describe("الوصول إلى الحصص", () => {
     await page.goto("/dashboard");
     await openNav(page);
 
-    await page.getByRole("link", { name: "حصصي" }).click();
+    await navLink(page, "حصصي").click();
 
     await expect(page).toHaveURL(/\/manage\/sessions$/);
     await expect(page.getByRole("heading", { name: "حصصي", level: 2 })).toBeVisible();
@@ -81,7 +63,7 @@ test.describe("الوصول إلى الحصص", () => {
   test("جدولي ← حصة ← الغرفة", async ({ page }) => {
     await page.goto("/dashboard");
     await openNav(page);
-    await page.getByRole("link", { name: "جدولي" }).click();
+    await navLink(page, "جدولي").click();
 
     // The list is fetched client-side, so counting before it settles counts
     // zero and skips a test that would have passed. Wait for either outcome
@@ -95,9 +77,14 @@ test.describe("الوصول إلى الحصص", () => {
       "لا حصة محجوزة للطالب المبذور — نفّذ php artisan migrate:fresh --seed ثم أعد التشغيل.",
     );
 
-    // On the student's own timetable the title IS the way in: the room is the
-    // only thing they can do with a booked hour.
+    // Its own page first (what it is, when, and the way in), then the room.
     await session.click();
+    await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]+$/);
+
+    // «دخول الغرفة» is offered inside the join window only, and the seeded hour
+    // is three days out, so the room's refusal is reached by its address.
+    await expect(page.getByText("لك مقعد في هذه الحصّة")).toBeVisible();
+    await page.goto(`${page.url()}/room`);
 
     await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]+\/room$/);
     await expect(page.getByRole("heading", { name: "غرفة الحصة" })).toBeVisible();
@@ -115,15 +102,13 @@ test.describe("الوصول إلى الحصص", () => {
     await useTeacherAccount(page);
     await page.goto("/dashboard");
     await openNav(page);
-    await page.getByRole("link", { name: "حصصي" }).click();
+    await navLink(page, "حصصي").click();
 
-    await expect(page.getByText(/لا حصص بعد|حصة تجريبية/).first()).toBeVisible();
-
-    const card = page.getByRole("link", { name: /حصة تجريبية/ }).first();
-
-    test.skip((await card.count()) === 0, "لا حصص مبذورة — أعد تنفيذ migrate:fresh --seed.");
-
-    await card.click();
+    // The list opens on today; the seeded hour is three days out.
+    await page.getByRole("button", { name: "القادمة" }).click();
+    // Waits for the row, never for «either»: today's empty sentence is still on
+    // screen while the list reloads.
+    await page.getByRole("link", { name: /حصة تجريبية/ }).first().click();
 
     await expect(page).toHaveURL(/\/manage\/sessions\/[0-9a-f-]+$/);
     await expect(page.getByRole("heading", { name: "كشف الحضور" })).toBeVisible();
@@ -140,6 +125,7 @@ test.describe("الوصول إلى الحصص", () => {
   // Freezing has no nav entry on purpose — it is an action on the calendar, not
   // a section. Which makes this link the ONLY way in, so the walk is the test.
   test("حصصي ← فترات التجميد", async ({ page }) => {
+    await useTeacherAccount(page);
     await page.goto("/manage/sessions");
 
     await page.getByRole("link", { name: "فترات التجميد" }).click();

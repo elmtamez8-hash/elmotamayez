@@ -135,18 +135,18 @@ test.describe("الصفحات", () => {
     const add = page.getByRole("button", { name: "صفحة جديدة" });
     for (let i = 2; i <= 10; i++) {
       await add.click();
-      await expect(page.getByText(`${i.toLocaleString("ar-EG")} من ${i.toLocaleString("ar-EG")}`)).toBeVisible();
+      await expect(page.getByText(`${i} من ${i}`)).toBeVisible();
     }
 
     // Back to the first page, then forward page by page, timing each turn.
     await page.keyboard.press("Escape");
     for (let i = 0; i < 9; i++) await page.keyboard.press("PageUp");
-    await expect(page.getByText("١ من ١٠")).toBeVisible();
+    await expect(page.getByText("1 من 10")).toBeVisible();
 
     for (let i = 2; i <= 10; i++) {
       const started = Date.now();
       await page.keyboard.press("PageDown");
-      await expect(page.getByText(`${i.toLocaleString("ar-EG")} من ١٠`)).toBeVisible();
+      await expect(page.getByText(`${i} من 10`)).toBeVisible();
       expect(Date.now() - started).toBeLessThan(1000);
     }
 
@@ -175,24 +175,24 @@ test.describe("الصفحات", () => {
     // The whole board is held back: the opening (`?scenes=first`) must not wait for it.
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route(new RegExp(`/api/v1/boards/${board}$`), async (route) => {
+    await page.route(new RegExp(`/api/v1/boards/${board}(\\?except=.*)?$`), async (route) => {
       await held;
       await route.continue();
     });
     await openBoard(page, board);
-    await expect(page.getByText("١ من ٦")).toBeVisible();
+    await expect(page.getByText("1 من 6")).toBeVisible();
 
     await page.keyboard.press("Escape");
     await page.keyboard.press("PageDown");
     await page.keyboard.press("PageDown");
-    await expect(page.getByText("٣ من ٦")).toBeVisible();
+    await expect(page.getByText("3 من 6")).toBeVisible();
     // The fourth page has not arrived: the teacher is told, and stays where they are.
     await page.keyboard.press("PageDown");
     await expect(page.getByText("الصفحة في الطريق…")).toBeVisible();
-    await expect(page.getByText("٣ من ٦")).toBeVisible();
+    await expect(page.getByText("3 من 6")).toBeVisible();
 
     release();
-    await expect(page.getByText("٤ من ٦")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("4 من 6")).toBeVisible({ timeout: 15_000 });
     await drawRectangle(page);
     // Saved under that page's own version: no conflict, and the page holds the drawing.
     await expect(indicator(page)).toHaveAttribute("data-save-state", "saved", { timeout: 20_000 });
@@ -248,7 +248,6 @@ test.describe("الاستيراد", () => {
     const { PDFDocument, StandardFonts } = await import("pdf-lib");
     const pdf = await PDFDocument.create();
     const font = await pdf.embedFont(StandardFonts.Helvetica);
-    // Each page a little shorter, so the pictures' shapes tell the order apart.
     for (let i = 1; i <= 3; i++) pdf.addPage([842, 695 - 100 * i]).drawText(`Page ${i}`, { x: 60, y: 300, size: 48, font });
     const bytes = Buffer.from(await pdf.save());
 
@@ -258,20 +257,17 @@ test.describe("الاستيراد", () => {
     await page.locator('input[type="file"]').setInputFiles({ name: "lesson.pdf", mimeType: "application/pdf", buffer: bytes });
 
     // The blank first page, then the three imported ones — and the board shows the first of them.
-    await expect(page.getByRole("status").filter({ hasText: "أُضيف ٣ صفحات" })).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText("٢ من ٤")).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "أُضيف 3 صفحات" })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText("2 من 4")).toBeVisible();
     await expect.poll(async () => (await serverPages(request, board)).length, { timeout: 30_000 }).toBe(4);
-    await expect
-      .poll(async () => (await serverPages(request, board)).slice(1).map((p) => liveTypes(p).some((e) => e.type === "image")), { timeout: 30_000 })
-      .toEqual([true, true, true]);
-
-    // In order, and three different pictures — not one picture three times.
-    type Picture = { type: string; fileId?: string; width: number; height: number };
-    const pictures = (await serverPages(request, board)).slice(1).map((p) => (liveTypes(p) as Picture[]).find((e) => e.type === "image")!);
-    expect(new Set(pictures.map((e) => e.fileId)).size).toBe(3);
-    const shapes = pictures.map((e) => e.height / e.width);
-    expect(shapes[0]).toBeGreaterThan(shapes[1]);
-    expect(shapes[1]).toBeGreaterThan(shapes[2]);
+    // In order: the file is kept whole, and each board page names the PDF page it shows.
+    type Frame = { customData?: { kind?: string; pdf?: { asset: string; page: number } } };
+    const shown = async () =>
+      (await serverPages(request, board))
+        .slice(1)
+        .map((p) => (liveTypes(p) as Frame[]).find((e) => e.customData?.pdf)?.customData?.pdf);
+    await expect.poll(async () => (await shown()).map((pdf) => pdf?.page), { timeout: 30_000 }).toEqual([1, 2, 3]);
+    expect(new Set((await shown()).map((pdf) => pdf?.asset)).size).toBe(1);
   });
 });
 
@@ -323,10 +319,10 @@ test.describe("الجدول", () => {
     await page.getByRole("button", { name: "إدراج جدول" }).click();
 
     const editor = page.getByRole("dialog", { name: "الجدول" });
-    await editor.getByLabel("الصف ١، العمود ١").fill("العنوان");
-    await editor.getByLabel("الصف ١، العمود ٣").click({ modifiers: ["Shift"] });
+    await editor.getByLabel("الصف 1، العمود 1").fill("العنوان");
+    await editor.getByLabel("الصف 1، العمود 3").click({ modifiers: ["Shift"] });
     await editor.getByRole("button", { name: "دمج الخلايا" }).click();
-    await editor.getByLabel("الصف ٢، العمود ١").fill("س");
+    await editor.getByLabel("الصف 2، العمود 1").fill("س");
     await editor.getByRole("button", { name: "حفظ" }).click();
     await expect(editor).toBeHidden({ timeout: 30_000 });
 
@@ -398,7 +394,7 @@ test.describe("رسم الدوال", () => {
 
     const editor = page.getByRole("dialog", { name: "رسم الدوال" });
     await editor.getByRole("button", { name: "إضافة دالة" }).click();
-    await editor.getByLabel("الدالة ٢").fill("sin(x)");
+    await editor.getByLabel("الدالة 2").fill("sin(x)");
     await expect(editor.getByRole("img", { name: "معاينة الرسم" })).toBeVisible({ timeout: 30_000 });
     if (process.env.E2E_SHOT) await page.screenshot({ path: `${process.env.E2E_SHOT}-editor.png` });
     await editor.getByRole("button", { name: "إدراج" }).click();

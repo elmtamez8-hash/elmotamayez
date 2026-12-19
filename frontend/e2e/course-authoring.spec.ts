@@ -66,7 +66,7 @@ test.describe("SC-016 — من صفحة الكورس إلى عنصر منشور"
       في بوّابةِ الدمج.
     */
     await page.getByLabel("المادّة").selectOption({ index: 1 });
-    await page.getByLabel("نوع الكورس").selectOption("recorded");
+    await page.getByRole("radio", { name: /^مسجّل/ }).check({ force: true });
 
     await page.getByRole("button", { name: "أنشئ الكورس" }).click();
 
@@ -76,7 +76,7 @@ test.describe("SC-016 — من صفحة الكورس إلى عنصر منشور"
     await expect(page).toHaveURL(/\/manage\/courses\/[^/]+\/content$/);
     await expect(page.getByRole("heading", { name: "محتوى الكورس", level: 2 })).toBeVisible();
 
-    await page.getByLabel("عنوان القسم الجديد").fill(section);
+    await page.getByPlaceholder("عنوان القسم الجديد").fill(section);
     await page.getByRole("button", { name: "إضافة قسم" }).click();
 
     // Every write re-reads the tree, so the next control only exists once the
@@ -84,15 +84,13 @@ test.describe("SC-016 — من صفحة الكورس إلى عنصر منشور"
     // that an optimistic paint happened.
     await expect(page.getByText("أُضيف القسم كمسودّة.")).toBeVisible();
 
-    await page.getByLabel("عنوان الفصل الجديد").fill(chapter);
+    await page.getByPlaceholder("عنوان الفصل الجديد").fill(chapter);
     await page.getByRole("button", { name: "إضافة فصل" }).click();
     await expect(page.getByText("أُضيف الفصل كمسودّة.")).toBeVisible();
 
-    // The item title comes through `window.prompt`, so the handler must be
-    // registered BEFORE the click that opens it — an unhandled dialog is
-    // auto-dismissed and the click then does nothing, silently.
-    page.once("dialog", (dialog) => void dialog.accept(lesson));
     await page.getByRole("button", { name: "+ إضافة عنصر" }).click();
+    await page.getByLabel("عنوان العنصر الجديد").fill(lesson);
+    await page.keyboard.press("Enter");
     await expect(page.getByText("أُضيف العنصر كمسودّة")).toBeVisible();
 
     await expect(page.getByText(lesson)).toBeVisible();
@@ -102,7 +100,7 @@ test.describe("SC-016 — من صفحة الكورس إلى عنصر منشور"
     // makes a draft a draft. Skipping this step is not a shortcut: the preview
     // refuses the batch with "النصّ مطلوب", exactly as the publish would.
     await page.getByRole("button", { name: "تحرير" }).click();
-    await page.getByLabel("نصّ المقالة").fill("نصّ كتبه اختبار آلي.");
+    await page.getByRole("textbox", { name: "نصّ المقالة" }).fill("نصّ كتبه اختبار آلي.");
     await page.getByRole("button", { name: "حفظ", exact: true }).click();
     await expect(page.getByText("حُفظ العنصر.")).toBeVisible();
     await page.getByRole("button", { name: "إغلاق" }).click();

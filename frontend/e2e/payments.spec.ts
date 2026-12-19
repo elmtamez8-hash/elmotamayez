@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 import { usePlatformAccount } from "./platform-account";
+import { navLink, openNav } from "./nav";
 
 /**
  * The three screens spec 007 added, walked the way a person walks them.
@@ -22,16 +23,11 @@ import { usePlatformAccount } from "./platform-account";
  * built-in server answers one at a time.
  */
 
-async function openNav(page: Page): Promise<void> {
-  const width = page.viewportSize()?.width ?? 1440;
-
-  if (width < 768) {
-    await page.getByRole("button", { name: "فتح التنقّل" }).click();
-  }
-}
-
 /** Anything that says a request failed rather than that nothing happened. */
 const RAW_ERROR = /Request failed|Server Error|undefined|Exception|SQLSTATE/;
+
+/** Not `/dashboard`: that page sends a platform officer on to `/admin`. */
+const START = "/notifications";
 
 test.describe("شاشات المنصّة المالية", () => {
   test.beforeEach(async ({ page }) => {
@@ -39,10 +35,10 @@ test.describe("شاشات المنصّة المالية", () => {
   });
 
   test("الشريط الجانبي ← سجلّ التحصيل", async ({ page }) => {
-    await page.goto("/dashboard");
+    await page.goto(START);
     await openNav(page);
 
-    await page.getByRole("link", { name: "سجلّ التحصيل" }).click();
+    await navLink(page, "سجلّ التحصيل").click();
 
     await expect(page).toHaveURL(/\/manage\/payments\/collection$/);
     await expect(
@@ -75,10 +71,10 @@ test.describe("شاشات المنصّة المالية", () => {
   });
 
   test("الشريط الجانبي ← تسوية المدفوعات", async ({ page }) => {
-    await page.goto("/dashboard");
+    await page.goto(START);
     await openNav(page);
 
-    await page.getByRole("link", { name: "تسوية المدفوعات" }).click();
+    await navLink(page, "تسوية المدفوعات").click();
 
     await expect(page).toHaveURL(/\/manage\/payments\/reconciliation$/);
     // Either a run or the sentence saying none has happened — both are correct
@@ -90,10 +86,10 @@ test.describe("شاشات المنصّة المالية", () => {
   });
 
   test("الشريط الجانبي ← سجلّ التدقيق المالي", async ({ page }) => {
-    await page.goto("/dashboard");
+    await page.goto(START);
     await openNav(page);
 
-    await page.getByRole("link", { name: "سجلّ التدقيق المالي" }).click();
+    await navLink(page, "سجلّ التدقيق المالي").click();
 
     await expect(page).toHaveURL(/\/manage\/payments\/audit$/);
     await expect(
@@ -107,7 +103,7 @@ test.describe("ما لا يظهر لغير المنصّة", () => {
   test("المدرّس لا يجد للشاشات الثلاث مدخلاً، ولا يفتحها بالعنوان", async ({ page }) => {
     // No platform token here: this runs as the projects' seeded STUDENT, who is
     // as far from a platform permission as anyone gets.
-    await page.goto("/dashboard");
+    await page.goto(START);
     await openNav(page);
 
     for (const label of ["سجلّ التحصيل", "تسوية المدفوعات", "سجلّ التدقيق المالي"]) {

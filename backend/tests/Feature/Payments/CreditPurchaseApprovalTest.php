@@ -63,7 +63,7 @@ it('turns an approved credit order into credits and a lot', function (): void {
     expect($balance->remaining_credits)->toBe(8)
         ->and($balance->purchased_credits)->toBe(8)
         ->and($balance->consumed_credits)->toBe(0)
-        ->and(CreditLot::query()->withoutWorkspaceScope()->sum('credits_remaining'))->toBe(8);
+        ->and((int) CreditLot::query()->withoutWorkspaceScope()->sum('credits_remaining'))->toBe(8);
 });
 
 it('writes nothing the second time the same approval arrives', function (): void {

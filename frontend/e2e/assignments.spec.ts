@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 import { useTeacherAccount } from "./teacher-account";
+import { navLink, openNav } from "./nav";
 
 /**
  * The two routes into homework, walked the way each person walks them.
@@ -14,14 +15,6 @@ import { useTeacherAccount } from "./teacher-account";
  * Needs the backend up and migrated.
  */
 
-async function openNav(page: Page): Promise<void> {
-  const width = page.viewportSize()?.width ?? 1440;
-
-  if (width < 768) {
-    await page.getByRole("button", { name: "فتح التنقّل" }).click();
-  }
-}
-
 test.describe("الواجبات — المدرّس", () => {
   test.beforeEach(async ({ page }) => {
     await useTeacherAccount(page);
@@ -31,7 +24,7 @@ test.describe("الواجبات — المدرّس", () => {
     await page.goto("/dashboard");
     await openNav(page);
 
-    await page.getByRole("link", { name: "الواجبات", exact: true }).click();
+    await navLink(page, "الواجبات").click();
 
     await expect(page).toHaveURL(/\/manage\/assignments$/);
     await expect(
@@ -58,7 +51,7 @@ test.describe("الواجبات — الطالب", () => {
     // ⚠️ The positive assertion first — a signed-out browser is redirected to
     // /login and renders no sidebar, so the negative below would pass on a page
     // that never drew one.
-    await page.getByRole("link", { name: "واجباتي" }).click();
+    await navLink(page, "واجباتي").click();
 
     await expect(page).toHaveURL(/\/assignments$/);
     await expect(

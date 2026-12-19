@@ -55,6 +55,8 @@ function legacyLesson(mixed $media, array $overrides = []): int
 }
 
 it('carries every shape of the old media column across without losing one', function (): void {
+    sqliteOnly('drops and recreates a table');
+
     Schema::dropIfExists('playback_grants');
     Schema::dropIfExists('media_captions');
     Schema::dropIfExists('media_assets');

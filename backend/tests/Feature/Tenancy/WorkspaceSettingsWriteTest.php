@@ -23,7 +23,7 @@ it('never lets an owner write the platform-only billing mode through the workspa
 
     // The name moved; the settings — billing and everything beside it — did not.
     expect($fresh->name)->toBe('اسم جديد')
-        ->and($fresh->settings)->toBe(['billing' => ['mode' => 'prepaid'], 'inbox' => ['accepts_prospects' => true]]);
+        ->and($fresh->settings)->toEqual(['billing' => ['mode' => 'prepaid'], 'inbox' => ['accepts_prospects' => true]]);
 });
 
 it('refuses the workspace update to an owner whose membership has ended', function (): void {

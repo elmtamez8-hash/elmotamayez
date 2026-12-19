@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 import { useTeacherAccount } from "./teacher-account";
+import { navLink, openNav } from "./nav";
 
 /**
  * The four screens spec 008 added that nothing else in the suite opens.
@@ -20,14 +21,6 @@ import { useTeacherAccount } from "./teacher-account";
  * Needs the backend up and migrated, seeded with `ScenarioSeeder`.
  */
 
-async function openNav(page: Page): Promise<void> {
-  const width = page.viewportSize()?.width ?? 1440;
-
-  if (width < 768) {
-    await page.getByRole("button", { name: "فتح التنقّل" }).click();
-  }
-}
-
 /** No raw error text anywhere on the page. */
 async function noRawError(page: Page): Promise<void> {
   await expect(page.locator("body")).not.toContainText(
@@ -44,7 +37,7 @@ test.describe("بنك الأسئلة والتحليل — المدرّس", () =>
     await page.goto("/dashboard");
     await openNav(page);
 
-    await page.getByRole("link", { name: "بنك الأسئلة", exact: true }).click();
+    await navLink(page, "بنك الأسئلة").click();
 
     await expect(page).toHaveURL(/\/manage\/bank$/);
     await expect(
@@ -73,7 +66,7 @@ test.describe("بنك الأسئلة والتحليل — المدرّس", () =>
     await page.goto("/dashboard");
     await openNav(page);
 
-    await page.getByRole("link", { name: "تحليل الأسئلة", exact: true }).click();
+    await navLink(page, "تحليل الأسئلة").click();
 
     await expect(page).toHaveURL(/\/manage\/analytics\/questions$/);
     await expect(
@@ -96,7 +89,7 @@ test.describe("بنك الأسئلة والتحليل — المدرّس", () =>
       page.locator("#main").getByText(/أسئلة البنك مرتّبةً|لا محاولات بعد/),
     ).toBeVisible();
     await expect(
-      page.locator("#main").getByText(/نسبة الخطأ لكلّ فكرة|لا أفكار بعد/),
+      page.locator("#main").getByText(/نسبة الخطأ لكلّ فكرة|لا أفكار بعد/).first(),
     ).toBeVisible();
 
     await noRawError(page);
@@ -106,7 +99,7 @@ test.describe("بنك الأسئلة والتحليل — المدرّس", () =>
     await page.goto("/dashboard");
     await openNav(page);
 
-    await page.getByRole("link", { name: /شرط فتح/ }).click();
+    await navLink(page, /شرط فتح/).click();
 
     await expect(page).toHaveURL(/\/manage\/unlock-rules$/);
 
@@ -131,7 +124,7 @@ test.describe("دفتر الأخطاء — الطالب", () => {
      * on a page that never rendered a single link — reporting a permission fix
      * that had not happened.
      */
-    await page.getByRole("link", { name: "دفتر أخطائي", exact: true }).click();
+    await navLink(page, "دفتر أخطائي").click();
 
     await expect(page).toHaveURL(/\/mistakes$/);
     await expect(
@@ -160,7 +153,7 @@ test.describe("دفتر الأخطاء — الطالب", () => {
      * one into the other makes that screen unreachable for the person who needs
      * it, without removing a single route.
      */
-    await page.getByRole("link", { name: "درّب نفسك", exact: true }).click();
+    await navLink(page, "درّب نفسك").click();
 
     await expect(page).toHaveURL(/\/practice$/);
     await noRawError(page);

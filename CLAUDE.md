@@ -453,3 +453,5 @@ _Read before touching writing or debugging any test._
 - A Pest helper is a GLOBAL function, so two test files may not spell one name differently.
 - A SEQUENTIAL TEST OF AN ATOMIC CLAIM IS GREEN AGAINST A BUILD WITH NO CLAIM IN IT — measured again in 034's waitlist.
 - A COUNTER, A LOG LINE AND A GREEN JOB EACH PROVE A NARROWER THING THAN THEY LOOK LIKE, AND THE DIFFERENCE IS WHERE THEY SIT RELATIVE TO THE `try`.
+- `nightly.yml` runs pest on MySQL 8.0.46 and Playwright on two sizes, and blocks no merge; a test that reads SQLite's own plan calls `sqliteOnly('why')`.
+- A Playwright walk goes through `e2e/nav.ts` (`openNav` + `navLink`), and changing a label, field or menu entry means grepping `frontend/e2e`.

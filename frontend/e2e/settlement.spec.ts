@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 import { useTeacherAccount } from "./teacher-account";
+import { navLink, openNav } from "./nav";
 
 /**
  * The teacher's statement, walked from the sidebar — and audited for what is
@@ -46,14 +47,6 @@ const FORBIDDEN_KEYS = [
   "receipt_url",
 ];
 
-async function openNav(page: Page): Promise<void> {
-  const width = page.viewportSize()?.width ?? 1440;
-
-  if (width < 768) {
-    await page.getByRole("button", { name: "فتح التنقّل" }).click();
-  }
-}
-
 test.describe("كشف التسوية", () => {
   test("الشريط الجانبي ← كشف التسوية", async ({ page }) => {
     await useTeacherAccount(page);
@@ -61,7 +54,7 @@ test.describe("كشف التسوية", () => {
     await page.goto("/dashboard");
     await openNav(page);
 
-    await page.getByRole("link", { name: "كشف التسوية" }).click();
+    await navLink(page, "كشف التسوية").click();
 
     await expect(page).toHaveURL(/\/manage\/settlement$/);
     await expect(page.getByRole("heading", { name: "كشف التسوية", level: 2 })).toBeVisible();

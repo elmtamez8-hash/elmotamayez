@@ -65,7 +65,7 @@ it('stores the cover and the answer-engine fields instead of dropping them', fun
     expect($stored?->cover_path)->toBe('article-covers/plan.webp')
         ->and($stored?->summary)->toBe('ابدأْ بالمراجعة قبل أسبوعين، بجلسات قصيرة يوميّة.')
         // مصبوبٌ إلى مصفوفة: بلا الصبِّ يعودُ نصَّ JSON خامّاً.
-        ->and($stored?->faq)->toBe([['question' => 'متى أبدأ؟', 'answer' => 'قبل أسبوعين.']])
+        ->and($stored?->faq)->toEqual([['question' => 'متى أبدأ؟', 'answer' => 'قبل أسبوعين.']])
         ->and($stored?->is_indexable)->toBeFalse();
 });
 

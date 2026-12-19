@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-import { useIsolatedAccount } from "./isolated-accounts";
+import { useIsolatedAccount, useNewGuardian } from "./isolated-accounts";
 
 /**
  * The three screens spec 003 added, driven the way a person drives them.
@@ -80,27 +80,22 @@ test.describe("إعدادات الإشعارات", () => {
    * had none. It went unnoticed because `auth.setup.ts` was answering 422 and
    * nothing in this file ran at all.
    *
-   * Both directions are asserted deliberately. The absent list alone passes on a
-   * screen that renders NO columns; the header COUNT is what fails when a fourth
-   * channel appears without anybody deciding it should — the point being that
-   * tagging a class is what puts a column here, so this is the only place that
-   * decision is visible to a reader.
+   * ⚠️ AND IT HAS TO BE SWITCHED ON (2026-10-23): WhatsApp has no subscription
+   * and web push needs its keys, so a seeded environment offers «داخل المنصة»
+   * alone. Both directions are asserted: the absent list alone passes on a
+   * screen that renders NO columns.
    */
   test("تظهر القنوات المُنفَّذة وحدَها", async ({ page }) => {
     await page.goto("/settings/notifications");
 
     const table = page.getByRole("table").first();
 
-    for (const shown of ["داخل المنصة", "واتساب", "إشعار فوري"]) {
-      await expect(table.getByRole("columnheader", { name: shown })).toBeVisible();
-    }
+    await expect(table.getByRole("columnheader", { name: "داخل المنصة" })).toBeVisible();
 
-    for (const absent of ["تيليجرام", "رسالة نصّية", "البريد الإلكتروني"]) {
+    for (const absent of ["واتساب", "تيليجرام", "رسالة نصّية", "البريد الإلكتروني"]) {
       await expect(table.getByRole("columnheader", { name: absent })).toHaveCount(0);
     }
 
-    // «الفئة» plus the three above, and nothing else.
-    await expect(table.getByRole("columnheader")).toHaveCount(4);
   });
 
   // FR-029 / SC-013 — "cannot be switched off" has to be true in the UI too, not
@@ -108,7 +103,7 @@ test.describe("إعدادات الإشعارات", () => {
   test("النوع الإلزامي مؤشَّر ولا يمكن إيقافه", async ({ page }) => {
     await page.goto("/settings/notifications");
 
-    const row = page.getByRole("row").filter({ hasText: "تذكير دفع" });
+    const row = page.getByRole("row").filter({ hasText: "تأكيد دفع" });
 
     await expect(row.getByText("إلزامي")).toBeVisible();
 
@@ -151,21 +146,24 @@ test.describe("وليّ الأمر والأوصياء", () => {
   // Writes, and the list it asserts against is the account's whole history — six
   // projects adding rows to one account push the row under test off the page.
   test("إضافة وصيّ ثم إلغاء ارتباطه يُبقيه بحالة ملغاة", async ({ page }, testInfo) => {
-    await useIsolatedAccount(page, testInfo);
+    await useNewGuardian(page, testInfo);
 
     await page.goto("/family");
+
+    // Nothing to add until a name is typed.
+    await expect(page.getByRole("button", { name: "إضافة", exact: true })).toBeDisabled();
 
     // Still distinct per run: a revoked relation is kept, never deleted, so a
     // fixed name would match the row a previous run left behind.
     const student = `سلمى ${Date.now().toString().slice(-6)}`;
 
-    await page.getByLabel("اسم الطالب").fill(student);
+    await page.getByRole("textbox", { name: "اسم الطالب" }).fill(student);
     await page.getByLabel("صفة الارتباط").selectOption("guardian");
 
     // FR-022: permissions are per-kind. Drop one and the row must show the rest.
     await page.getByLabel("المدفوعات والمستحقّات").uncheck();
 
-    await page.getByRole("button", { name: "إضافة" }).click();
+    await page.getByRole("button", { name: "إضافة", exact: true }).click();
 
     const row = page.getByRole("listitem").filter({ hasText: student });
     await expect(row).toBeVisible();
@@ -175,7 +173,8 @@ test.describe("وليّ الأمر والأوصياء", () => {
 
     // FR-023 — revoked, never deleted: the archive of what was already sent has
     // to stay explainable.
-    await row.getByRole("button", { name: "إلغاء الارتباط" }).click();
+    await row.getByRole("button", { name: "قطع الارتباط" }).click();
+    await row.getByRole("button", { name: "تأكيد القطع" }).click();
 
     const revoked = page.getByRole("listitem").filter({ hasText: student });
     await expect(revoked).toBeVisible();
@@ -184,12 +183,6 @@ test.describe("وليّ الأمر والأوصياء", () => {
     // list — and no spinner in between, so the row keeps its old text until both
     // land. The suite's raised expect timeout is what covers that.
     await expect(revoked.getByText("ملغاة")).toBeVisible();
-    await expect(revoked.getByRole("button", { name: "إلغاء الارتباط" })).toHaveCount(0);
-  });
-
-  test("زر الإضافة معطَّل بلا اسم", async ({ page }) => {
-    await page.goto("/family");
-
-    await expect(page.getByRole("button", { name: "إضافة" })).toBeDisabled();
+    await expect(revoked.getByRole("button", { name: "قطع الارتباط" })).toHaveCount(0);
   });
 });

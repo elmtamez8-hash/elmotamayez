@@ -209,6 +209,8 @@ it('refuses a period that starts in the past, at the Action and over the API', f
 });
 
 it('backfills the ledger from the periods that already exist, so they count this month', function (): void {
+    sqliteOnly('drops and recreates a table');
+
     Schema::drop('freeze_period_starts');
 
     FreezePeriod::factory()->count(2)->create([

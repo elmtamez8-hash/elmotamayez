@@ -44,15 +44,19 @@ test.describe("teacher application wizard", () => {
 
     await page.getByLabel("الاسم الأول").fill("خالد");
     await page.getByLabel("البريد الإلكتروني").fill(freshEmail());
-    await page.getByLabel("رقم الجوال", { exact: true }).fill("55598765");
-    await page.getByLabel("كلمة المرور", { exact: true }).fill("password123");
+    await page.getByRole("textbox", { name: /^رقم الجوال/ }).fill("55598765");
+    await page.getByRole("textbox", { name: /^كلمة المرور/ }).fill("password123");
     await page.getByRole("checkbox", { name: /الشروط والأحكام/ }).check();
     await page.getByRole("button", { name: "التالي" }).click();
 
     // Step 2
     await expect(page.getByText("المواد التي تدرّسها")).toBeVisible();
-    await page.getByText("الرياضيات", { exact: true }).first().click();
-    await page.getByText("المرحلة الثانوية", { exact: true }).first().click();
+    await page.getByRole("button", { name: "المواد التي تدرّسها" }).click();
+    await page.getByRole("checkbox", { name: "الرياضيات", exact: true }).check();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "المراحل الدراسية" }).click();
+    await page.getByRole("checkbox", { name: "المرحلة الثانوية", exact: true }).check();
+    await page.keyboard.press("Escape");
     await page.getByLabel("العنوان التعريفي").fill("مدرّس رياضيات");
     await page.getByRole("button", { name: "التالي" }).click();
 
@@ -67,8 +71,8 @@ test.describe("teacher application wizard", () => {
 
     await page.getByLabel("الاسم الأول").fill("خالد");
     await page.getByLabel("البريد الإلكتروني").fill(freshEmail());
-    await page.getByLabel("رقم الجوال", { exact: true }).fill("55598765");
-    await page.getByLabel("كلمة المرور", { exact: true }).fill("password123");
+    await page.getByRole("textbox", { name: /^رقم الجوال/ }).fill("55598765");
+    await page.getByRole("textbox", { name: /^كلمة المرور/ }).fill("password123");
 
     await page.getByRole("button", { name: "التالي" }).click();
     await expect(page.getByText("يجب الموافقة على الشروط والأحكام")).toBeVisible();

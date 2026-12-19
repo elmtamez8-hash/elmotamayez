@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 import { useTeacherAccount } from "./teacher-account";
+import { navLink, openNav } from "./nav";
 
 /**
  * The route into the grading board, walked the way a teacher walks it.
@@ -21,14 +22,6 @@ import { useTeacherAccount } from "./teacher-account";
  * Needs the backend up and migrated.
  */
 
-async function openNav(page: Page): Promise<void> {
-  const width = page.viewportSize()?.width ?? 1440;
-
-  if (width < 768) {
-    await page.getByRole("button", { name: "فتح التنقّل" }).click();
-  }
-}
-
 test.describe("لوحة التصحيح — المدرّس", () => {
   test.beforeEach(async ({ page }) => {
     await useTeacherAccount(page);
@@ -38,7 +31,7 @@ test.describe("لوحة التصحيح — المدرّس", () => {
     await page.goto("/dashboard");
     await openNav(page);
 
-    await page.getByRole("link", { name: /لوحة التصحيح/ }).click();
+    await navLink(page, /لوحة التصحيح/).click();
 
     await expect(page).toHaveURL(/\/manage\/grading$/);
 
@@ -81,7 +74,7 @@ test.describe("لوحة التصحيح — الطالب", () => {
      | never rendered one — the vacuous green that hides a regression rather than
      | catching it.
      */
-    await expect(page.getByRole("link", { name: "تعلّمي" })).toBeVisible();
+    await expect(navLink(page, "تعلّمي")).toBeVisible();
 
     /*
      | The sidebar shipped ungated once: a student was offered the course editor,

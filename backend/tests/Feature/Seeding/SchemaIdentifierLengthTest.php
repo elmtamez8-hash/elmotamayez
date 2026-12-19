@@ -27,6 +27,8 @@ use Illuminate\Support\Facades\DB;
 const MYSQL_IDENTIFIER_LIMIT = 64;
 
 it('keeps every table name inside the limit of the engine this ships to', function (): void {
+    sqliteOnly('reads sqlite_master');
+
     $long = collect(DB::select("select name from sqlite_master where type = 'table'"))
         ->pluck('name')
         ->reject(fn (string $name): bool => str_starts_with($name, 'sqlite_'))
@@ -43,6 +45,8 @@ it('keeps every index name inside the limit of the engine this ships to', functi
     | والعلاجُ سطرٌ واحدٌ في الهجرة — اسمٌ مكتوبٌ بيدٍ كمُعامِلٍ ثانٍ لـ
     | `unique()`/`index()` — لا تقصيرُ اسمِ الجدولِ بعدَ أن صارَ في الكود.
     */
+    sqliteOnly('reads sqlite_master');
+
     $long = collect(DB::select("select name from sqlite_master where type = 'index' and name is not null"))
         ->pluck('name')
         ->reject(fn (string $name): bool => str_starts_with($name, 'sqlite_autoindex_'))

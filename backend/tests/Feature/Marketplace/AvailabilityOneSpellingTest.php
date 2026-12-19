@@ -62,7 +62,7 @@ it('does not revert the week the teacher just set when the application is re-sub
 
     $step = $application->refresh()->step(4);
 
-    expect($step['availability'])->toBe([
+    expect($step['availability'])->toEqual([
         ['day_of_week' => 2, 'start_time' => '09:00:00', 'end_time' => '11:00:00'],
     ])
         // وبقيّةُ الخطوةِ لا تُمَسّ: السعرُ بابُه طلبُ تعديلِ سعرٍ في ٠١٤، لا هذه الشاشة.
@@ -88,7 +88,7 @@ it('leaves a decided application exactly as the reviewer left it', function (): 
 
     // الصفوفُ تتحرّك — الشاشةُ بابٌ مشروعٌ بعدَ الاعتماد — والطلبُ لا.
     expect(AvailabilitySlot::query()->where('teacher_profile_id', $this->teacher->id)->count())->toBe(1)
-        ->and($application->refresh()->step_data)->toBe($before);
+        ->and($application->refresh()->step_data)->toEqual($before);
 });
 
 it('normalises at the COLUMN, so a writer that never passes through the Action is covered too', function (): void {

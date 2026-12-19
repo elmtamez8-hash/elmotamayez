@@ -154,7 +154,7 @@ it('publishes the FAQs and intro video a teacher writes on their own listing', f
         ->assertJsonPath('faqs.0.question', 'كم مدة الحصة؟')
         ->assertJsonPath('intro_video_url', 'https://www.youtube.com/watch?v=abc12345678');
 
-    expect($this->teacher->fresh()?->faqs)->toBe([
+    expect($this->teacher->fresh()?->faqs)->toEqual([
         ['question' => 'كم مدة الحصة؟', 'answer' => 'ستون دقيقة.'],
         ['question' => 'هل توجد حصة تجريبية؟', 'answer' => 'نعم، الأولى مجانية.'],
     ]);
@@ -185,7 +185,7 @@ it('stores only question and answer, whatever else a client sends', function ():
         ]],
     ]))->assertOk();
 
-    expect($this->teacher->fresh()?->faqs)->toBe([['question' => 'سؤال', 'answer' => 'جواب']]);
+    expect($this->teacher->fresh()?->faqs)->toEqual([['question' => 'سؤال', 'answer' => 'جواب']]);
 });
 
 it('refuses an intro video from any host but YouTube or Vimeo', function (): void {

@@ -18,6 +18,13 @@ test.use({ storageState: { cookies: [], origins: [] } });
 // cannot accidentally match the LIST page we navigated from.
 const PROFILE_URL = /\/teachers\/[^/?]+(\?|$)/;
 
+/**
+ * The profile's one control (`TrialCta`): the recorded trial, the intro video,
+ * or the teacher's courses, whichever the teacher has.
+ */
+const PROFILE_CTA =
+  /حصة تجريبية|حصص تجريبية|تصفّح كورسات المدرّس|شاهد فيديو المدرّس/;
+
 test.describe("public discovery", () => {
   test("home page is Arabic and RTL with every section present", async ({ page }) => {
     await page.goto("/");
@@ -28,7 +35,7 @@ test.describe("public discovery", () => {
 
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByRole("link", { name: "سجّل كطالب" }).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "سجّل كمدرّس" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "انضمّ كمدرّس" }).first()).toBeVisible();
 
     for (const heading of [
       "كيف تعمل المنصة",
@@ -100,7 +107,7 @@ test.describe("public discovery", () => {
     await page.waitForURL(PROFILE_URL);
 
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.getByRole("link", { name: "احجز الآن" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: PROFILE_CTA }).first()).toBeVisible();
 
     await page.getByRole("link", { name: "الجدول" }).click();
     await expect(page).toHaveURL(/tab=schedule/);
@@ -112,7 +119,7 @@ test.describe("public discovery", () => {
     // Scrolled to the bottom, a booking CTA must still be on screen: the sticky
     // side panel on desktop, the fixed bar below lg.
     await page.mouse.wheel(0, 4000);
-    await expect(page.getByRole("link", { name: "احجز الآن" }).last()).toBeInViewport();
+    await expect(page.getByRole("link", { name: PROFILE_CTA }).last()).toBeInViewport();
   });
 
   test("لوحة الحجز وحدها في عمودها، فتلصق فعلاً ولا يتراكب فوقها شيء", async ({
@@ -179,7 +186,9 @@ test.describe("public discovery", () => {
     await expect(panel).toBeInViewport();
   });
 
-  test("booking carries the teacher context into signup", async ({ page }) => {
+  // Owner decision 2026-10-09: one control, the same for every reader. It used to
+  // send a guest to signup, which booked nothing.
+  test("the profile CTA opens a lesson or the teacher's courses, never signup", async ({ page }) => {
     await page.goto("/teachers");
 
     const profileLink = page.locator('a[href^="/teachers/"]').first();
@@ -188,17 +197,8 @@ test.describe("public discovery", () => {
     await profileLink.click();
     await page.waitForURL(PROFILE_URL);
 
-    // Read the uuid off the CTA, not off the address bar. The URL carries the
-    // SLUG now; signup stays keyed by the uuid, which is the whole reason both
-    // exist — a write path must not depend on a value the teacher can rename.
-    const cta = page.getByRole("link", { name: "احجز الآن" }).first();
-    const href = (await cta.getAttribute("href")) ?? "";
-    const uuid = new URL(href, page.url()).searchParams.get("teacher");
-
-    expect(uuid).toMatch(/^[0-9a-f-]{36}$/);
-
-    await cta.click();
-    await expect(page).toHaveURL(new RegExp(`/signup/student\\?teacher=${uuid}`));
+    await page.getByRole("link", { name: PROFILE_CTA }).first().click();
+    await expect(page).toHaveURL(/\/courses\/[^/]+\/trial$|\/teachers\/[^/?]+\?tab=(courses|about)/);
   });
 
   test("core content is readable without javascript", async ({ browser }) => {
