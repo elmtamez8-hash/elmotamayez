@@ -74,9 +74,15 @@ jobs:
           DB_PASSWORD: root
 
   e2e:
-    name: Browser — Playwright
+    # ⚠️ مقاسانِ من ستّة، كلٌّ على عدّاءٍ: الستّةُ على عدّاءٍ واحدٍ تجاوزت ٤٠ دقيقةً
+    # ولم تنتهِ (٢٠٢٦-١٢-١٩). أصغرُ شاشةٍ وأكبرُها، فاتحٌ وداكن.
+    name: Browser — ${{ matrix.project }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [mobile-light, desktop-dark]
 
     services:
       mysql:
@@ -154,7 +160,7 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
-          npx playwright test --reporter=github,list
+          npx playwright test --project=${{ matrix.project }} --reporter=github,list
         env:
           NEXT_TELEMETRY_DISABLED: '1'
 
@@ -165,6 +171,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-results
+          name: playwright-${{ matrix.project }}
           path: frontend/test-results
           retention-days: 7
