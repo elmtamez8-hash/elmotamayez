@@ -6,6 +6,7 @@ namespace App\Modules\LiveSessions\Support;
 
 use App\Models\User;
 use App\Modules\Courses\Models\Lesson;
+use App\Modules\LiveSessions\Enums\AttendanceSource;
 use App\Modules\LiveSessions\Enums\AttendanceStatus;
 use App\Modules\LiveSessions\Enums\BookingStatus;
 use App\Modules\LiveSessions\Enums\ClassSessionStatus;
@@ -138,6 +139,8 @@ class EloquentSessionAttendanceDirectory implements SessionAttendanceDirectory
             ->withoutWorkspaceScope()
             ->where('class_session_id', $classSessionId)
             ->where('status', '!=', AttendanceStatus::Absent->value)
+            // Points follow the room, never the recording (042 · FR-019).
+            ->whereIn('source', AttendanceSource::inPersonValues())
             ->excludingHost($session)
             ->pluck('student_user_id');
 
@@ -197,6 +200,8 @@ class EloquentSessionAttendanceDirectory implements SessionAttendanceDirectory
             ->where('workspace_id', $workspaceId)
             ->where('student_user_id', $user->getKey())
             ->where('status', '!=', AttendanceStatus::Absent->value)
+            // Rating a teacher takes lessons sat with them (042 · FR-020).
+            ->whereIn('source', AttendanceSource::inPersonValues())
             ->distinct()
             ->count('class_session_id');
     }
@@ -300,7 +305,9 @@ class EloquentSessionAttendanceDirectory implements SessionAttendanceDirectory
                     ->from('attendances')
                     ->whereColumn('attendances.class_session_id', 'class_sessions.id')
                     ->where('attendances.student_user_id', $user->getKey())
-                    ->where('attendances.status', '!=', AttendanceStatus::Absent->value)))
+                    ->where('attendances.status', '!=', AttendanceStatus::Absent->value)
+                    // A make-up opens nothing that was shut (042 · FR-018).
+                    ->whereIn('attendances.source', AttendanceSource::inPersonValues())))
             ->pluck('id') as $id) {
             $ids[] = (int) $id;
         }

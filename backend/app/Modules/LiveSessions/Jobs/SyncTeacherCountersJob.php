@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\LiveSessions\Jobs;
 
+use App\Modules\LiveSessions\Enums\AttendanceSource;
 use App\Modules\LiveSessions\Enums\AttendanceStatus;
 use App\Modules\LiveSessions\Enums\ClassSessionStatus;
 use App\Modules\LiveSessions\Enums\SessionCanceller;
@@ -167,6 +168,8 @@ class SyncTeacherCountersJob implements ShouldQueue
                     ->whereNotNull('delivered_at'),
             )
             ->whereIn('status', [AttendanceStatus::Present->value, AttendanceStatus::Late->value])
+            // A public number: watching the recording is not being taught (042).
+            ->whereIn('source', AttendanceSource::inPersonValues())
             // The host is never null on a profile — the column is NOT NULL — so
             // this is an unconditional exclusion, not a defensive branch.
             ->where('student_user_id', '!=', $profile->user_id)

@@ -12,12 +12,13 @@ import type { AttendanceRow } from "@/lib/class-sessions";
 */
 
 const feedback = vi.fn();
+const override = vi.fn();
 
 vi.mock("@/lib/class-sessions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/class-sessions")>()),
   attendance: {
     list: vi.fn(),
-    override: vi.fn(),
+    override: (...args: unknown[]) => override(...args),
     feedback: (...args: unknown[]) => feedback(...args),
   },
 }));
@@ -35,6 +36,7 @@ const ROW: AttendanceRow = {
   was_overridden: false,
   override_reason: null,
   overridden_at: null,
+  made_up_at: null,
   recording_watched_at: null,
   student: { uuid: "stu-1", name: "سارة" },
   feedback: { rating: 4, note: "مشاركة ممتازة" },
@@ -43,6 +45,46 @@ const ROW: AttendanceRow = {
 beforeEach(() => {
   vi.clearAllMocks();
   feedback.mockResolvedValue({ data: [] });
+});
+
+describe("a session made up from its recording", () => {
+  const MADE_UP: AttendanceRow = {
+    ...ROW,
+    status_label: "حاضر — شاهد التسجيل",
+    source: "recording",
+    auto_status: "absent",
+    auto_status_label: "غائب",
+    stay_seconds: 0,
+    made_up_at: "2026-12-20T15:00:00+00:00",
+    recording_watched_at: "2026-12-20T15:00:00+00:00",
+  };
+
+  it("shows how and what the system first said, not zero minutes in the room", () => {
+    render(<AttendanceSheet rows={[MADE_UP]} canOverride sessionUuid="s-1" />);
+
+    expect(screen.getByText("حاضر — شاهد التسجيل")).toBeTruthy();
+    expect(screen.getByText("آلياً: غائب")).toBeTruthy();
+    expect(screen.queryByText(/مدة البقاء/)).toBeNull();
+    expect(screen.queryByText(/شاهد التسجيل لاحقاً/)).toBeNull();
+  });
+
+  it("lets the teacher put the absence back, with a reason that says so", async () => {
+    override.mockResolvedValue({});
+    render(<AttendanceSheet rows={[MADE_UP]} canOverride sessionUuid="s-1" />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "إعادة إلى غائب" }));
+    });
+
+    expect(override).toHaveBeenCalledWith("att-1", "absent", "لم يعتمد المدرّس التعويض بالتسجيل أو الملف");
+  });
+
+  it("offers that to nobody on an ordinary row", () => {
+    render(<AttendanceSheet rows={[ROW]} canOverride sessionUuid="s-1" />);
+
+    expect(screen.queryByRole("button", { name: "إعادة إلى غائب" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "تحضير يدوي" })).toBeNull();
+  });
 });
 
 describe("the teacher's remark", () => {

@@ -208,6 +208,8 @@ export interface ChildSessionBooking {
 export interface ChildAttendanceSummary {
   window_days: number;
   present: number;
+  /** Made up from the recording or the file — PART OF `present` (spec 042). */
+  made_up: number;
   late: number;
   absent: number;
   excused: number;
@@ -307,7 +309,9 @@ export interface AttendanceRow {
   was_overridden: boolean;
   override_reason: string | null;
   overridden_at: string | null;
-  /** An independent fact that never moved the status (FR-021د). */
+  /** When the recording or the file lifted an absence; null otherwise (spec 042). */
+  made_up_at: string | null;
+  /** That they watched it at all — it says nothing about the mark. */
   recording_watched_at: string | null;
   student?: { uuid: string; name: string } | null;
   /**

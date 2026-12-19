@@ -16,7 +16,7 @@ import {
   ArchivedAfterUnlockNotice,
   UnlockPanel,
 } from "@/components/sessions/UnlockPanel";
-import { classSessions, type ClassSession } from "@/lib/class-sessions";
+import { attendance, classSessions, type ClassSession } from "@/lib/class-sessions";
 import { userMessage } from "@/lib/errors";
 import { formatSessionDay, formatSessionTime } from "@/lib/session-format";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
@@ -50,6 +50,7 @@ export default function SessionPage({
   const [session, setSession] = useState<ClassSession | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [myMark, setMyMark] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -89,6 +90,24 @@ export default function SessionPage({
 
     return () => clearTimeout(timer);
   }, [wait, uuid]);
+
+  /*
+    The reader's own mark (042 · FR-012). The register answers a seat holder with
+    their row and nobody else's; a reader with no booking is staff and has their
+    own screen. Asked once the lesson is over — before that the row is a running
+    tally that says «غائب» about somebody sitting in the room. A failure hides
+    the badge and nothing else: the page is not about it.
+  */
+  const askForMark = session?.status === "completed" && Boolean(session.my_booking);
+
+  useEffect(() => {
+    if (!askForMark) return;
+
+    attendance
+      .list(uuid)
+      .then(({ data }) => setMyMark(data.length === 1 ? data[0].status_label : null))
+      .catch(() => setMyMark(null));
+  }, [askForMark, uuid]);
 
   if (loading) {
     return <RowsSkeleton count={4} />;
@@ -152,6 +171,7 @@ export default function SessionPage({
             <Badge tone={session.my_booking.status === "booked" ? "success" : "neutral"}>
               {session.my_booking.status === "booked" ? "لك مقعد في هذه الحصّة" : session.my_booking.status_label}
             </Badge>
+            {myMark !== null && <Badge tone="neutral">حضورك: {myMark}</Badge>}
             {session.my_booking.status === "booked" &&
               session.status === "scheduled" &&
               session.my_booking.may_cancel_until && (

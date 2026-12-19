@@ -26,7 +26,7 @@ class AttendanceResource extends JsonResource
         return [
             'uuid' => $this->uuid,
             'status' => $this->status->value,
-            'status_label' => $this->status->label(),
+            'status_label' => $this->statusLabel(),
             'source' => $this->source->value,
             'source_label' => $this->source->label(),
             'auto_status' => $this->auto_status?->value,
@@ -36,7 +36,9 @@ class AttendanceResource extends JsonResource
             'was_overridden' => $this->wasOverridden(),
             'override_reason' => $this->override_reason,
             'overridden_at' => $this->overridden_at?->toIso8601String(),
-            // An independent fact that never moved the status (FR-021د).
+            // Spec 042: set when the recording or the file lifted an absence.
+            'made_up_at' => $this->wasMadeUp() ? $this->made_up_at?->toIso8601String() : null,
+            // That they watched, whoever they are — it says nothing about the mark.
             'recording_watched_at' => $this->recording_watched_at?->toIso8601String(),
             'student' => $this->whenLoaded('student', fn (): ?array => $this->student === null ? null : [
                 'uuid' => $this->student->uuid,

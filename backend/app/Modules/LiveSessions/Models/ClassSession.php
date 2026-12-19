@@ -128,6 +128,8 @@ class ClassSession extends BaseModel
             'recording_status' => RecordingStatus::class,
             'recording_attempts' => 'integer',
             'recording_attempted_at' => 'datetime',
+            // Not fillable: the FIRST publication, stamped once (spec 042).
+            'recording_published_at' => 'datetime',
             'delivered_at' => 'datetime',
             'cancelled_at' => 'datetime',
             // Not fillable: written by `CancelClassSession`'s claim alone, and it

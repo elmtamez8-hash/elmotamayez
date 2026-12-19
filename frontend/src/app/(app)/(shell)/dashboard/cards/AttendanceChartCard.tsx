@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { classSessions, type ChildAttendanceSummary } from "@/lib/class-sessions";
 import { userMessage } from "@/lib/errors";
+import { counted, NOUNS } from "@/lib/labels";
 import { arabicNumber } from "@/lib/numerals";
 import type { ChildCardProps } from "./ChildCardProps";
 import { ItemAnalysisIcon } from "@/components/icons";
@@ -115,6 +116,14 @@ export function AttendanceChartCard({ studentUuid, studentName }: ChildCardProps
               </div>
             ))}
           </dl>
+
+          {/* Part of «حاضر» above, not a fifth number beside it (042 · FR-014). */}
+          {summary.made_up > 0 && (
+            <p className="text-xs text-ink-muted">
+              من الحضور {counted(summary.made_up, { ...NOUNS.sessions, two: "حصتين" })} بمشاهدة التسجيل أو
+              تنزيل ملف الحصة.
+            </p>
+          )}
         </div>
       )}
     </DashboardCard>

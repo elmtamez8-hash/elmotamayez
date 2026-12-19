@@ -35,6 +35,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonInterface|null $confirmed_at
  * @property CarbonInterface|null $report_sent_at
  * @property CarbonInterface|null $recording_watched_at
+ * @property CarbonInterface|null $made_up_at when the recording or the file lifted an absence (spec 042)
  * @property CarbonInterface|null $removed_at
  * @property CarbonInterface|null $mic_locked_at the host muted this student (`RoomMediaRights`)
  * @property CarbonInterface|null $mic_allowed_at the host let this student speak while the room is locked
@@ -116,6 +117,8 @@ class Attendance extends BaseModel
             // mass-assigned — the `captured_order_id` rule.
             'absence_alerted_at' => 'datetime',
             'recording_watched_at' => 'datetime',
+            // Spec 042 — written by the make-up's conditional UPDATE alone.
+            'made_up_at' => 'datetime',
         ];
     }
 
@@ -129,6 +132,24 @@ class Attendance extends BaseModel
     public function student(): BelongsTo
     {
         return $this->belongsTo(User::class, 'student_user_id');
+    }
+
+    /** Present because of the recording or the file, not because they were there. */
+    public function wasMadeUp(): bool
+    {
+        return $this->status === AttendanceStatus::Present && $this->source->isMadeUp();
+    }
+
+    /**
+     * The mark as a person reads it: «حاضر — شاهد التسجيل», never a bare «حاضر»
+     * for somebody who was not in the lesson (042 · FR-012). Every screen and
+     * message that names a mark reads it here.
+     */
+    public function statusLabel(): string
+    {
+        return $this->wasMadeUp()
+            ? $this->status->label().' — '.$this->source->label()
+            : $this->status->label();
     }
 
     public function wasOverridden(): bool

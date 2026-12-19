@@ -373,6 +373,11 @@ freeze_periods      (workspace)  student_user_id NULL = every student of this te
 
 lessons gains:      class_session_id  → the recording, published as an ordinary lesson
 attendances gains:  report_sent_at    → when the guardian was told what this row says
+                    made_up_at        → when the recording or the file lifted an absence (042)
+class_sessions gains: recording_published_at → the FIRST publication; the make-up window
+                                 counts from it (042). No backfill
+recording_views     (bridge)     what one person really played of one recording (042);
+                                 unique(media_asset_id, user_id), no global scope
 ```
 
 - **ClassSession → SessionBookings:** `unique(class_session_id, student_user_id)` stops one
@@ -391,6 +396,9 @@ attendances gains:  report_sent_at    → when the guardian was told what this r
   never for the host, by `RecordWatchedOnSustainedPlayback` when a playback grant's SERVER-clock
   age crosses `media.watched_share` of the recording (Media's `PlaybackSustained`, fired from
   the renewal loop) — never from the position the player reports
+- **Attendance.source:** `automatic` and `manual` mean «was in the room»; `recording` and `file`
+  mean the session was made up afterwards (042). Points, the teacher's public numbers, who may
+  rate them and what content opens read `AttendanceSource::inPersonValues()`, an allow-list
 - **Lesson.class_session_id:** the recording's entitlement hangs off this one column, checked
   in `IssuePlaybackGrant` **above** the workspace-membership shortcut — every enrolled
   student is a member of their teacher's workspace, so membership alone would hand the

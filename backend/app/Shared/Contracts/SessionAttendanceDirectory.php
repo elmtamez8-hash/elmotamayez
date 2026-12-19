@@ -113,7 +113,9 @@ interface SessionAttendanceDirectory
      * defect `ListLeaderboardScopes` was written to close.
      *
      * ⚠️ AND EXCUSED COUNTS AS ATTENDED, as everywhere else in this interface.
-     * Only `absent` fails. The host's own row cannot appear: a teacher holds no
+     * Only `absent` fails — except that a session made up from its recording or
+     * file does not count here (042 · FR-020), while `attendedSessionIds()` above
+     * does count it. The host's own row cannot appear: a teacher holds no
      * enrolment in their own workspace and never reaches this question.
      *
      * Scoped by workspace rather than by teacher id because that IS the teacher
@@ -219,6 +221,9 @@ interface SessionAttendanceDirectory
      * rule already applies to the class register and to the session report, which
      * is exactly why it is `Attendance::scopeExcludingHost()` and not a third
      * hand-written condition.
+     *
+     * ⚠️ AND IN PERSON ONLY (042): a session made up from its recording is
+     * attendance in the student's own record and earns no points.
      *
      * ⚠️ AND EXCUSED COUNTS AS ATTENDED, as everywhere else in this interface.
      * Only `absent` fails.

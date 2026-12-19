@@ -122,6 +122,7 @@ it('counts the four states across every workspace the child studies in', functio
         ->assertJsonPath('data.late', 1)
         ->assertJsonPath('data.absent', 2)
         ->assertJsonPath('data.excused', 2)
+        ->assertJsonPath('data.made_up', 0)
         ->assertJsonPath('data.total', 10)
         // ⚠️ ٨٠ لا ٧٥: العذرُ يُحتسَبُ حضوراً، والغيابُ وحدَه ينقص.
         ->assertJsonPath('data.rate_pct', 80);

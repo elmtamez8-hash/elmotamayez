@@ -8,6 +8,8 @@ import { TextField } from "@/components/ui/Field";
 import { EmptyState } from "@/components/ui/states/EmptyState";
 import { attendance, type AttendanceRow } from "@/lib/class-sessions";
 import { userMessage } from "@/lib/errors";
+import { formatSessionDay, formatSessionTime } from "@/lib/session-format";
+import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 
 /**
  * The register.
@@ -86,6 +88,7 @@ export function AttendanceSheet({
   /** Present only where remarks may be written — the teacher's session page. */
   sessionUuid?: string;
 }) {
+  const zone = useViewerTimeZone();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -100,12 +103,12 @@ export function AttendanceSheet({
     );
   }
 
-  const mark = async (uuid: string, status: string) => {
+  const mark = async (uuid: string, status: string, reason: string) => {
     setBusy(uuid);
     setError("");
 
     try {
-      await attendance.override(uuid, status, "تحضير يدوي من المدرّس");
+      await attendance.override(uuid, status, reason);
       onChanged?.();
     } catch (err: unknown) {
       setError(userMessage(err));
@@ -161,16 +164,27 @@ export function AttendanceSheet({
                 {row.student?.name ?? "طالب"}
               </p>
               <p className="text-xs text-ink-muted">
-                مدة البقاء <bdi>{Math.floor(row.stay_seconds / 60)}</bdi> دقيقة
-                {row.recording_watched_at !== null && " · شاهد التسجيل لاحقاً"}
+                {/* Made up from the recording or the file (spec 042): the minutes
+                    in the room and «شاهد لاحقاً» would contradict the badge. */}
+                {row.made_up_at !== null ? (
+                  <>
+                    عُوّضت {formatSessionDay(row.made_up_at, zone)} ·{" "}
+                    {formatSessionTime(row.made_up_at, zone)}
+                  </>
+                ) : (
+                  <>
+                    مدة البقاء <bdi>{Math.floor(row.stay_seconds / 60)}</bdi> دقيقة
+                    {row.recording_watched_at !== null && " · شاهد التسجيل لاحقاً"}
+                  </>
+                )}
               </p>
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               <Badge tone={STATUS_TONE[row.status] ?? "neutral"}>{row.status_label}</Badge>
 
-              {/* The automatic verdict, whenever a person overrode it. */}
-              {row.was_overridden && row.auto_status_label !== null && (
+              {/* The automatic verdict, whenever a person or a make-up changed it. */}
+              {(row.was_overridden || row.made_up_at !== null) && row.auto_status_label !== null && (
                 <Badge tone="neutral">آلياً: {row.auto_status_label}</Badge>
               )}
 
@@ -191,14 +205,26 @@ export function AttendanceSheet({
                 </Button>
               )}
 
-              {canOverride && row.status !== "present" && (
+              {canOverride && (row.status !== "present" || row.made_up_at !== null) && (
                 <Button
                   size="sm"
                   variant="secondary"
                   loading={busy === row.uuid}
-                  onClick={() => void mark(row.uuid, "present")}
+                  onClick={() => void mark(row.uuid, "present", "تحضير يدوي من المدرّس")}
                 >
                   تحضير يدوي
+                </Button>
+              )}
+
+              {/* The teacher's word beats the make-up, and stays (042 · FR-010). */}
+              {canOverride && row.made_up_at !== null && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={busy === row.uuid}
+                  onClick={() => void mark(row.uuid, "absent", "لم يعتمد المدرّس التعويض بالتسجيل أو الملف")}
+                >
+                  إعادة إلى غائب
                 </Button>
               )}
             </div>
