@@ -33,17 +33,27 @@ abstract class TestCase extends BaseTestCase
      */
     protected function setUpTraits()
     {
-        if (in_array(RefreshDatabase::class, class_uses_recursive(static::class), true)
-            && DB::getDriverName() === 'mysql') {
-            $connection = DB::connection();
-            $connection->statement("SET SESSION sql_mode = CONCAT(@@sql_mode, ',ANSI_QUOTES')");
-            $connection->setQueryGrammar(new MySqlWithSqliteSpelling($connection));
-
-            if (RefreshDatabaseState::$migrated) {
-                $connection->statement('ALTER TABLE workspaces AUTO_INCREMENT = 1');
-            }
+        if (DB::getDriverName() !== 'mysql'
+            || ! in_array(RefreshDatabase::class, class_uses_recursive(static::class), true)) {
+            return parent::setUpTraits();
         }
 
-        return parent::setUpTraits();
+        // In the config, not `SET SESSION`: `migrate:fresh` reconnects half-way.
+        // The list is Laravel's own strict one plus ANSI_QUOTES.
+        config(['database.connections.mysql.modes' => [
+            'ONLY_FULL_GROUP_BY', 'STRICT_TRANS_TABLES', 'NO_ZERO_IN_DATE', 'NO_ZERO_DATE',
+            'ERROR_FOR_DIVISION_BY_ZERO', 'NO_ENGINE_SUBSTITUTION', 'ANSI_QUOTES',
+        ]]);
+        DB::purge();
+
+        if (RefreshDatabaseState::$migrated) {
+            DB::statement('ALTER TABLE workspaces AUTO_INCREMENT = 1');
+        }
+
+        $uses = parent::setUpTraits();
+
+        DB::connection()->setQueryGrammar(new MySqlWithSqliteSpelling(DB::connection()));
+
+        return $uses;
     }
 }
