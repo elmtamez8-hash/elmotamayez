@@ -106,13 +106,9 @@ test.describe("الوصول إلى الحصص", () => {
 
     // The list opens on today; the seeded hour is three days out.
     await page.getByRole("button", { name: "القادمة" }).click();
-    await expect(page.getByText(/لا حصص|حصة تجريبية/).first()).toBeVisible();
-
-    const card = page.getByRole("link", { name: /حصة تجريبية/ }).first();
-
-    test.skip((await card.count()) === 0, "لا حصص مبذورة — أعد تنفيذ migrate:fresh --seed.");
-
-    await card.click();
+    // Waits for the row, never for «either»: today's empty sentence is still on
+    // screen while the list reloads.
+    await page.getByRole("link", { name: /حصة تجريبية/ }).first().click();
 
     await expect(page).toHaveURL(/\/manage\/sessions\/[0-9a-f-]+$/);
     await expect(page.getByRole("heading", { name: "كشف الحضور" })).toBeVisible();

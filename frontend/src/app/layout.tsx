@@ -142,6 +142,9 @@ export default async function RootLayout({
            * in both directions, with no second definition to keep in step.
            */
           toastOptions={{
+            // Sonner paints the second line #3f3f3f whatever the theme: dark grey on
+            // our dark surface. `!` because its stylesheet is unlayered.
+            classNames: { description: "text-ink-muted!" },
             closeButtonAriaLabel: "إغلاق التنبيه",
             style: {
               background: "var(--color-surface-raised)",
