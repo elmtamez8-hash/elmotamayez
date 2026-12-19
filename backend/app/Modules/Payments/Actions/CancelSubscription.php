@@ -197,7 +197,7 @@ class CancelSubscription extends Action
             | and that is not an error: there is nothing to give back.
             */
             if ($captured !== null) {
-                $this->reverse->handle($captured, $reason, $refund['refund_minor'] ?? null);
+                $this->reverse->handle($captured, $reason, $refund['refund_minor']);
             }
         });
 
