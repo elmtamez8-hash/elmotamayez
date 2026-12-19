@@ -57,7 +57,7 @@ import {
   type IconProps,
 } from "@/components/icons";
 import { P, can } from "@/lib/permissions";
-import { dashboardAudience, type DashboardAudience } from "@/lib/dashboard-audience";
+import { dashboardAudience, isOfficerOnly, type DashboardAudience } from "@/lib/dashboard-audience";
 import { teachesOnPlatform } from "@/lib/teaches-on-platform";
 import type { User } from "@/lib/types";
 
@@ -190,6 +190,17 @@ export type NavItem = {
    * `ListLeaderboardScopes` — وهنا كانَ نصفُه مكتوباً بالفعل.
    */
   labels?: Partial<Record<DashboardAudience, string>>;
+  /**
+   * Offered to {@link isOfficerOnly} too — platform staff who teach nowhere.
+   * Every `platformNav` entry is; the rest say so.
+   *
+   * ⚠️ A `/manage/*` ENTRY CARRIES IT BECAUSE `/admin` HAS NO SCREEN FOR IT, and
+   * that was measured (2026-12-19): with no workspace these lists read the whole
+   * platform, so hiding them would take the only view of it. The others answer
+   * 403, are always empty, or have their screen in `/admin` (courses, exams,
+   * plans, rewards, articles, members).
+   */
+  officer?: boolean;
 };
 
 export const mainNav: NavItem[] = [
@@ -205,7 +216,7 @@ export const mainNav: NavItem[] = [
   // what the teacher answered and why, and a way to take back an ask still
   // waiting. Without an entry the answer lived only in a notification.
   { href: "/private-sessions", label: "حصصي الخاصة", Icon: SessionsIcon, audience: ["student"] },
-  { href: "/manage/sessions", label: "حصصي", Icon: SessionsIcon, permission: P.sessionsManage },
+  { href: "/manage/sessions", label: "حصصي", Icon: SessionsIcon, permission: P.sessionsManage, officer: true },
   // ⚠️ ITS OWN ENTRY, BECAUSE A SURFACE NOTHING LINKS TO IS A SURFACE NOBODY HAS.
   // The queue has a deadline running on every row — a screen reachable only by
   // typing its address is one whose requests expire unanswered, and the student
@@ -261,23 +272,24 @@ export const mainNav: NavItem[] = [
   // The teacher's own question library. Separate from /exams, which is the
   // student's list of what they may sit: one question here serves three exams
   // there, and collapsing them would make the bank look like a fourth exam.
-  { href: "/manage/bank", label: "بنك الأسئلة", Icon: QuestionBankIcon, permission: P.bankView },
+  { href: "/manage/bank", label: "بنك الأسئلة", Icon: QuestionBankIcon, permission: P.bankView, officer: true },
   // ⚠️ The analysis needs its own entry, not a tab inside the bank. It answers a
   // different question — "which of these is failing my students" rather than
   // "what do I have" — and a screen reachable only from another screen is a
   // screen nobody opens.
-  { href: "/manage/analytics/questions", label: "تحليل الأسئلة", Icon: ItemAnalysisIcon, permission: P.analyticsView },
+  { href: "/manage/analytics/questions", label: "تحليل الأسئلة", Icon: ItemAnalysisIcon, permission: P.analyticsView, officer: true },
   // ⚠️ WITH ITS COUNT, and the count is the whole reason the entry earns a
   // place. A paper waiting to be marked is a student waiting for a result they
   // were told was coming — and unlike every other screen here, nothing else in
   // the product tells the teacher it is there. A link with no number is one they
   // remember to open on the days they were already going to.
-  { href: "/manage/grading", label: "لوحة التصحيح", Icon: GradingIcon, permission: P.gradingPerform, badge: "grading" },
+  { href: "/manage/grading", label: "لوحة التصحيح", Icon: GradingIcon, permission: P.gradingPerform, badge: "grading", officer: true },
   // Extra time and extra days for one student (FR-053). Beside the board because
   // it changes what the board is marking against — and its own entry, never a
   // tab there: the board is gated on `grading.perform`, this on its own name.
   {
     href: "/manage/accommodations",
+    officer: true,
     label: "ترتيبات خاصة",
     Icon: ClockIcon,
     permission: P.accommodationsManage,
@@ -287,11 +299,11 @@ export const mainNav: NavItem[] = [
   // whose meaning flipped with the reader's permission is the shape that made a
   // student's sidebar offer them the exam builder.
   { href: "/assignments", label: "واجباتي", Icon: AssignmentIcon, audience: ["student"] },
-  { href: "/manage/assignments", label: "الواجبات", Icon: AssignmentIcon, permission: P.assignmentsManage },
+  { href: "/manage/assignments", label: "الواجبات", Icon: AssignmentIcon, permission: P.assignmentsManage, officer: true },
   // ⚠️ ITS OWN ENTRY, not a tab inside the session calendar. It answers a
   // question about the WHOLE course — what earns the next class — and a screen
   // reachable only from one session reads as a setting on that session.
-  { href: "/manage/unlock-rules", label: "شرط فتح الحصة", Icon: LockIcon, permission: P.unlockRulesManage },
+  { href: "/manage/unlock-rules", label: "شرط فتح الحصة", Icon: LockIcon, permission: P.unlockRulesManage, officer: true },
   /*
    * Spec 009. Three entries for the student, and none of them folded into
    * another screen.
@@ -328,6 +340,7 @@ export const mainNav: NavItem[] = [
   { href: "/report-cards", label: "كشف التقديرات", Icon: ProgressIcon, audience: ["student", "guardian"] },
   {
     href: "/manage/grading-schemes",
+    officer: true,
     label: "أوزان التقدير",
     Icon: ProgressIcon,
     permission: P.reviewsPeriodicManage,
@@ -339,6 +352,7 @@ export const mainNav: NavItem[] = [
    */
   {
     href: "/manage/announcements",
+    officer: true,
     label: "الإعلانات",
     Icon: BellIcon,
     permission: P.announcementsManage,
@@ -394,9 +408,10 @@ export const mainNav: NavItem[] = [
    * «متجر الكتب» is one name in both places, and it says which of the two shops
    * this is: the other sells nothing and takes coins.
    */
-  { href: "/manage/store", label: "متجر الكتب", Icon: StoreIcon, permission: P.storeItemsManage },
+  { href: "/manage/store", label: "متجر الكتب", Icon: StoreIcon, permission: P.storeItemsManage, officer: true },
   {
     href: "/manage/store/shipments",
+    officer: true,
     label: "الشحنات",
     Icon: ShipmentIcon,
     permission: P.storeShipmentsManage,
@@ -438,6 +453,7 @@ export const mainNav: NavItem[] = [
   { href: "/certificates", label: "شهاداتي", Icon: CertificateIcon, audience: ["student"] },
   {
     href: "/manage/certificates",
+    officer: true,
     label: "شهادات الطلاب",
     Icon: CertificateIcon,
     permission: P.certificatesViewAll,
@@ -477,8 +493,8 @@ export const mainNav: NavItem[] = [
    * they authorised answer. `ListConversations` returns an empty list to anyone
    * with neither, which is a screen that says so rather than a link that 403s.
    */
-  { href: "/messages", label: "الرسائل", Icon: MessagesIcon },
-  { href: "/notifications", label: "الإشعارات", Icon: BellIcon },
+  { href: "/messages", label: "الرسائل", Icon: MessagesIcon, officer: true },
+  { href: "/notifications", label: "الإشعارات", Icon: BellIcon, officer: true },
   /*
    * Spec 030 — and the label reads from both sides now. A guardian manages
    * «المرتبطون»; a student reads who follows THEM, which is a different sentence
@@ -509,7 +525,7 @@ export const mainNav: NavItem[] = [
    * It shipped that way for a session, and neither `tsc --noEmit` nor vitest can
    * see it, because neither builds routes.
    */
-  { href: "/settings/privacy", label: "خصوصيّتي", Icon: ShieldIcon },
+  { href: "/settings/privacy", label: "خصوصيّتي", Icon: ShieldIcon, officer: true },
 ];
 
 export const adminNav: NavItem[] = [
@@ -580,7 +596,7 @@ export const adminNav: NavItem[] = [
   // CO-TEACHER too, who opened this and read «لا تملك صلاحية لهذا الإجراء». The
   // server's rule is ownership, and `roles.manage` is the owner's alone.
   { href: "/teaching/offboarding", label: "إنهاء النشاط", Icon: ShieldIcon, permission: P.rolesManage },
-  { href: "/settings", label: "الإعدادات", Icon: SettingsIcon },
+  { href: "/settings", label: "الإعدادات", Icon: SettingsIcon, officer: true },
 ];
 
 /*
@@ -767,11 +783,13 @@ export function allowedNav(items: NavItem[], user: User | null): NavItem[] {
    | ينحرفُ عنها.
    */
   const who = dashboardAudience(user);
+  const officer = isOfficerOnly(user);
 
   return items
     .filter(
       (item) =>
         can(user, item.permission)
+        && (!officer || item.officer === true || platformNav.includes(item))
         && (item.audience === undefined || item.audience.includes(who))
         && (item.needsTeacherProfile !== true || user?.teacher_profile_uuid != null)
         && (item.needsWorkspace !== true || teachesOnPlatform(user))
@@ -783,6 +801,24 @@ export function allowedNav(items: NavItem[], user: User | null): NavItem[] {
 
       return named === undefined ? item : { ...item, label: named };
     });
+}
+
+/**
+ * A screen the menu has and this officer's does not. The address bar used to
+ * open it: an officer holds every permission, so `refusedBy()` never refuses.
+ *
+ * ⚠️ OFFICERS ONLY. A teacher who types `/shop` still gets the (empty) page, as
+ * before. `/dashboard` stays open — it is what forwards an officer to `/admin` —
+ * and a path no entry covers (`/sessions/{uuid}/room`) stays open too.
+ */
+export function refusedToOfficer(pathname: string, user: User | null): boolean {
+  if (!isOfficerOnly(user) || pathname === "/dashboard") return false;
+
+  const entry = allNav
+    .filter(({ href }) => pathname === href || pathname.startsWith(`${href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+
+  return entry !== undefined && allowedNav([entry], user).length === 0;
 }
 
 /**
