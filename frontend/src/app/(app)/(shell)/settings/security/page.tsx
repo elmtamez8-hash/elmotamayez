@@ -195,6 +195,15 @@ function TwoFactorSection() {
 
   useEffect(load, [load]);
 
+  // `/admin` sends an officer with no second factor here (`EnsureFilamentAccess`).
+  const [fromAdmin, setFromAdmin] = useState(false);
+
+  useEffect(() => {
+    setFromAdmin(
+      new URLSearchParams(window.location.search).get("from") === "admin",
+    );
+  }, []);
+
   const run = async (
     action: Exclude<typeof busy, null>,
     work: () => Promise<void>,
@@ -269,6 +278,14 @@ function TwoFactorSection() {
       {error !== "" && (
         <div className="mt-4">
           <Alert tone="danger" title={error} />
+        </div>
+      )}
+
+      {fromAdmin && !state.enabled && (
+        <div className="mt-4">
+          <Alert tone="warning" title="لوحة الإدارة تحتاج التحقق بخطوتين">
+            فعّله من هنا، ثم افتح لوحة الإدارة مرة أخرى.
+          </Alert>
         </div>
       )}
 

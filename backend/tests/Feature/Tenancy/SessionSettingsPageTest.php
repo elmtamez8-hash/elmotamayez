@@ -216,6 +216,7 @@ it('is registered on the panel and not only written to a file', function (): voi
     | which it does not. This asserts the consequence rather than the line.
     */
     actAsPlatformAdmin();
+    $this->confirmTwoFactor(auth()->user());
 
     $this->get('/admin/session-settings')->assertOk();
 });

@@ -418,7 +418,7 @@ it('refuses the finance officer who owns a workspace — the screen, its count, 
     $listed = School::factory()->withStages('preparatory')->create();
     $ids = reviewGroupIds();
 
-    $officer = makePlatformStaff(Roles::FINANCE_ADMIN, $this->homeOwner);
+    $officer = $this->confirmTwoFactor(makePlatformStaff(Roles::FINANCE_ADMIN, $this->homeOwner));
     $this->actingAs($officer);
     app()->forgetInstance(WorkspaceContext::class);
     $this->setCurrentWorkspace($this->home, $officer);

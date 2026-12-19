@@ -44,4 +44,15 @@ class UserFactory extends Factory
             'is_super_admin' => true,
         ]);
     }
+
+    /** A confirmed second factor — `/admin` and `/horizon` are closed without one. */
+    public function withTwoFactor(): static
+    {
+        return $this->afterCreating(function (User $user): void {
+            $user->securitySettings()->create([
+                'app_authentication_secret' => 'JBSWY3DPEHPK3PXP',
+                'two_factor_confirmed_at' => now(),
+            ]);
+        });
+    }
 }

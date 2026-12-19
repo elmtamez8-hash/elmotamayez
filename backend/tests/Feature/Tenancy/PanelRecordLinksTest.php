@@ -321,7 +321,7 @@ it('opens the workspace page for a super admin, naming the team and never a stud
 });
 
 it('shows no relation manager and no workspace page to platform staff who own a workspace', function (string $role): void {
-    panelLinksAs(makePlatformStaff($role, $this->homeOwner), $this->home);
+    panelLinksAs($this->confirmTwoFactor(makePlatformStaff($role, $this->homeOwner)), $this->home);
 
     foreach ([UserOrdersRelationManager::class, UserEnrollmentsRelationManager::class, UserSubscriptionsRelationManager::class] as $manager) {
         expect($manager::canViewForRecord($this->awayStudent, EditUser::class))->toBeFalse();

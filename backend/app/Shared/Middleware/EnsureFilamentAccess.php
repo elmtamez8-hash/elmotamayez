@@ -38,6 +38,13 @@ class EnsureFilamentAccess
             abort(403, 'You are not authorized to access the admin panel.');
         }
 
+        // Enrolment has one screen, the product's own — Filament's set-up page
+        // would save a secret without `two_factor_confirmed_at`, and the API
+        // sign-in would go on accepting the password alone. Signing out stays open.
+        if ($user->mustSetUpTwoFactorForPanel() && ! $request->routeIs('filament.*.auth.logout')) {
+            return redirect()->away(config('cms.site_url').'/settings/security?from=admin');
+        }
+
         return $next($request);
     }
 }

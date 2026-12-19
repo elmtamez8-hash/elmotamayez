@@ -20,7 +20,7 @@ use Filament\Facades\Filament;
 
 function passwordChangeAdmin(): User
 {
-    $admin = User::factory()->create(['password' => 'old-password']);
+    $admin = User::factory()->withTwoFactor()->create(['password' => 'old-password']);
     $admin->forceFill(['is_super_admin' => true])->save();
 
     return $admin;

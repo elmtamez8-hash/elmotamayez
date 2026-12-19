@@ -17,11 +17,11 @@ use App\Modules\Analytics\Filament\Widgets\TopTeachersWidget;
 use App\Modules\Analytics\Filament\Widgets\TrustPulseWidget;
 use App\Modules\Analytics\Filament\Widgets\ViolationsWidget;
 use App\Modules\Identity\Http\Middleware\TouchPanelSession;
+use App\Modules\Identity\Support\ConfirmedAppAuthentication;
 use App\Modules\Identity\Support\TwoFactorCodes;
 use App\Modules\Tenancy\Support\PlatformSettings;
 use App\Shared\Middleware\EnsureCurrentWorkspace;
 use App\Shared\Middleware\EnsureFilamentAccess;
-use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -76,7 +76,7 @@ class AdminPanelProvider extends PanelProvider
             ->multiFactorAuthentication([
                 // The API's window (`TwoFactorCodes::WINDOW`), so one code means
                 // the same thing at both doors — security scan 2026-10-10, F5.
-                AppAuthentication::make()->recoverable()->codeWindow(TwoFactorCodes::WINDOW),
+                ConfirmedAppAuthentication::make()->recoverable()->codeWindow(TwoFactorCodes::WINDOW),
             ])
             /*
             | The product is «المتميز», and the panel said «EduPlatform» — the

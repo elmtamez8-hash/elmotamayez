@@ -134,4 +134,15 @@ trait WithWorkspace
 
         return app(EnrollStudent::class)->handle($course, $student, $source);
     }
+
+    /** `/admin` is closed without one; for accounts a factory did not build. */
+    protected function confirmTwoFactor(User $user): User
+    {
+        $user->securitySettings()->updateOrCreate([], [
+            'app_authentication_secret' => 'JBSWY3DPEHPK3PXP',
+            'two_factor_confirmed_at' => now(),
+        ]);
+
+        return $user->unsetRelation('securitySettings');
+    }
 }
