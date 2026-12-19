@@ -28,6 +28,7 @@ use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\Order;
 use App\Modules\Payments\Models\PaymentTransaction;
 use App\Modules\Tenancy\Models\Workspace;
+use App\Shared\Support\CountedNoun;
 use App\Shared\Support\WorkspaceContext;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
@@ -581,7 +582,7 @@ it('draws the same pulse numbers from one query per table', function (): void {
             TeacherProfile::query()->withoutWorkspaceScope()->where('approval_status', 'approved')->count().' معتمَدون'],
         [number_format(Course::query()->withoutWorkspaceScope()->count()),
             Course::query()->withoutWorkspaceScope()->where('status', 'published')->count().' منشورة'],
-        [number_format((clone $sessions)->where('status', 'completed')->count()), $upcoming.' حصّة قادمة'],
+        [number_format((clone $sessions)->where('status', 'completed')->count()), CountedNoun::of($upcoming, ['one' => 'حصّة واحدة قادمة', 'two' => 'حصّتان قادمتان', 'few' => 'حصص قادمة', 'many' => 'حصّة قادمة', 'other' => 'حصّة قادمة'])],
     ])
         // Not vacuous: each part differs from its whole and from zero.
         ->and($pulse[1][1])->toBe('2 معتمَدون')
@@ -592,13 +593,13 @@ it('draws the same pulse numbers from one query per table', function (): void {
         ->and($pulse[3][0])->toBe('2');
 
     expect($trust)->toBe([
-        ['4.50 / 5', 'من 4 تقييماً'],
-        ['3.50 / 5', 'من 2 انطباعاً'],
-        ['2', '4 شكوى تنتظر البتّ'],
+        ['4.50 / 5', 'من 4 تقييمات'],
+        ['3.50 / 5', 'من انطباعين'],
+        ['2', '4 شكاوى تنتظر البتّ'],
         ['2', 'حذفُ رسالةٍ أو منعُ كتابةٍ أو حظر'],
     ]);
 
-    expect(end($money))->toBe(['6 حصّة', '2 طالباً برصيد سالب']);
+    expect(end($money))->toBe(['6 حصص', 'طالبان برصيد سالب']);
 });
 
 it('reads each table behind the pulse widgets once', function (): void {

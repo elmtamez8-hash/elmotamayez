@@ -10,6 +10,7 @@ use App\Modules\Learning\Models\Enrollment;
 use App\Modules\Marketplace\Models\GradeLevel;
 use App\Modules\Marketplace\Models\Subject;
 use App\Modules\Marketplace\Models\TeacherProfile;
+use App\Shared\Support\CountedNoun;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -65,7 +66,7 @@ class TopTeachersWidget extends BaseWidget
                         : number_format((float) $state, 2).' / 5')
                     ->description(fn (TeacherProfile $record): string => $record->reviews_count === 0
                         ? 'لا تقييمات بعد'
-                        : $record->reviews_count.' تقييماً')
+                        : CountedNoun::of((int) $record->reviews_count, ['one' => 'تقييم واحد', 'two' => 'تقييمان', 'few' => 'تقييمات', 'many' => 'تقييماً', 'other' => 'تقييم']))
                     ->sortable(),
                 TextColumn::make('completed_sessions_count')->label('حصص مُسلَّمة')->sortable()->toggleable(),
                 TextColumn::make('approval_status')

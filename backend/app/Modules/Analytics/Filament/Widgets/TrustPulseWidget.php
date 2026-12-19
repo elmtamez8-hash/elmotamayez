@@ -9,6 +9,7 @@ use App\Modules\Community\Models\ModerationAction;
 use App\Modules\LiveSessions\Models\ClassSessionFeedback;
 use App\Modules\Marketplace\Models\Complaint;
 use App\Modules\Marketplace\Models\Review;
+use App\Shared\Support\CountedNoun;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -68,15 +69,15 @@ class TrustPulseWidget extends BaseWidget
 
         return [
             Stat::make('تقييم المدرّسين', $this->rating($reviewAverage))
-                ->description($reviewCount === 0 ? 'لا تقييمات بعد' : 'من '.number_format($reviewCount).' تقييماً')
+                ->description($reviewCount === 0 ? 'لا تقييمات بعد' : 'من '.CountedNoun::of($reviewCount, ['one' => 'تقييم واحد', 'two' => 'تقييمين', 'few' => 'تقييمات', 'many' => 'تقييماً', 'other' => 'تقييم']))
                 ->descriptionIcon(Heroicon::OutlinedStar)
                 ->color($reviewAverage === null ? 'gray' : ($reviewAverage >= 4 ? 'success' : 'warning')),
             Stat::make('رضا الحصص', $this->rating($feedbackAverage))
-                ->description($feedbackCount === 0 ? 'لا انطباعات بعد' : 'من '.number_format($feedbackCount).' انطباعاً')
+                ->description($feedbackCount === 0 ? 'لا انطباعات بعد' : 'من '.CountedNoun::of($feedbackCount, ['one' => 'انطباع واحد', 'two' => 'انطباعين', 'few' => 'انطباعات', 'many' => 'انطباعاً', 'other' => 'انطباع']))
                 ->descriptionIcon(Heroicon::OutlinedFaceSmile)
                 ->color($feedbackAverage === null ? 'gray' : ($feedbackAverage >= 4 ? 'success' : 'warning')),
             Stat::make('الشكاوى المؤكَّدة', number_format($confirmed))
-                ->description($open.' شكوى تنتظر البتّ')
+                ->description(CountedNoun::of($open, ['one' => 'شكوى واحدة تنتظر', 'two' => 'شكويان تنتظران', 'few' => 'شكاوى تنتظر', 'many' => 'شكوى تنتظر', 'other' => 'شكوى تنتظر']).' البتّ')
                 ->descriptionIcon(Heroicon::OutlinedFlag)
                 ->color($confirmed > 0 ? 'danger' : 'gray'),
             Stat::make('إجراءات الإشراف', number_format($moderation))

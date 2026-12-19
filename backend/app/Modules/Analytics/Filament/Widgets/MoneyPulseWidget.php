@@ -11,6 +11,7 @@ use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\CreditPurchase;
 use App\Modules\Payments\Models\PaymentTransaction;
 use App\Modules\Payments\Support\BillingSettings;
+use App\Shared\Support\CountedNoun;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -96,8 +97,10 @@ class MoneyPulseWidget extends BaseWidget
         $overdue = (int) ($arrears->owed ?? 0);
         $defaulters = (int) ($arrears->students ?? 0);
 
-        $stats[] = Stat::make('المتأخّرات', number_format(abs($overdue)).' حصّة')
-            ->description($defaulters.' طالباً برصيد سالب')
+        $stats[] = Stat::make('المتأخّرات', CountedNoun::of(abs($overdue), CountedNoun::SESSIONS + ['zero' => 'لا متأخّرات']))
+            ->description(CountedNoun::of($defaulters, [
+                'zero' => 'لا أحد', 'one' => 'طالب واحد', 'two' => 'طالبان', 'few' => 'طلاب', 'many' => 'طالباً', 'other' => 'طالب',
+            ]).' برصيد سالب')
             ->descriptionIcon(Heroicon::OutlinedExclamationTriangle)
             ->color($overdue < 0 ? 'danger' : 'gray');
 
