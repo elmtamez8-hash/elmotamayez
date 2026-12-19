@@ -51,3 +51,34 @@ export async function useIsolatedAccount(page: Page, testInfo: TestInfo): Promis
     localStorage.setItem("auth_token", value);
   }, token);
 }
+
+/**
+ * A guardian of this test's own: only a guardian may add a child on `/family`.
+ *
+ * Registered here rather than in `auth.setup.ts`: six more sign-ups there would
+ * pass `throttle:registration` (ten a minute), and one test needs one.
+ */
+export async function useNewGuardian(page: Page, testInfo: TestInfo): Promise<void> {
+  const stamp = `${testInfo.project.name}-${Date.now().toString(36)}`;
+
+  const response = await page.request.post("/api/v1/auth/register/parent", {
+    headers: { "Idempotency-Key": `e2e-parent-${stamp}` },
+    data: {
+      first_name: "وليّ",
+      last_name: "اختبار",
+      email: `e2e-parent-${stamp}@example.test`,
+      password: "e2e-password",
+      phone: `+9745${Date.now().toString().slice(-7)}`,
+      country: "QA",
+      terms_accepted: true,
+    },
+  });
+
+  expect(response.ok(), `no guardian (${response.status()}): ${await response.text()}`).toBeTruthy();
+
+  const { token } = (await response.json()) as { token: string };
+
+  await page.addInitScript((value) => {
+    localStorage.setItem("auth_token", value);
+  }, token);
+}

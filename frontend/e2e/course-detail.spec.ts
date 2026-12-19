@@ -10,7 +10,8 @@ import { test, expect } from "@playwright/test";
  */
 test.use({ storageState: { cookies: [], origins: [] } });
 
-const COURSE_URL = /\/courses\/[0-9a-f-]{36}(\?|$)/;
+// The slug since the public URL took one; excludes `/` and `?`, so not the list.
+const COURSE_URL = /\/courses\/[^/?]+(\?|$)/;
 
 test.describe("course detail", () => {
   test("a course card opens the course itself, in one click", async ({ page }) => {
@@ -74,7 +75,7 @@ test.describe("course detail", () => {
     const page = await context.newPage();
 
     await page.goto("/courses");
-    const href = await page.locator("article").first().locator("a").first().getAttribute("href");
+    const href = await page.locator('article a[href^="/courses/"]').first().getAttribute("href");
 
     expect(href).toMatch(COURSE_URL);
 
@@ -88,7 +89,7 @@ test.describe("course detail", () => {
 
   test("publishes no link into a lesson a visitor has not bought", async ({ page }) => {
     await page.goto("/courses");
-    const href = await page.locator("article").first().locator("a").first().getAttribute("href");
+    const href = await page.locator('article a[href^="/courses/"]').first().getAttribute("href");
     await page.goto(href!);
 
     // SC-004. The payload carries no lesson identifier, so there is nothing to

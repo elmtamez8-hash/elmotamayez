@@ -32,6 +32,9 @@ export default defineConfig({
     baseURL: process.env.BASE_URL ?? "http://localhost:3000",
     locale: "ar",
     timezoneId: "Asia/Qatar",
+    // Entrance fades caught half-way are what axe measured: a different set of
+    // «low contrast» nodes on every retry of one page.
+    contextOptions: { reducedMotion: "reduce" },
     trace: "on-first-retry",
   },
 

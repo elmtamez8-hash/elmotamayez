@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 import { useTeacherAccount } from "./teacher-account";
+import { navLink, openNav } from "./nav";
 
 /**
  * The routes into the credit screens, walked the way a person walks them.
@@ -19,14 +20,6 @@ import { useTeacherAccount } from "./teacher-account";
  * Runs signed in as the seeded student, so it needs the backend up and seeded.
  */
 
-async function openNav(page: Page): Promise<void> {
-  const width = page.viewportSize()?.width ?? 1440;
-
-  if (width < 768) {
-    await page.getByRole("button", { name: "فتح التنقّل" }).click();
-  }
-}
-
 /** Any currency on screen, in either script. */
 const MONEY = /ر\.ق|QAR|ريال/;
 
@@ -35,7 +28,7 @@ test.describe("الوصول إلى الأرصدة", () => {
     await page.goto("/dashboard");
     await openNav(page);
 
-    await page.getByRole("link", { name: "رصيدي" }).click();
+    await navLink(page, "رصيدي").click();
 
     await expect(page).toHaveURL(/\/billing$/);
     // Scoped to #main: the shell header renders the page title as an h1 too, so
@@ -70,7 +63,7 @@ test.describe("الوصول إلى الأرصدة", () => {
      */
     await page.goto("/dashboard");
     await openNav(page);
-    await page.getByRole("link", { name: "رصيدي" }).click();
+    await navLink(page, "رصيدي").click();
 
     // Whatever state the balances are in — some, none, or failed to load — a way
     // to buy must be on the page. This is the invariant that broke.
@@ -101,7 +94,7 @@ test.describe("الوصول إلى الأرصدة", () => {
     await page.goto("/dashboard");
     await openNav(page);
 
-    await page.getByRole("link", { name: "أرصدة الطلاب" }).click();
+    await navLink(page, "أرصدة الطلاب").click();
 
     await expect(page).toHaveURL(/\/manage\/billing\/students$/);
     await expect(
@@ -119,7 +112,7 @@ test.describe("الوصول إلى الأرصدة", () => {
     await page.goto("/dashboard");
     await openNav(page);
 
-    await page.getByRole("link", { name: "وضع الامتحانات" }).click();
+    await navLink(page, "وضع الامتحانات").click();
 
     await expect(page).toHaveURL(/\/manage\/billing\/exam-mode$/);
 

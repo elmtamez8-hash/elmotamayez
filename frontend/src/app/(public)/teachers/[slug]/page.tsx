@@ -149,23 +149,23 @@ function QuickStats({ items }: { items: ReturnType<typeof shownStats> }) {
   // sit under the masthead — as a rule of figures separated by dividers, which
   // is what a row of related numbers looks like when it is not four cards.
   return (
-    <dl className="grid grid-cols-2 gap-x-8 gap-y-5 sm:gap-x-12">
+    <ul className="grid grid-cols-2 gap-x-8 gap-y-5 sm:gap-x-12">
       {items.map(({ label, value, suffix, Icon }) => (
-        <div key={label} className="group flex items-center gap-3">
+        <li key={label} className="group flex items-center gap-3">
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary-ink transition duration-200 ease-out group-hover:bg-primary group-hover:text-white motion-reduce:transition-none">
             <Icon className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <dd className="text-3xl font-extrabold leading-none text-primary-ink">
+            <p className="text-3xl font-extrabold leading-none text-primary-ink">
               <bdi>
                 {value === null ? "—" : `${arabicNumber(value)}${suffix ?? ""}`}
               </bdi>
-            </dd>
-            <dt className="mt-1 text-xs text-ink-muted">{label}</dt>
+            </p>
+            <p className="mt-1 text-xs text-ink-muted">{label}</p>
           </div>
-        </div>
+        </li>
       ))}
-    </dl>
+    </ul>
   );
 }
 

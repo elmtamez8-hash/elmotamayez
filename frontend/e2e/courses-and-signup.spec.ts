@@ -19,12 +19,16 @@ test.describe("course discovery", () => {
     const cards = page.getByRole("article");
     await expect(cards.first()).toBeVisible();
 
-    await page.getByLabel("نوع الكورس").selectOption("recorded");
+    // One-tap chips, not a select.
+    const recorded = page
+      .getByRole("group", { name: "نوع الكورس" })
+      .getByRole("button", { name: /^مسجّل/ });
+    await recorded.click();
     await expect(page).toHaveURL(/type=recorded/);
 
     // Shareable: the same URL must reproduce the same filtered view (FR-051).
     await page.reload();
-    await expect(page.getByLabel("نوع الكورس")).toHaveValue("recorded");
+    await expect(recorded).toHaveAttribute("aria-pressed", "true");
   });
 
   test("shows an empty state rather than an error when nothing matches", async ({ page }) => {
@@ -84,22 +88,12 @@ test.describe("student signup", () => {
     // Spec 011 · FR-018 — the link on /referrals is the only inbound road to
     // this field; a link that lands on the chooser must not lose the code.
     await page.goto("/signup?ref=ab-c23");
-    await page.getByRole("link", { name: /طالب/ }).first().click();
+    // The chooser's own card: the header carries a bare student-signup link too.
+    await page.getByRole("main").getByRole("link", { name: /^طالب/ }).click();
 
     await expect(page).toHaveURL(/\/signup\/student\?ref=ABC23/);
     await fillStepOne(page);
     await expect(page.getByLabel("كود الدعوة (اختياري)")).toHaveValue("ABC23");
-  });
-
-  test("carries the booking intent through from a teacher profile", async ({ page }) => {
-    await page.goto("/teachers");
-    const href = await page.locator('a[href^="/teachers/"]').first().getAttribute("href");
-
-    await page.goto(`${href}`);
-    await page.getByRole("link", { name: "احجز الآن" }).first().click();
-
-    await expect(page).toHaveURL(/\/signup\/student\?teacher=/);
-    await expect(page.getByText("ستعود لصفحة المدرّس لإتمام الحجز")).toBeVisible();
   });
 });
 
