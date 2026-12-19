@@ -429,7 +429,6 @@ _Read before touching `docker/`, `scripts/`, Horizon, the scheduler, env and sec
 - A job that fails for good mails `HORIZON_NOTIFICATION_EMAIL` once per class per hour; a server that is DOWN alerts nobody without an external uptime check.
 - The deploy checks out the SHA CI tested, and rollback is `bash scripts/rollback.sh` — images only, never the code or the migrations.
 - `reverb` runs its own `:reverb` tag, moved only when what it reads changed — and that tag must never be pruned; a Meilisearch image bump is a new volume plus `search:rebuild-indexes`, once per tag.
-- The off-server backup's keys live in `docker/.backup.env`, never `docker/.env` (an `env_file` of the app containers); the passphrase is kept OFF the server, and `scripts/offsite-backup.sh drill` is what proves a copy restores.
 
 ### Testing (pest, vitest, Playwright) → [`docs/gotchas/testing.md`](docs/gotchas/testing.md)
 _Read before touching writing or debugging any test._

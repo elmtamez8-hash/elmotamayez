@@ -250,27 +250,6 @@ class DataProcessorSeeder extends Seeder
                 'erasure_capability' => ErasureCapability::Partial->value,
                 'is_active' => true,
             ],
-            [
-                // `scripts/offsite-backup.sh`. Partial: a copy already taken lapses on the bucket's 30-day rule.
-                'key' => 'r2_backup',
-                'name' => 'Cloudflare R2 (النسخ الاحتياطية)',
-                'purpose' => 'يحفظ نسخةً احتياطيةً يوميةً من بياناتنا خارج خادمنا، مشفّرةً بمفتاحٍ لا يملكه المزوّد، وتُحذف كلُّ نسخةٍ بعد نحو 30 يوماً.',
-                'processing_location' => self::VENDOR_ABROAD,
-                'categories' => [
-                    'student_name',
-                    'account_email',
-                    'contact_phone',
-                    'date_of_birth',
-                    'enrollment_record',
-                    'exam_attempt',
-                    'attendance_record',
-                    'payment_record',
-                    'chat_message',
-                    'auth_session',
-                ],
-                'erasure_capability' => ErasureCapability::Partial->value,
-                'is_active' => true,
-            ],
         ];
     }
 }

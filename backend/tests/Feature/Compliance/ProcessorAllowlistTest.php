@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Modules\Compliance\Enums\ErasureCapability;
 use App\Modules\Compliance\Models\DataCategory;
 use App\Modules\Compliance\Models\DataProcessor;
 use App\Modules\Media\Enums\MediaKind;
@@ -70,17 +69,6 @@ it('lists every external notification channel the container carries', function (
         expect($processor)->not->toBeNull("قناة «{$key}» تُرسل خارج المنصّة ولا سطرَ لها في سجلّ المعالِجين.")
             ->and($processor?->is_active)->toBeTrue();
     }
-});
-
-it('names the store the nightly backup is copied to', function (): void {
-    // From the script, not the seeder: a backup that leaves the server is every
-    // category at once, and it must not be promised as erasable on request.
-    expect((string) file_get_contents(base_path('../scripts/backup.sh')))->toContain('offsite-backup.sh push');
-
-    $processor = DataProcessor::query()->where('key', 'r2_backup')->first();
-
-    expect($processor?->is_active)->toBeTrue()
-        ->and($processor?->erasure_capability)->toBe(ErasureCapability::Partial);
 });
 
 it('sends a message only to the host the register describes', function (): void {
