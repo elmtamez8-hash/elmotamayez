@@ -99,7 +99,9 @@ class StudentPerformanceWidget extends BaseWidget
                     | عنه هذه القائمة.
                     */
                     ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? 'top') {
-                        'bottom' => $query->whereNotNull('exam_average')->orderBy('exam_average'),
+                        // ⚠️ NOT `whereNotNull('exam_average')`: a select alias in WHERE runs on
+                        // SQLite and is a 1054 on MySQL — this list was a 500 in production.
+                        'bottom' => $query->whereExists($this->gradedAttempts()->where('max_score', '>', 0))->orderBy('exam_average'),
                         default => $query->orderByDesc('exam_average'),
                     }),
                 SelectFilter::make('subject')
@@ -159,13 +161,19 @@ class StudentPerformanceWidget extends BaseWidget
             ]);
     }
 
-    /** @return Builder<User> */
-    private function students(): Builder
+    /** @return Builder<Attempt> */
+    private function gradedAttempts(): Builder
     {
-        $graded = Attempt::query()->withoutWorkspaceScope()
+        return Attempt::query()->withoutWorkspaceScope()
             ->whereColumn('exam_attempts.student_user_id', 'users.id')
             ->where('is_practice', false)
             ->whereNotNull('score');
+    }
+
+    /** @return Builder<User> */
+    private function students(): Builder
+    {
+        $graded = $this->gradedAttempts();
 
         return User::query()
             ->where('platform_role', 'student')
