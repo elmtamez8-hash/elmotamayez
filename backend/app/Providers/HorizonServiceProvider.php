@@ -61,4 +61,22 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
     {
         Gate::define('viewHorizon', fn (?User $user): bool => $user?->is_super_admin === true);
     }
+
+    /**
+     * ⚠️ HERE AND NOT IN THE GATE: `Gate::before` answers a super admin first,
+     * so a condition written in `viewHorizon` is never read for the only people
+     * it is about.
+     */
+    protected function authorization(): void
+    {
+        parent::authorization();
+
+        $allowed = Horizon::$authUsing;
+
+        Horizon::auth(function ($request) use ($allowed): bool {
+            $user = $request->user();
+
+            return $allowed($request) && ! ($user instanceof User && $user->mustSetUpTwoFactorForPanel());
+        });
+    }
 }

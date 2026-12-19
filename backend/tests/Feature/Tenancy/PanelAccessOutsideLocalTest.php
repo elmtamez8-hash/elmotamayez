@@ -27,7 +27,7 @@ use Filament\Models\Contracts\FilamentUser;
 it('يقبلُ مديرَ المنصّةِ على اللوحةِ خارجَ بيئةِ التطوير', function (): void {
     expect(config('app.env'))->not->toBe('local');
 
-    $admin = User::factory()->create();
+    $admin = User::factory()->withTwoFactor()->create();
     $admin->forceFill(['is_super_admin' => true])->save();
 
     $this->actingAs($admin)->get('/admin')->assertSuccessful();

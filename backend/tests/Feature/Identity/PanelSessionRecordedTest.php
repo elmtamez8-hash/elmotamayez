@@ -153,7 +153,7 @@ function panelRequest(AuthSession $session, string $method = 'get', string $uri 
 }
 
 it('moves last_active_at while the panel is in use, at most every few minutes', function (): void {
-    $admin = User::factory()->create(['is_super_admin' => true]);
+    $admin = User::factory()->withTwoFactor()->create(['is_super_admin' => true]);
     $session = panelSignIn($admin);
 
     $this->travel(6)->minutes();

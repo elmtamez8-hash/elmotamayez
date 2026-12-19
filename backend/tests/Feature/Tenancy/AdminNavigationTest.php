@@ -257,7 +257,7 @@ it('gives the finance officer who owns a workspace the money queues, platform-wi
 });
 
 it('shows the compliance officer neither the payments screen nor its count, although their workspace grants orders.view.all', function (): void {
-    navigationAs(makePlatformStaff(Roles::COMPLIANCE_OFFICER, $this->homeOwner), $this->home);
+    navigationAs($this->confirmTwoFactor(makePlatformStaff(Roles::COMPLIANCE_OFFICER, $this->homeOwner)), $this->home);
 
     // ⚠️ `ORDERS_VIEW_ALL` صلاحيّةُ مساحةٍ يحملُها هناك، ولم تعُدْ بابَ هذه الشاشة.
     expect(auth()->user()?->can(Permissions::ORDERS_VIEW_ALL))->toBeTrue()
@@ -285,7 +285,7 @@ it('shows the compliance officer neither the payments screen nor its count, alth
 });
 
 it('gives the finance officer who owns a workspace every workspace\'s orders, and the page opens', function (): void {
-    navigationAs(makePlatformStaff(Roles::FINANCE_ADMIN, $this->homeOwner), $this->home);
+    navigationAs($this->confirmTwoFactor(makePlatformStaff(Roles::FINANCE_ADMIN, $this->homeOwner)), $this->home);
 
     $away = Order::query()->withoutWorkspaceScope()->where('workspace_id', $this->away->getKey())->get();
     $home = Order::query()->withoutWorkspaceScope()->where('workspace_id', $this->home->getKey())->get();

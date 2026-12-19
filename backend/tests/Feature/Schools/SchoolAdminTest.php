@@ -119,7 +119,7 @@ it('refuses a platform officer who owns a workspace — every screen, manager, b
     $track = SchoolYearTrack::query()->where('slug', 'science')->firstOrFail();
     $year = SchoolYear::query()->findOrFail($track->school_year_id);
 
-    $officer = makePlatformStaff($role, $this->homeOwner);
+    $officer = $this->confirmTwoFactor(makePlatformStaff($role, $this->homeOwner));
     $this->actingAs($officer);
     app()->forgetInstance(WorkspaceContext::class);
     $this->setCurrentWorkspace($this->home, $officer);

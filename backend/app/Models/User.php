@@ -493,6 +493,19 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         return $this->securitySettings?->isConfirmed() ?? false;
     }
 
+    /**
+     * `/admin` and `/horizon` are closed to an account with no second factor.
+     *
+     * No grace period, unlike `TwoFactorMandate`: that deadline is only stamped
+     * on accounts that passed through an appointment, so an officer created any
+     * other way had none and was never asked. Local is exempt — the seeded
+     * officer has no authenticator app.
+     */
+    public function mustSetUpTwoFactorForPanel(): bool
+    {
+        return config('app.env') !== 'local' && ! $this->hasTwoFactorEnabled();
+    }
+
     /*
     |--------------------------------------------------------------------------
     | Filament app-authentication contract

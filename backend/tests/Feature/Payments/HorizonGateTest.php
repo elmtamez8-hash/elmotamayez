@@ -32,3 +32,9 @@ it('opens the queue dashboard to the platform and to nobody else', function (): 
         // And a guest, which is what the dashboard faces on the open internet.
         ->and(Gate::forUser(null)->allows('viewHorizon'))->toBeFalse();
 });
+
+it('asks the platform for its second factor at the dashboard itself', function (): void {
+    // Over HTTP, not through the gate: `Gate::before` lets a super admin past it.
+    $this->actingAs(User::factory()->superAdmin()->create())->get('/horizon')->assertForbidden();
+    $this->actingAs(User::factory()->superAdmin()->withTwoFactor()->create())->get('/horizon')->assertOk();
+});
