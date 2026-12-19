@@ -12,8 +12,6 @@ on:
     # ٠٠:٣٠ UTC، بعيداً عن `Time travel` (الاثنينَ ٠٣:٠٠).
     - cron: '30 0 * * *'
   workflow_dispatch:
-  push:
-    branches: [ci/nightly-mysql-e2e]
 
 permissions:
   contents: read
