@@ -9,6 +9,7 @@
 # كلمةُ مرورِ القاعدةِ تُدوَّرُ يوماً ما، وكلمةٌ منسوخةٌ هنا تجعلُ كلَّ نسخةٍ
 # بعدَها تفشلُ — بصمتٍ، لأنّ أحداً لا يقرأُ نجاحَ نسخةٍ احتياطيّة.
 set -euo pipefail
+umask 077
 
 cd "$(dirname "$0")/.."
 OUT=${BACKUP_DIR:-/srv/backups}
@@ -20,6 +21,7 @@ set -a; . docker/.env; set +a
 : "${DB_DATABASE:?DB_DATABASE مفقود في docker/.env}"
 
 mkdir -p "$OUT"
+chmod 700 "$OUT"
 
 DB_FILE="$OUT/db_${STAMP}.sql.gz"
 ST_FILE="$OUT/storage_${STAMP}.tgz"
@@ -39,6 +41,9 @@ docker run --rm \
   -v elmotamayez_storage:/data:ro \
   -v "$OUT":/out \
   alpine tar czf "/out/$(basename "$ST_FILE")" -C /data . 2>/dev/null
+
+# بياناتُ الطلابِ لمديرِ الخادمِ وحدَه. و`umask` لا يكفي: أرشيفُ المرفوعاتِ تكتبُه حاوية.
+chmod 600 "$OUT"/db_*.sql.gz "$OUT"/storage_*.tgz
 
 # ⚠️ فحصٌ لا زينة. نسخةٌ لا تُقرَأُ ليست نسخة: تفريغٌ فاشلٌ يُنتِجُ ملفّاً
 # بحجمِ صفرٍ أو gzip مقطوعاً، ويبقى في المُجلَّدِ شهراً يبدو كنسخةٍ سليمة.
