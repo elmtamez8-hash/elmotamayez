@@ -291,7 +291,7 @@ describe('the backfill of rows stored in UTC', function (): void {
         $four = json_decode((string) DB::table('teacher_applications')->where('id', $applicationId)->value('step_data'), true)['step_4'];
 
         expect($four['timezone'])->toBe('Africa/Cairo')
-            ->and($four['availability'])->toBe([['day_of_week' => 2, 'start_time' => '17:00:00', 'end_time' => '18:00:00']])
+            ->and($four['availability'])->toEqual([['day_of_week' => 2, 'start_time' => '17:00:00', 'end_time' => '18:00:00']])
             ->and($four['hourly_rate'])->toBe('100.00');
     });
 });

@@ -35,6 +35,8 @@ use Illuminate\Support\Facades\DB;
  */
 function indexColumnsOn(string $table): array
 {
+    sqliteOnly('reads SQLite pragmas');
+
     $out = [];
 
     foreach (DB::select("pragma index_list('".$table."')") as $index) {
@@ -57,6 +59,8 @@ function indexColumnsOn(string $table): array
 
 it('never indexes one column list twice on one table', function (): void {
     $duplicates = [];
+
+    sqliteOnly('reads sqlite_master');
 
     foreach (DB::select("select name from sqlite_master where type = 'table'") as $row) {
         $table = (string) $row->name;

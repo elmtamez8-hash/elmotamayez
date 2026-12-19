@@ -137,7 +137,7 @@ it('puts the credits on that teacher and no other when the grant is approved', f
         // The other teacher's course is the control: a balance is per course, and
         // nothing about a grant is portable between them.
         ->and(creditsOn($this->student, $this->courseB))->toBe(0)
-        ->and(CreditLot::query()->withoutWorkspaceScope()->sum('credits_remaining'))->toBe(8);
+        ->and((int) CreditLot::query()->withoutWorkspaceScope()->sum('credits_remaining'))->toBe(8);
 });
 
 // ── T014 · FR-005 ──────────────────────────────────────────────────────────

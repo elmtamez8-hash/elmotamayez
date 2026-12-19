@@ -236,12 +236,14 @@ it('opens the lesson page for a seat holder even in a sequential course', functi
     $this->course->update(['is_sequential' => true]);
 
     // Something unfinished in front of it, so the sequence would refuse.
+    // `order` is unsigned: make room rather than write −1, which MySQL rejects.
+    $this->recording->forceFill(['order' => 1])->save();
     Lesson::factory()->create([
         'workspace_id' => $this->workspace->getKey(),
         'course_id' => $this->course->getKey(),
         'section_id' => $this->recording->section_id,
         'chapter_id' => $this->recording->chapter_id,
-        'order' => $this->recording->order - 1,
+        'order' => 0,
         'type' => 'video',
         'status' => 'published',
     ]);

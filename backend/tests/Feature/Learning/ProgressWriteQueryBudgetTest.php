@@ -216,7 +216,7 @@ it('keeps one audit row per reset lesson, stamped with that row\'s workspace and
         ->and($history->pluck('lesson_progress_id')->sort()->values()->all())->toBe($rows->modelKeys())
         ->and($history->pluck('workspace_id')->unique()->all())->toBe([$this->workspace->id])
         ->and($history->pluck('event')->unique()->all())->toBe(['reset'])
-        ->and($history->first()->payload)->toBe(['reset_at' => now()->toIso8601String(), 'scope' => 'course'])
+        ->and($history->first()->payload)->toEqual(['reset_at' => now()->toIso8601String(), 'scope' => 'course'])
         ->and($history->first()->created_at?->equalTo(now()))->toBeTrue();
 
     expect($enrollment->refresh()->status)->toBe('active');

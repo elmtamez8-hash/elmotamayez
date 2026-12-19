@@ -1990,6 +1990,8 @@ function runFakedQueuedListener(string $listener): int
  */
 function sqlitePlansOn(string $table, callable $act): array
 {
+    sqliteOnly('reads SQLite query plans');
+
     $queries = [];
     $listening = true;
 
@@ -2008,4 +2010,12 @@ function sqlitePlansOn(string $table, callable $act): array
         fn (object $row): string => (string) $row->detail,
         DB::select('EXPLAIN QUERY PLAN '.$query[0], $query[1]),
     )), $queries);
+}
+
+/** Skip on the nightly MySQL run: the test reads SQLite's catalogue, or runs DDL that commits its own transaction there. */
+function sqliteOnly(string $why): void
+{
+    if (DB::getDriverName() !== 'sqlite') {
+        test()->markTestSkipped('SQLite only: '.$why);
+    }
 }

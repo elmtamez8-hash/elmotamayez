@@ -66,7 +66,7 @@ it('drops the memo after flush()', function (): void {
     PlatformSettings::set('store.commission_bps', 1500);
     expect(PlatformSettings::get('store.commission_bps'))->toBe(1500);
 
-    PlatformSetting::query()->whereKey('store.commission_bps')->update(['value' => 2500]);
+    PlatformSetting::query()->whereKey('store.commission_bps')->update(['value' => '2500']);
     PlatformSettings::flush();
 
     expect(PlatformSettings::get('store.commission_bps'))->toBe(2500);
@@ -83,7 +83,7 @@ it('does not carry a value across a queue job or request boundary', function ():
     expect(PlatformSettings::get('store.commission_bps'))->toBe(1500);
 
     // What `PlatformSettings::set()` does in the panel's process.
-    PlatformSetting::query()->whereKey('store.commission_bps')->update(['value' => 2500]);
+    PlatformSetting::query()->whereKey('store.commission_bps')->update(['value' => '2500']);
     Cache::forget('platform_settings:store.commission_bps');
 
     // What the queue worker does before every job.

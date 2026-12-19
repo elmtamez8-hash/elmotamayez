@@ -48,6 +48,8 @@ function wholeDatabaseText(): string
 {
     $text = '';
 
+    sqliteOnly('reads sqlite_master');
+
     foreach (DB::select("SELECT name FROM sqlite_master WHERE type = 'table'") as $table) {
         $name = (string) $table->name;
 
