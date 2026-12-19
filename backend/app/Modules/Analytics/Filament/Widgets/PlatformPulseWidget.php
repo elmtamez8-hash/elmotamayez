@@ -10,6 +10,7 @@ use App\Modules\Courses\Models\Course;
 use App\Modules\Learning\Models\Enrollment;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\Marketplace\Models\TeacherProfile;
+use App\Shared\Support\CountedNoun;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -89,7 +90,9 @@ class PlatformPulseWidget extends BaseWidget
                 ->descriptionIcon(Heroicon::OutlinedBookOpen)
                 ->color('info'),
             Stat::make('الحصص المُسلَّمة', number_format($delivered))
-                ->description($upcoming.' حصّة قادمة')
+                ->description(CountedNoun::of($upcoming, [
+                    'one' => 'حصّة واحدة قادمة', 'two' => 'حصّتان قادمتان', 'few' => 'حصص قادمة', 'many' => 'حصّة قادمة', 'other' => 'حصّة قادمة',
+                ]))
                 ->descriptionIcon(Heroicon::OutlinedVideoCamera)
                 ->color('warning'),
         ];

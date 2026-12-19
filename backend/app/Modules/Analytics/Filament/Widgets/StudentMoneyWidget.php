@@ -10,6 +10,7 @@ use App\Modules\Analytics\Support\Money;
 use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\Order;
 use App\Modules\Payments\Models\PaymentTransaction;
+use App\Shared\Support\CountedNoun;
 use App\Shared\Support\Countries;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Indicator;
@@ -65,7 +66,7 @@ class StudentMoneyWidget extends BaseWidget
                 TextColumn::make('owed_credits')
                     ->label('الرصيد السالب')
                     ->badge()
-                    ->formatStateUsing(fn (mixed $state): string => (int) $state === 0 ? '—' : number_format(abs((int) $state)).' حصّة')
+                    ->formatStateUsing(fn (mixed $state): string => (int) $state === 0 ? '—' : CountedNoun::of(abs((int) $state), CountedNoun::SESSIONS))
                     ->color(fn (mixed $state): string => (int) $state < 0 ? 'danger' : 'gray')
                     ->sortable(),
                 TextColumn::make('overdue_since')

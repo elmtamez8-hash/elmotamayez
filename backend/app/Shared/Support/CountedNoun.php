@@ -49,6 +49,19 @@ final class CountedNoun
     ];
 
     /**
+     * «حصّة» وحدَها في بطاقةٍ أو خليّة — المثنّى مرفوعٌ لأنّها لا تتبعُ فعلاً.
+     *
+     * @var array{one: string, two: string, few: string, many: string, other: string}
+     */
+    public const SESSIONS = [
+        'one' => 'حصّة واحدة',
+        'two' => 'حصّتان',
+        'few' => 'حصص',
+        'many' => 'حصّة',
+        'other' => 'حصّة',
+    ];
+
+    /**
      * @param  array{one: string, two: string, few: string, many: string, other: string, zero?: string}  $forms
      */
     public static function of(int $count, array $forms): string
