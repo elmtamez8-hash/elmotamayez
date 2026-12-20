@@ -477,7 +477,7 @@ services:
   #   docker volume rm elmotamayez_meili-data
   # ⚠️ ترقيةٌ قادمةٌ تُغيِّرُ اسمَ المجلّدِ مع الوسم، فالعلامةُ تُطلِقُ إعادةَ البناء.
   meilisearch:
-    image: getmeili/meilisearch:v1.54.0
+    image: getmeili/meilisearch:v1.60.2
     restart: unless-stopped
     logging: *logging
     environment:
@@ -492,7 +492,7 @@ services:
       retries: 3
       start_period: 20s
     volumes:
-      - meili-data-1-54:/meili_data
+      - meili-data-1-60:/meili_data
     networks: [elmotamayez]
 
 networks:
@@ -505,7 +505,9 @@ volumes:
   # بياناتُ v1.6.2 — لا يستعملُها شيء، وتبقى معرَّفةً كي لا يراها compose غريبة
   # وليجدَها التراجعُ. انظر ملاحظةَ `meilisearch` أعلاه.
   meili-data:
+  # بياناتُ v1.54.0 — باقيةٌ للتراجعِ ولا يقرؤها شيء.
   meili-data-1-54:
+  meili-data-1-60:
   storage:
   certbot-www:
   certbot-conf:
