@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LegalDraft } from "@/components/marketplace/LegalDraft";
+import { LegalDocument } from "@/components/marketplace/LegalDocument";
 import { DocumentIcon } from "@/components/icons";
 import { freezeLimitsHint } from "@/lib/class-sessions";
 import {
@@ -18,21 +18,26 @@ import {
   twoFactorSentence,
 } from "@/lib/legal-terms";
 import { platformIdentity } from "@/lib/platform";
+import { publicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "الشروط والأحكام",
-  // noindex while the text is a draft under legal review — and absent from
-  // `sitemap.ts` for the same reason. Both flip in the change that approves it.
-  robots: { index: false },
-};
+// Canonical and `og:url` on the bare path — see `publicPageMetadata()`.
+export function generateMetadata(): Promise<Metadata> {
+  return publicPageMetadata({
+    path: "/terms",
+    title: "الشروط والأحكام",
+    description: "القواعد التي تحكم استخدام المنصّة للطلاب وأولياء الأمور والمدرّسين.",
+    image: "/marketplace/banner-terms.webp",
+  });
+}
 
 /**
- * The terms, as a DRAFT that describes what the code enforces today.
+ * The terms, approved by the owner for publication on 2026-12-20.
  *
- * ⚠️ EVERY SENTENCE BELOW IS A RULE SOMETHING IN `backend/` ENFORCES, and the
- * file references live in the pull request that wrote them, not on the page. A
- * clause added here with nothing behind it is a promise the product breaks —
- * write the code first, or leave the clause out.
+ * ⚠️ A SENTENCE THAT SAYS WHAT THE PLATFORM DOES IS A RULE `backend/` ENFORCES.
+ * A clause that promises a mechanism nothing has is a promise the product
+ * breaks. The exceptions are the ones a PERSON keeps, and they are worded that
+ * way: a late teacher's claim is reviewed by the administration, and the ban on
+ * dealing outside the platform is acted on by it — no code does either.
  *
  * ⚠️ AND NO OPERATIONAL NUMBER IS WRITTEN IN THIS FILE (2026-09-27, the
  * pre-launch audit). Every one is a `platform_settings` row an operator edits
@@ -78,13 +83,13 @@ export default async function TermsPage() {
   const review = reviewSentence(terms.reviewMinSessions, terms.reviewPeriodDays);
 
   return (
-    <LegalDraft
+    <LegalDocument
       current="terms"
       icon={DocumentIcon}
       image="/marketplace/banner-terms.webp"
       title="الشروط والأحكام"
       summary="القواعد التي تحكم استخدام المنصة للطلاب وأولياء الأمور والمدرّسين."
-      updatedAt="27 سبتمبر 2026"
+      updatedAt="20 ديسمبر 2026"
       platformName={identity.name}
       supportWhatsapp={identity.supportWhatsapp}
       legalName={identity.legalName}
@@ -92,17 +97,26 @@ export default async function TermsPage() {
       contactEmail={identity.contactEmail}
     >
       <p>
-        باستخدامك المنصّة توافق على هذه الشروط. نقصد بـ«أنت» صاحبَ الحساب، أو وليَّ أمرِه إن كان
-        قاصراً (أقل من 18 سنة). الأرقام المذكورة هنا هي الإعدادات المعمول بها حالياً، وقد تعدّلها
-        إدارة المنصّة.
+        باستخدامك المنصّة توافق على هذه الشروط وعلى «سياسة الاسترجاع» و«سياسة الخصوصية». نقصد بـ«أنت»
+        صاحبَ الحساب، أو وليَّ أمرِه إن كان قاصراً (أقل من 18 سنة). والأرقام المذكورة هنا هي المعمول بها
+        حالياً، وقد تعدّلها إدارة المنصّة.
       </p>
 
-      <h2>دور المنصّة ودور المدرّس</h2>
+      <h2>صفة المنصّة</h2>
+      <p>
+        تعمل منصّة <bdi>{identity.name}</bdi> كوسيط تقني يربط بين الطلاب والمدرّسين المستقلّين، ولا
+        تُعدّ المنصّة مؤسسةً تعليمية مانحة للشهادات الأكاديمية المعتمدة، كما لا يترتّب على استخدامها
+        علاقة عمل مباشرة بين المنصّة والمدرّسين.
+      </p>
       <ul>
-        <li>المنصّة تربطك بمدرّسين مستقلّين. كل مدرّس يعدّ محتوى كورساته بنفسه ويحدّد سعرها.</li>
-        <li>أسعار باقات الحصص والاشتراكات تحدّدها المنصّة. والمدرّس يطلب تغيير سعر اشتراكه، والمنصّة توافق أو ترفض.</li>
+        <li>يعدّ كل مدرّس محتوى كورساته بنفسه ويحدّد سعرها، وهو المسؤول عن صحّته العلمية.</li>
+        <li>
+          تحدّد المنصّة أسعار باقات الحصص والاشتراكات. وللمدرّس أن يطلب تغيير سعر اشتراكه، وللمنصّة أن
+          توافق أو ترفض.
+        </li>
         <li>مراجعة المدفوعات والموافقة عليها من عمل فريق المالية في المنصّة، لا المدرّس.</li>
-        <li>يُحاسَب المدرّس عن كل مقعدٍ في حصةٍ قدّمها فعلاً، والمنصّة هي من تصرف له مستحقاته.</li>
+        <li>يُحاسَب المدرّس عن كل مقعدٍ في حصةٍ قدّمها فعلاً، والمنصّة هي التي تصرف له مستحقاته.</li>
+        <li>شهادة إتمام الكورس تُثبت إتمامه على المنصّة فحسب، وليست مؤهّلاً دراسياً معتمداً.</li>
       </ul>
 
       <h2>حسابك</h2>
@@ -153,7 +167,16 @@ export default async function TermsPage() {
           عذره قبل انتهاء الحصة، أو أخرجه المدرّس منها، أو كان قد طلب تغيير الموعد قبل مهلة الإلغاء ولم
           يُجَب طلبه في وقتها، أو قُدِّم موعد الحصة بعد أن فاتت مهلة إلغائها.
         </li>
+        <li>يمكنك طلب تأجيل الحصة إلى موعد آخر، ويسري التأجيل إذا وافق عليه المدرّس.</li>
         <li>إذا ألغى المدرّس الحصة، أو لم يحضر، أو لم يقدّمها، لا يُخصم منك شيء وتعود الحصة إلى رصيدك.</li>
+        <li>
+          إذا تأخّر المدرّس عن موعد الحصة أكثر من 10 دقائق، أو تغيّب عنها، فلك أن تختار بين استرداد كامل
+          قيمة الحصة وحصةٍ تعويضية مجانية، على النحو المبيّن في «سياسة الاسترجاع».
+        </li>
+        <li>
+          تُحتسب الحصص التي يلغيها المدرّس، والشكاوى التي تثبت عليه، في «درجة الثقة» الظاهرة في صفحته
+          فتُخفّضها.
+        </li>
         {correction && <li>{correction}</li>}
       </ul>
 
@@ -196,7 +219,7 @@ export default async function TermsPage() {
         <li>
           إلغاء الاشتراك تتولّاه المنصّة، ويُغلق الوصول ويُردّ لك الجزء غير المستعمل منه فقط: في
           اشتراك المدّة بنسبة الأيام المتبقّية منه، وفي اشتراك عدد الحصص بعدد الحصص التي لم تُقدَّم لك
-          بعد. أما الحصص التي قُدِّمت لك فلا يُردّ ثمنها. وإن كنت قد اشتريت تجديداً، يبدأ التجديد من
+          بعد. أما الحصص التي قُدِّمت لك فلا يُردّ ثمنها، إلا في حالة تأخّر المدرّس المبيّنة أعلاه. وإن كنت قد اشتريت تجديداً، يبدأ التجديد من
           يوم الإلغاء.
         </li>
       </ul>
@@ -212,9 +235,37 @@ export default async function TermsPage() {
         <li>عدد محاولات كل اختبار يحدّده المدرّس، ولا يمكن تجاوزه. والتدريب لا يُحسب من المحاولات.</li>
       </ul>
 
+      <h2>الالتزام بالمنهج والآداب العامة</h2>
+      <ul>
+        <li>يلتزم المدرّس بتقديم المحتوى العلمي المتّفق عليه باحترافية، وفي المواعيد المعلنة.</li>
+        <li>
+          يلتزم الجميع، مدرّسين وطلاباً وأولياء أمور، بالاحترام المتبادل والآداب العامة في الحصص
+          والمحادثات. ويُحظر السبّ والتحرّش والتنمّر ونشر ما يخالف القانون أو الآداب.
+        </li>
+        <li>للمنصّة أن تُخفي المحتوى المخالف، وأن توقف حساب من يخالف هذه الالتزامات.</li>
+      </ul>
+
+      <h2>حظر التعامل خارج المنصّة</h2>
+      <ul>
+        <li>
+          يُحظر تماماً على المدرّس والطالب ووليّ أمره تبادلُ أرقام الهواتف أو حسابات التواصل الشخصي، أو
+          الاتفاقُ على حصص مدفوعة خارج المنصّة.
+        </li>
+        <li>للمنصّة عند ثبوت المخالفة أن توقف حساب المخالف فوراً.</li>
+        <li>
+          وإذا كان المخالف مدرّساً، فللمنصّة كذلك أن تصادر مستحقاته المعلّقة لديها تعويضاً عن الإخلال
+          بالعقد، في الحدود التي يجيزها القانون.
+        </li>
+        <li>لا يشمل هذا الحظر التواصلَ مع دعم المنصّة عبر قنواته المعلنة.</li>
+      </ul>
+
       <h2>الحصص المباشرة وتسجيلاتها</h2>
       <ul>
-        <li>كل حصة مباشرة تُسجَّل تلقائياً. كاميرا الطالب وميكروفونه مغلقان عند دخوله حتى يفتحهما بنفسه.</li>
+        <li>
+          تُسجَّل كل حصة مباشرة تلقائياً. وتحتفظ المنصّة بحق هذا التسجيل لأغراض الجودة وحلّ النزاعات،
+          ولإتاحة الحصة لطلابها، مع الحفاظ على خصوصية البيانات وفق «سياسة الخصوصية».
+        </li>
+        <li>كاميرا الطالب وميكروفونه مغلقان عند دخوله حتى يفتحهما بنفسه.</li>
         <li>للمدرّس أن يكتم صوت طالب، وأن يُنزل الأيدي المرفوعة، وأن يقفل النقاش في محادثة الحصة.</li>
         <li>
           وللمدرّس أن «يُخرج» طالباً من الحصة: ينقطع عنه البثّ وتُقفل عليه الكتابة في محادثة تلك الحصة
@@ -240,15 +291,17 @@ export default async function TermsPage() {
       <p>{offboardingSentence(terms.offboardingNoticeDays)}</p>
 
       <h2>تغيير هذه الشروط</h2>
+      <p>للمنصّة أن تعدّل هذه الشروط، ويُنشر التعديل في هذه الصفحة مع تاريخ آخر تحديث.</p>
       <p>
         لـ«شروط الدفع المؤجَّل» ولـ«سياسة الخصوصية» رقمُ نسخة. حين ننشر نسخةً جديدة نطلب موافقتك عليها
         من جديد في صفحة الدفع، ويتوقّف الدفع المؤجَّل حتى توافق. ولا يمنعك ذلك من الدخول إلى حسابك.
       </p>
 
-      <h2>القانون الحاكم</h2>
+      <h2>القانون الواجب التطبيق</h2>
       <p>
-        تخضع هذه الشروط للقوانين المعمول بها في جمهورية مصر العربية ودولة قطر، بحسب محلّ إقامة المستخدم.
+        تخضع هذه الشروط والأحكام وتُفسَّر وفقاً لقوانين جمهورية مصر العربية، وتختصّ المحاكم المصرية
+        بالفصل في أي نزاع ينشأ عنها.
       </p>
-    </LegalDraft>
+    </LegalDocument>
   );
 }

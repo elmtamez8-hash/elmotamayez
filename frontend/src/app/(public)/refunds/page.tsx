@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LegalDraft } from "@/components/marketplace/LegalDraft";
+import { LegalDocument } from "@/components/marketplace/LegalDocument";
 import { RefundIcon } from "@/components/icons";
 import {
   attendanceBar,
@@ -8,21 +8,30 @@ import {
   storeRefundSentence,
 } from "@/lib/legal-terms";
 import { platformIdentity } from "@/lib/platform";
+import { publicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "سياسة الاسترجاع",
-  // noindex while the text is a draft — see `terms/page.tsx` and `sitemap.ts`.
-  robots: { index: false },
-};
+// Canonical and `og:url` on the bare path — see `publicPageMetadata()`.
+export function generateMetadata(): Promise<Metadata> {
+  return publicPageMetadata({
+    path: "/refunds",
+    title: "سياسة الاسترجاع",
+    description: "متى يحقّ لك استرداد قيمة حصة أو كورس، وكيف تُقدَّم الطلبات.",
+    image: "/marketplace/banner-refunds.webp",
+  });
+}
 
 /**
- * The refund policy, as a DRAFT of what the code does today.
+ * The refund policy, approved by the owner for publication on 2026-12-20.
  *
  * ⚠️ THERE IS NO AUTOMATIC REFUND ANYWHERE IN THIS PRODUCT, and the page says so
  * first. Every reversal is a platform officer's button in `/admin` that RECORDS
  * money returned outside the platform — `ManualTransferProvider::supportsRefund()`
  * is false. The one flow a buyer starts themselves is the store's, and it ends
  * in `refund_due` until an officer marks the transfer made.
+ *
+ * ⚠️ THE «10 دقائق» CLAUSE IS KEPT BY A PERSON. Nothing measures a late teacher:
+ * a session they arrived late to and then taught is charged like any other, so
+ * the page says the student reports it and the administration reviews it.
  *
  * ⚠️ AND NO PROCESSING TIME IS PROMISED, because nothing enforces one.
  *
@@ -39,13 +48,13 @@ export default async function RefundsPage() {
   const storeRefund = storeRefundSentence(terms.storeRefundWindowHours);
 
   return (
-    <LegalDraft
+    <LegalDocument
       current="refunds"
       icon={RefundIcon}
       image="/marketplace/banner-refunds.webp"
       title="سياسة الاسترجاع"
       summary="متى يحقّ لك استرداد قيمة حصة أو كورس، وكيف تُقدَّم الطلبات."
-      updatedAt="27 سبتمبر 2026"
+      updatedAt="20 ديسمبر 2026"
       platformName={identity.name}
       supportWhatsapp={identity.supportWhatsapp}
       legalName={identity.legalName}
@@ -53,9 +62,10 @@ export default async function RefundsPage() {
       contactEmail={identity.contactEmail}
     >
       <p>
-        الدفع على المنصّة حالياً بالتحويل، فالاسترداد كذلك: تراجع إدارة المنصّة كل حالةٍ بنفسها، وتردّ
-        المبلغ بتحويلٍ إليك، ثم تسجّله على طلبك. لا يوجد استردادٌ تلقائيّ. الأرقام المذكورة هنا هي
-        الإعدادات المعمول بها حالياً.
+        توضّح هذه السياسة متى يحقّ لك استرداد ما دفعته، وهي جزء من «الشروط والأحكام». الدفع على المنصّة
+        حالياً بالتحويل، فالاسترداد كذلك: تراجع إدارة المنصّة كل حالةٍ بنفسها، وتردّ المبلغ بتحويلٍ
+        إليك، ثم تسجّله على طلبك. ولا يوجد استردادٌ ماليّ تلقائيّ. والأرقام المذكورة هنا هي المعمول بها
+        حالياً.
       </p>
 
       <h2>كيف تطلب استرداداً</h2>
@@ -64,18 +74,35 @@ export default async function RefundsPage() {
         مشترياتك، بالشروط المذكورة أدناه.
       </p>
 
-      <h2>الحصص التي لا تُخصم أصلاً</h2>
-      <p>في هذه الحالات لا يُخصم شيء، أو تعود الحصة إلى رصيدك دون أن تطلب:</p>
+      <h2>إلغاء الطالب للحصة</h2>
       <ul>
-        {freeWindow && <li>{`ألغيت الحجز قبل موعد الحصة بما لا يقلّ عن ${freeWindow}.`}</li>}
-        <li>ألغى المدرّس الحصة، أو لم يحضر، أو لم يقدّمها.</li>
-        <li>قبل المدرّس عذرك قبل انتهاء الحصة، أو أخرجك منها.</li>
-        <li>صُحّح حضورك إلى «معذور» بعد الخصم، فتعود الحصة إلى رصيدك.</li>
+        {freeWindow && (
+          <li>{`يحقّ لك إلغاء الحصة مجاناً قبل موعدها بما لا يقلّ عن ${freeWindow}، فتعود إلى رصيدك.`}</li>
+        )}
+        <li>ولك بدلاً من الإلغاء أن تطلب تأجيلها إلى موعد آخر، ويسري التأجيل إذا وافق عليه المدرّس.</li>
+        <li>
+          عند الإلغاء المتأخر، أو الغياب دون عذر{bar && `، أو حضور أقل من ${bar}`}، تُحتسب الحصة
+          مكتملة ولا يُستردّ مبلغها.
+        </li>
+        <li>
+          لا تُخصم الحصة إذا قبل المدرّس عذرك قبل انتهائها، أو أخرجك منها. وإذا صُحّح حضورك إلى «معذور»
+          بعد الخصم، تعود الحصة إلى رصيدك.
+        </li>
       </ul>
-      <p>
-        أما الغياب دون عذر، أو الإلغاء المتأخر{bar && `، أو حضور أقل من ${bar}`}، فتُخصم فيه
-        الحصة.
-      </p>
+
+      <h2>إلغاء المدرّس أو غيابه أو تأخّره</h2>
+      <ul>
+        <li>إذا ألغى المدرّس الحصة، أو لم يحضر، أو لم يقدّمها، تعود الحصة إلى رصيدك دون أن تطلب.</li>
+        <li>
+          إذا تأخّر المدرّس عن موعد الحصة أكثر من 10 دقائق، أو تغيّب عنها، فلك أن تختار أحد أمرين:
+          استرداد كامل قيمة الحصة، أو حصة تعويضية مجانية.
+        </li>
+        <li>
+          في حالة التأخّر أبلغ الدعم باسم الكورس وموعد الحصة، فتراجع الإدارة سجلّ الحصة. وإذا ثبت
+          التأخّر نُفّذ اختيارك فوراً، حتى لو كانت الحصة قد خُصمت.
+        </li>
+        <li>تُحتسب الحصص التي يلغيها المدرّس، والشكاوى التي تثبت عليه، في «درجة الثقة» فتُخفّضها.</li>
+      </ul>
 
       <h2>الكورسات</h2>
       <p>
@@ -102,7 +129,7 @@ export default async function RefundsPage() {
           يُردّ لك الجزء غير المستعمل من الاشتراك فقط: في اشتراك المدّة بنسبة الأيام المتبقّية منه،
           وفي اشتراك عدد الحصص بعدد الحصص التي لم تُقدَّم لك بعد.
         </li>
-        <li>الحصص التي قُدِّمت لك لا يُردّ ثمنها.</li>
+        <li>الحصص التي قُدِّمت لك لا يُردّ ثمنها، إلا في حالة تأخّر المدرّس المبيّنة أعلاه.</li>
         <li>إن كنت قد اشتريت تجديداً، يبدأ التجديد من يوم الإلغاء.</li>
         <li>لا يتجدّد أي اشتراك تلقائياً، فلا حاجة لإلغاء شيءٍ إن لم تُرد مدّةً أخرى.</li>
       </ul>
@@ -113,6 +140,12 @@ export default async function RefundsPage() {
         <li>إن نفد المخزون بعد دفعك، يصير طلبك مستحقَّ الردّ تلقائياً ونُبلغك بذلك.</li>
         <li>يبقى الطلب «مستحقّ الردّ» حتى تحوّل إليك الإدارةُ المبلغ فعلاً، ثم يُغلق.</li>
       </ul>
-    </LegalDraft>
+
+      <h2>القانون الواجب التطبيق</h2>
+      <p>
+        تخضع هذه السياسة وتُفسَّر وفقاً لقوانين جمهورية مصر العربية، وتختصّ المحاكم المصرية بالفصل في أي
+        نزاع ينشأ عنها.
+      </p>
+    </LegalDocument>
   );
 }
