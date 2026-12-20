@@ -21,6 +21,7 @@ import { store, type StoreItem, type StorePurchase } from "@/lib/store";
 import { api } from "@/lib/api";
 import { SelectField } from "@/components/ui/Field";
 import type { Enrollment } from "@/lib/types";
+import { useNewest } from "@/lib/use-newest";
 
 /** The note after a purchase, which carries the way to pay. */
 const PURCHASED = "purchased";
@@ -90,6 +91,7 @@ export default function StorePage() {
       .catch(() => setTeachers([]));
   }, []);
 
+  const newest = useNewest();
   useEffect(() => {
     if (!teacherUuid) {
       setCatalogue([]);
@@ -97,11 +99,10 @@ export default function StorePage() {
       return;
     }
 
-    store
-      .catalogue(teacherUuid)
+    newest(store.catalogue(teacherUuid))
       .then((res) => setCatalogue(res.data ?? []))
       .catch(() => setCatalogue([]));
-  }, [teacherUuid]);
+  }, [teacherUuid, newest]);
 
   async function open(purchase: StorePurchase) {
     setProblem(null);

@@ -19,6 +19,7 @@ import { difficultyLabel, counted, NOUNS } from "@/lib/labels";
 import { practice, type PracticeFilterOptions } from "@/lib/practice";
 import { studyRooms, type StudyRoom } from "@/lib/study-rooms";
 import { arabicNumber } from "@/lib/numerals";
+import { useNewest } from "@/lib/use-newest";
 
 /**
  * Open a study room, or go back into one (spec 012 · US3).
@@ -62,16 +63,16 @@ export default function StudyRoomsPage() {
   }, []);
 
   // Concepts belong to ONE bank, so a second teacher offers a different list.
+  const newest = useNewest();
   useEffect(() => {
     if (teacher === "") return;
 
     setConcept("");
 
-    practice
-      .filters(teacher)
+    newest(practice.filters(teacher))
       .then((response) => setOptions(response.data))
       .catch((cause: unknown) => setError(userMessage(cause)));
-  }, [teacher]);
+  }, [teacher, newest]);
 
   const open = async () => {
     setCreating(true);

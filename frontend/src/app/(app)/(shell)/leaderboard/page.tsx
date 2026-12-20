@@ -18,6 +18,7 @@ import {
   type LeaderboardScopeOption,
 } from "@/lib/gamification";
 import { arabicNumber } from "@/lib/numerals";
+import { useNewest } from "@/lib/use-newest";
 
 /**
  * Where the student stands, among people at their own level (FR-023).
@@ -88,6 +89,7 @@ export default function LeaderboardPage() {
    */
   const forStudentsOnly = scopes !== null && scopes.length === 0;
 
+  const newest = useNewest();
   const load = useCallback(() => {
     // The picker has to land first. Fired before it, the board request is a 403
     // for every teacher — and the answer to a teacher is a screen, not a refusal.
@@ -104,12 +106,11 @@ export default function LeaderboardPage() {
     setLoading(true);
     setError(null);
 
-    gamification
-      .leaderboard(scope, period)
+    newest(gamification.leaderboard(scope, period))
       .then(setBoard)
       .catch((cause) => setError(userMessage(cause)))
       .finally(() => setLoading(false));
-  }, [scope, period, scopes]);
+  }, [scope, period, scopes, newest]);
 
   useEffect(load, [load]);
 
