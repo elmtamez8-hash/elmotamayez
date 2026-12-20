@@ -334,7 +334,7 @@ services:
       backend: { condition: service_started }
 
   nginx:
-    image: nginx:1.31.6-alpine
+    image: nginx:1.31.11-alpine
     restart: unless-stopped
     logging: *logging
     # ⚠️ `/nginx-health` مسارٌ يردُّه nginx بنفسِه ولا يمرُّ بخادمٍ خلفيّ — انظر
@@ -400,7 +400,7 @@ services:
   # صورةُ nginx لأنّها على الخادمِ أصلاً وفيها `tar` و`find` من BusyBox، وroot لأنّ
   # المجلّدَ يُنشَأُ ملكَ root؛ وnginx يقرؤه للقراءةِ فقط، فالملفّاتُ `a+rX`.
   next-static-archive:
-    image: nginx:1.31.6-alpine
+    image: nginx:1.31.11-alpine
     profiles: ["deploy"]
     user: root
     entrypoint: ["sh", "-c"]

@@ -1,4 +1,4 @@
-FROM node:24.21.0-alpine AS builder
+FROM node:24.24.0-alpine AS builder
 
 WORKDIR /app
 
@@ -44,7 +44,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # الصورةَ — والمُشغِّلُ ينسخُ `standalone` و`static` وحدَهما.
 RUN --mount=type=cache,target=/app/.next/cache npm run build
 
-FROM node:24.21.0-alpine AS runner
+FROM node:24.24.0-alpine AS runner
 
 WORKDIR /app
 
