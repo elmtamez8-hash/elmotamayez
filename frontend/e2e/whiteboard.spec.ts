@@ -203,10 +203,11 @@ test.describe("الصفحات", () => {
 
 test.describe("الاستعادة من الجهاز", () => {
   /*
-  | ⚠️ THE NETWORK IS CUT, NOT ROUTED. A save held by `page.route()` is let through
-  | by Playwright when the page goes away, so the server got the drawing and the
-  | (identical) draft was rightly discarded — measured with a probe. Offline blocks
-  | every request, the last-chance send on close included, so the device draft is
+  | ⚠️ THE NETWORK IS CUT, AND THE PAGE'S `fetch` WITH IT. A save held by
+  | `page.route()` is let through by Playwright when the page goes away, and the
+  | last-chance send on close is `keepalive`: it outlives the page, and the offline
+  | emulation with it, so about one run in four the server got the drawing and the
+  | (identical) draft was rightly discarded. Refused in the page, the device draft is
   | the only copy. The new tab carries the old tab's id, as a reload of the same
   | tab would, so it keeps the edit lock and the restored page can be saved.
   */
@@ -214,13 +215,15 @@ test.describe("الاستعادة من الجهاز", () => {
     const board = await createBoard(request, "استعادة");
     await openBoard(page, board);
 
+    // The drawing surface is a chunk of its own: offline before it arrives, it never does.
+    await expect(page.locator("canvas.interactive")).toBeVisible({ timeout: 30_000 });
     await context.setOffline(true);
+    await page.evaluate(() => {
+      window.fetch = () => Promise.reject(new TypeError("offline"));
+    });
     await drawRectangle(page);
     await page.waitForTimeout(3000); // the device draft is written within two seconds
     const tab = await page.evaluate(() => sessionStorage.getItem("whiteboard.tab"));
-    // Left while still offline: closing the tab outright let the last-chance send race
-    // the end of the emulation, and now and then the drawing reached the server.
-    await page.goto("about:blank");
     await page.close();
     await context.setOffline(false);
 
