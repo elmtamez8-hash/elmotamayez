@@ -59,7 +59,7 @@
 
 **Independent Test**: تصحيح يدوي ثم مشاهدة، والعكس.
 
-- [ ] T022 [US3] `LS/Actions/OverrideAttendance.php`: قراءة الصف من جديد داخل المعاملة وكتابة `status` صراحة (R11)
+- [x] T022 [US3] `LS/Actions/OverrideAttendance.php`: قراءة الصف من جديد داخل المعاملة، ومهلة 48 ساعة من التعويض لإعادته إلى «غائب» وحدها (R11)
 - [ ] T023 [US3] `backend/tests/Feature/LiveSessions/MakeUpAttendanceTest.php`: ق9 · ق18 · ق19
 
 ## Phase 6: User Story 5 — الطالبة تعرف ما يلزمها (P2) · الدفعة ب
