@@ -140,6 +140,7 @@ class ManageSessionSettings extends Page
             'required_stay_ratio' => (float) PlatformSettings::get('sessions.required_stay_ratio', 0.5),
             'teacher_required_stay_ratio' => (float) PlatformSettings::get('sessions.teacher_required_stay_ratio', 0.8),
             'attendance_edit_window_hours' => $settings->attendanceEditWindowHours(),
+            'make_up_days' => $settings->makeUpDays(),
             'join_window_minutes' => $settings->joinWindowMinutes(),
             'ticket_ttl_minutes' => $settings->ticketTtlMinutes(),
             'presence_interval_seconds' => $settings->presenceIntervalSeconds(),

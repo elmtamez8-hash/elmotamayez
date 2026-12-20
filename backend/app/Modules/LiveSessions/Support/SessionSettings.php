@@ -124,7 +124,12 @@ class SessionSettings
         }
 
         return ($session->recording_published_at ?? $session->ends_at)->copy()
-            ->addDays((int) PlatformSettings::get('sessions.make_up_days', 7));
+            ->addDays($this->makeUpDays());
+    }
+
+    public function makeUpDays(): int
+    {
+        return (int) PlatformSettings::get('sessions.make_up_days', 7);
     }
 
     public function reportDelayMinutes(): int
