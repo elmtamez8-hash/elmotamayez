@@ -25,12 +25,13 @@ class ChildAttendanceSummaryResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
-        /** @var array{window_days: int, present: int, late: int, absent: int, excused: int, total: int, rate_pct: int|null} $summary */
+        /** @var array{window_days: int, present: int, made_up: int, late: int, absent: int, excused: int, total: int, rate_pct: int|null} $summary */
         $summary = $this->resource;
 
         return [
             'window_days' => $summary['window_days'],
             'present' => $summary['present'],
+            'made_up' => $summary['made_up'],
             'late' => $summary['late'],
             'absent' => $summary['absent'],
             'excused' => $summary['excused'],

@@ -610,6 +610,7 @@ function guardianAnswer(relations: unknown[]) {
         data: {
           window_days: 30,
           present: 5,
+          made_up: 0,
           late: 1,
           absent: 2,
           excused: 2,

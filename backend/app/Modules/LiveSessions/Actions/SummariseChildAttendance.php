@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\LiveSessions\Actions;
 
 use App\Models\User;
+use App\Modules\LiveSessions\Enums\AttendanceSource;
 use App\Modules\LiveSessions\Enums\AttendanceStatus;
 use App\Modules\LiveSessions\Models\Attendance;
 use App\Modules\LiveSessions\Models\ClassSession;
@@ -41,6 +42,7 @@ class SummariseChildAttendance extends Action
      * @return array{
      *     window_days: int,
      *     present: int,
+     *     made_up: int,
      *     late: int,
      *     absent: int,
      *     excused: int,
@@ -75,10 +77,16 @@ class SummariseChildAttendance extends Action
             ->where('student_user_id', $student->getKey())
             ->whereIn('class_session_id', $sessions)
             ->groupBy('status')
-            ->selectRaw('status, count(*) as tally')
-            ->pluck('tally', 'status');
+            // Spec 042: how many of them were made up, in the same statement.
+            ->selectRaw(
+                'status, count(*) as tally, sum(case when source in (?, ?) then 1 else 0 end) as made_up',
+                [AttendanceSource::Recording->value, AttendanceSource::File->value],
+            )
+            ->toBase()
+            ->get()
+            ->keyBy('status');
 
-        $of = static fn (AttendanceStatus $status): int => (int) ($tally[$status->value] ?? 0);
+        $of = static fn (AttendanceStatus $status): int => (int) ($tally->get($status->value)->tally ?? 0);
 
         $present = $of(AttendanceStatus::Present);
         $late = $of(AttendanceStatus::Late);
@@ -89,6 +97,8 @@ class SummariseChildAttendance extends Action
         return [
             'window_days' => $days,
             'present' => $present,
+            // Part of `present`, never beside it (042 · FR-014).
+            'made_up' => (int) ($tally->get(AttendanceStatus::Present->value)->made_up ?? 0),
             'late' => $late,
             'absent' => $absent,
             'excused' => $excused,

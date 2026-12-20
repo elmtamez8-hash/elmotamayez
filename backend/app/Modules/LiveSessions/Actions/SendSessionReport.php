@@ -50,7 +50,7 @@ class SendSessionReport extends Action
             variables: [
                 'title' => $session->title,
                 'student_name' => $student->name,
-                'status' => $attendance->status->label(),
+                'status' => $attendance->statusLabel(),
                 'minutes' => (string) (int) round($attendance->stay_seconds / 60),
                 'note' => $this->note($attendance, $isCorrection),
             ],
