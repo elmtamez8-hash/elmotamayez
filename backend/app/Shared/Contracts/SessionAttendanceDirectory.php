@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Contracts;
 
 use App\Models\User;
+use App\Shared\Data\MakeUpOffer;
 use Carbon\CarbonImmutable;
 
 /**
@@ -298,4 +299,12 @@ interface SessionAttendanceDirectory
         CarbonImmutable $from,
         CarbonImmutable $to,
     ): ?float;
+
+    /**
+     * Can this person still make up this session, or have they already (042)?
+     *
+     * Null when there is nothing to say: no row, they attended, the teacher wrote
+     * the mark, they were removed, there was no lesson, or the time ran out.
+     */
+    public function makeUpFor(User $user, int $classSessionId): ?MakeUpOffer;
 }

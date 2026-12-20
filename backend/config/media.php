@@ -212,16 +212,15 @@ return [
     'trial_providers' => array_values(array_filter(explode(',', (string) env('MEDIA_TRIAL_PROVIDERS', 'bunny')))),
 
     /*
-    | When one viewing counts as «watched» (spec 005 · FR-021د).
+    | How much of a session recording must really be PLAYED to count (spec 042).
     |
-    | Measured on the SERVER CLOCK — seconds since this server minted the grant,
-    | read at a renewal — never from the `position_seconds` the player reports,
-    | which is one forged request away. The share applies to the asset's known
-    | duration; `watched_fallback_seconds` stands in when the provider never told
-    | us one. The fact moves no status and no money: it is a line on the
-    | teacher's register and nothing else.
+    | Measured from the stretches the browser rendered, held to a time budget on
+    | the server clock (`RecordPlayedRanges`) — never from the `position_seconds`
+    | beside them. The share applies to the asset's known duration;
+    | `watched_fallback_seconds` stands in when the provider never told us one.
+    | It lifts an automatic absence and moves no money.
     */
-    'watched_share' => (float) env('MEDIA_WATCHED_SHARE', 0.5),
+    'watched_share' => (float) env('MEDIA_WATCHED_SHARE', 0.25),
     'watched_fallback_seconds' => (int) env('MEDIA_WATCHED_FALLBACK_SECONDS', 600),
 
     /*

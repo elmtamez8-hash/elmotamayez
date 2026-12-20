@@ -100,7 +100,9 @@ export function DocumentViewer({
 
       {/* Rendered only when the teacher allowed it — and refused by the server
           regardless, which is where the decision actually lives. */}
-      <Button href={grant.manifest_url} external size="sm" variant="secondary">
+      {/* `download=1` on the button alone, never on the frame above: opening the
+          page is not taking the file (042). */}
+      <Button href={`${grant.manifest_url}?download=1`} external size="sm" variant="secondary">
         فتح في نافذة جديدة
       </Button>
     </div>

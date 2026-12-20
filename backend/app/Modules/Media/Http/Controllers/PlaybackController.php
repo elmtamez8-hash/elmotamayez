@@ -9,11 +9,15 @@ use App\Modules\Courses\Models\Lesson;
 use App\Modules\Identity\Models\AuthSession;
 use App\Modules\Learning\Models\LessonProgress;
 use App\Modules\Media\Actions\IssuePlaybackGrant;
+use App\Modules\Media\Actions\RecordPlayedRanges;
 use App\Modules\Media\Actions\RenewPlaybackGrant;
 use App\Modules\Media\Data\PlaybackContext;
+use App\Modules\Media\Enums\MediaKind;
+use App\Modules\Media\Events\AssetDownloaded;
 use App\Modules\Media\Exceptions\AccessWithheldException;
 use App\Modules\Media\Http\Resources\PlaybackGrantResource;
 use App\Modules\Media\Models\MediaAsset;
+use App\Modules\Media\Models\PlaybackGrant;
 use App\Modules\Media\Providers\LocalMediaProvider;
 use App\Modules\Media\Support\MediaProviderResolver;
 use App\Modules\Media\Support\PlaybackGuard;
@@ -25,6 +29,7 @@ use Illuminate\Http\Request;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class PlaybackController extends Controller
 {
@@ -113,6 +118,8 @@ class PlaybackController extends Controller
         return response()->json([
             ...PlaybackGrantResource::make($grant)->resolve(),
             'resume_at_seconds' => $this->resumePosition($user->getKey(), (int) $model->getKey()),
+            // Spec 042 — what a student who missed the session still has to watch.
+            'make_up' => app(RecordPlayedRanges::class)->handle($grant),
         ]);
     }
 
@@ -149,6 +156,8 @@ class PlaybackController extends Controller
             // A commercial provider signs its own URL and the browser pulls
             // segments straight from the CDN — no video passes through PHP, and
             // no provider identifier appears in any JSON we emit.
+            $this->announceDownload($request, $model);
+
             return redirect()->away($manifest->url, 302);
         }
 
@@ -161,6 +170,8 @@ class PlaybackController extends Controller
 
         $disk = $provider->disk();
         abort_unless($disk->exists($path), 404);
+
+        $this->announceDownload($request, $model);
 
         // Range support is not a detail: it is what makes each further chunk a
         // fresh trip through the guard above.
@@ -193,7 +204,7 @@ class PlaybackController extends Controller
      * because it already happens at that cadence, and a second endpoint on the
      * same clock would double the traffic for nothing.
      */
-    public function renew(Request $request, string $grant, RenewPlaybackGrant $action): JsonResponse
+    public function renew(Request $request, string $grant, RenewPlaybackGrant $action, RecordPlayedRanges $played): JsonResponse
     {
         $model = PlaybackGuard::resolve($grant);
 
@@ -211,7 +222,31 @@ class PlaybackController extends Controller
         return response()->json([
             'expires_at' => $model->expires_at->toIso8601String(),
             'manifest_url' => url("/api/v1/playback/{$model->uuid}/stream"),
+            // Unvalidated on purpose: a malformed report is ignored, never a
+            // refused renewal — the renewal is what keeps the video playing.
+            'make_up' => $played->handle($model, $request->input('played') ?? []),
         ]);
+    }
+
+    /**
+     * Spec 042 — `?download=1` is added by the button a person presses, so the
+     * viewer's own frame opening the file is not a download. The teacher's switch
+     * still decides: a view-only file announces nothing whatever the address says.
+     */
+    private function announceDownload(Request $request, PlaybackGrant $grant): void
+    {
+        $asset = $grant->asset;
+
+        if (! $request->boolean('download') || ! $asset->is_downloadable || $asset->kind !== MediaKind::Document) {
+            return;
+        }
+
+        try {
+            AssetDownloaded::dispatch((int) $asset->getKey(), (int) $grant->user_id, now());
+        } catch (Throwable $e) {
+            // The file is theirs whether or not the register hears about it.
+            report($e);
+        }
     }
 
     private function currentSession(Request $request): ?AuthSession

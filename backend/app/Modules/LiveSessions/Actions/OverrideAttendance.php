@@ -67,7 +67,18 @@ class OverrideAttendance extends Action
             throw new DomainException('الحصة المرتبطة بهذا السجلّ غير موجودة.');
         }
 
-        $deadline = $session->ends_at->copy()->addHours($this->settings->attendanceEditWindowHours());
+        $window = $this->settings->attendanceEditWindowHours();
+        $deadline = $session->ends_at->copy()->addHours($window);
+
+        /*
+        | 042 (owner decision 2026-12-20) — a make-up can land on day seven, long
+        | after the register closed, and a teacher who may not answer it has no
+        | last word. So the window runs again from the make-up, in ONE direction:
+        | back to «غائب». Every other mark keeps the session's own deadline.
+        */
+        if ($status === AttendanceStatus::Absent && $attendance->wasMadeUp() && $attendance->made_up_at !== null) {
+            $deadline = $deadline->max($attendance->made_up_at->copy()->addHours($window));
+        }
 
         if (now()->greaterThan($deadline) && ! $hasElevatedPermission) {
             throw new DomainException('انتهت مهلة تعديل الحضور لهذه الحصة.');
@@ -129,6 +140,20 @@ class OverrideAttendance extends Action
         | retry across a committed half reaches the teacher's unit.
         */
         DB::transaction(function () use ($attendance, $status, $actor, $reason, $reversing, $student): void {
+            /*
+            | 042 — the row as it stands NOW. A make-up may have landed since this
+            | model was loaded; against the stale «غائب» a teacher's «غائب» is not
+            | dirty, is never written, and the make-up outlives their word.
+            */
+            $attendance->setRawAttributes(
+                Attendance::query()->withoutWorkspaceScope()
+                    ->lockForUpdate()
+                    ->whereKey($attendance->getKey())
+                    ->firstOrFail()
+                    ->getAttributes(),
+                sync: true,
+            );
+
             $reversed = $reversing
                 && $this->charges->reverse(
                     $student,

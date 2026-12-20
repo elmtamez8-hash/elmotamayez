@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { userMessage } from "@/lib/errors";
-import { media, type PlaybackGrant } from "@/lib/media";
+import { media, type MakeUp, type PlaybackGrant } from "@/lib/media";
+import { addPlayed, type PlayedRange } from "@/lib/played-ranges";
 
 /**
  * The identifying overlay — and the component that keeps playback alive.
@@ -49,12 +50,16 @@ export function Watermark({
   grant,
   videoRef,
   onStopped,
+  onMakeUp,
 }: {
   grant: PlaybackGrant;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   onStopped: (message: string) => void;
+  /** Must be stable (a state setter): it is a dependency of the renewal loop. */
+  onMakeUp: (makeUp: MakeUp | null) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const playedRef = useRef<PlayedRange[]>([]);
   const [position, setPosition] = useState(0);
 
   const positions =
@@ -72,14 +77,72 @@ export function Watermark({
   useEffect(() => {
     const timer = window.setInterval(() => {
       void media
-        .renew(grant.grant, videoRef.current?.currentTime ?? 0)
-        // Nothing to report on success: the grant row is what was extended, and
-        // where to play from is the player's own business.
+        .renew(grant.grant, videoRef.current?.currentTime ?? 0, playedRef.current)
+        // Where to play from is the player's own business; what the server has
+        // counted towards a missed session is the only news here (042).
+        .then((renewed) => onMakeUp(renewed.make_up ?? null))
         .catch((err: unknown) => stop(userMessage(err)));
     }, grant.renew_after_seconds * 1000);
 
     return () => window.clearInterval(timer);
-  }, [grant.grant, grant.renew_after_seconds, videoRef, stop]);
+  }, [grant.grant, grant.renew_after_seconds, videoRef, stop, onMakeUp]);
+
+  /*
+    What was really played, collected as it plays — and sent early when the
+    viewer stops, hides the tab or leaves, or the last minute is lost (042).
+    These sends are extras: a failure is the loop's to report, not theirs.
+  */
+  useEffect(() => {
+    const video = videoRef.current;
+    if (video === null) return;
+
+    let unsent = false;
+    let position = 0;
+
+    const collect = () => {
+      // A reload of the source fires `timeupdate` at zero on an empty element.
+      if (video.readyState === 0) return;
+
+      playedRef.current = addPlayed(playedRef.current, video.played);
+      position = video.currentTime;
+      unsent = true;
+    };
+
+    const send = (keepalive: boolean) => {
+      if (!unsent) return;
+      unsent = false;
+
+      media
+        .renew(grant.grant, position, playedRef.current, keepalive)
+        .then((renewed) => {
+          if (!keepalive) onMakeUp(renewed.make_up ?? null);
+        })
+        .catch(() => {
+          unsent = true;
+        });
+    };
+
+    const onPause = () => {
+      collect();
+      send(false);
+    };
+
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") send(true);
+    };
+
+    video.addEventListener("timeupdate", collect);
+    // `ended` needs no listener of its own: the element pauses first.
+    video.addEventListener("pause", onPause);
+    document.addEventListener("visibilitychange", onHidden);
+
+    return () => {
+      video.removeEventListener("timeupdate", collect);
+      video.removeEventListener("pause", onPause);
+      document.removeEventListener("visibilitychange", onHidden);
+      send(true);
+    };
+  }, [grant.grant, videoRef, onMakeUp]);
 
   // FR-017 — a fixed corner is one a phone camera can be framed to exclude, and
   // one a sticky note covers.

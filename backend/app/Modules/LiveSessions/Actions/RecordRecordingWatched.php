@@ -13,15 +13,13 @@ use App\Shared\Actions\Action;
 /**
  * Notes that somebody watched the recording afterwards.
  *
- * An independent fact, and nothing more (FR-021د · SC-023). It appears on the
- * teacher's register («شاهد التسجيل لاحقاً») and it is a fair reason for a
- * teacher to mark someone present by hand — but it never changes the status by
- * itself, and it touches no money: consumption is per seat, not per attendee.
+ * An independent fact: it appears on the teacher's register («شاهد التسجيل
+ * لاحقاً») for whoever watched, including somebody who attended, and it touches
+ * no money.
  *
- * An earlier draft of the spec let a full watch flip Absent to Present. That was
- * dropped for two reasons: attendance carries no financial weight at all, and
- * conflating "was in the lesson" with "watched the video later" empties the
- * status of the meaning that makes it worth reporting to a parent.
+ * Lifting an absence is a separate write since 042 ({@see MakeUpAttendance}),
+ * with its own name on the mark — «حاضر — شاهد التسجيل» — so the status keeps
+ * the meaning that makes it worth reporting to a parent.
  *
  * Reached in production from `RecordWatchedOnSustainedPlayback`, i.e. from the
  * playback renewal loop crossing the watched threshold on the server clock.

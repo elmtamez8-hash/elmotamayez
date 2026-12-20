@@ -84,6 +84,7 @@ class ManageSessionSettings extends Page
             'required_stay_ratio' => ['key' => 'sessions.required_stay_ratio', 'cast' => 'float'],
             'teacher_required_stay_ratio' => ['key' => 'sessions.teacher_required_stay_ratio', 'cast' => 'float'],
             'attendance_edit_window_hours' => ['key' => 'sessions.attendance_edit_window_hours', 'cast' => 'int'],
+            'make_up_days' => ['key' => 'sessions.make_up_days', 'cast' => 'int'],
             'join_window_minutes' => ['key' => 'sessions.join_window_minutes', 'cast' => 'int'],
             'ticket_ttl_minutes' => ['key' => 'sessions.ticket_ttl_minutes', 'cast' => 'int'],
             'presence_interval_seconds' => ['key' => 'sessions.presence_interval_seconds', 'cast' => 'int'],
@@ -139,6 +140,7 @@ class ManageSessionSettings extends Page
             'required_stay_ratio' => (float) PlatformSettings::get('sessions.required_stay_ratio', 0.5),
             'teacher_required_stay_ratio' => (float) PlatformSettings::get('sessions.teacher_required_stay_ratio', 0.8),
             'attendance_edit_window_hours' => $settings->attendanceEditWindowHours(),
+            'make_up_days' => $settings->makeUpDays(),
             'join_window_minutes' => $settings->joinWindowMinutes(),
             'ticket_ttl_minutes' => $settings->ticketTtlMinutes(),
             'presence_interval_seconds' => $settings->presenceIntervalSeconds(),
@@ -224,6 +226,10 @@ class ManageSessionSettings extends Page
                                 ->label('مهلة تعديل الحضور يدويّاً (ساعات)')
                                 ->helperText('بعدها يحتاج التعديلُ صلاحيّةً إداريّةً أعلى من صلاحيّة المدرّس نفسه.')
                                 ->integer()->minValue(0)->maxValue(720)->required(),
+                            TextInput::make('make_up_days')
+                                ->label('مهلة تعويض الحصة بالتسجيل أو الملف (أيام)')
+                                ->helperText('تُحسَب من أول نزول للتسجيل، أو من نهاية الحصة إن لم يكن لها تسجيل.')
+                                ->integer()->minValue(1)->maxValue(90)->required(),
                         ]),
 
                     Section::make('الغرفة والدخول')

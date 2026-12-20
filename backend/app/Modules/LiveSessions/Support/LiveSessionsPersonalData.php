@@ -91,6 +91,7 @@ class LiveSessionsPersonalData implements PersonalDataOwner
                 'source' => $attendance->source,
                 'stay_seconds' => $attendance->stay_seconds,
                 'first_joined_at' => ExportWalk::at($attendance->first_joined_at),
+                'made_up_at' => ExportWalk::at($attendance->made_up_at),
                 // Why a teacher changed the mark. It is a statement about this
                 // person, written about them, and FR-016 does not let us keep the
                 // part of the record that is least flattering.

@@ -348,7 +348,7 @@ class ManagePlatformSettings extends Page
                                 ->integer()->minValue(1)->required(),
                             PercentInput::make('watched_share', minPercent: 5)
                                 ->label('نسبة المشاهدة التي تُعدّ «شاهد التسجيل» (من 5 إلى 100)')
-                                ->helperText('تُقاس بساعة الخادم منذ فتح الفيديو، لا بموضع المشغّل. تظهر للمدرّس في كشف الحضور ولا تغيّر الحالة.')
+                                ->helperText('من مدة التسجيل، وتُحسب من الأجزاء التي شُغّلت فعلاً لا من التقديم. من بلغها خلال المهلة يتحوّل من «غائب» إلى «حاضر — شاهد التسجيل».')
                                 ->step(5)->required(),
                             TextInput::make('watched_fallback_seconds')
                                 ->label('مدة «شاهد التسجيل» حين لا تُعرف مدة الفيديو (ثانية)')

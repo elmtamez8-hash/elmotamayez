@@ -111,6 +111,13 @@ class PublishRecordingAsLesson
         $lesson->course?->increment('structure_version');
 
         $session->forceFill(['recording_status' => RecordingStatus::Published])->save();
+
+        // Once: the seven days to make the session up count from the FIRST
+        // publication, and a re-published recording must not restart them (042).
+        ClassSession::query()->withoutWorkspaceScope()
+            ->whereKey($session->getKey())
+            ->whereNull('recording_published_at')
+            ->update(['recording_published_at' => now()]);
     }
 
     /**

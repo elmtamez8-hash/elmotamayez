@@ -1,4 +1,5 @@
 import { api } from "./api";
+import type { PlayedRange } from "./played-ranges";
 
 /**
  * The video pipeline's client side.
@@ -82,6 +83,16 @@ export type PlaybackGrant = {
   resume_at_seconds: number;
   renditions: Array<{ label: string; height: number }>;
   captions: Caption[];
+  /** Null when there is nothing to make up — and absent on an attachment's grant. */
+  make_up?: MakeUp | null;
+};
+
+/** Where this student stands with a session they missed (spec 042). */
+export type MakeUp = {
+  state: "open" | "counted";
+  deadline_at: string | null;
+  watched_seconds: number;
+  required_seconds: number;
 };
 
 /**
@@ -117,11 +128,19 @@ export const media = {
    * Called on a timer while watching. A 401 or 403 here is how the client learns
    * its session was ended somewhere else — there is no push channel yet.
    */
-  renew: (grant: string, positionSeconds: number) =>
-    api.post<{ expires_at: string; manifest_url: string }>(
-      `/playback/${grant}/renew`,
-      { position_seconds: Math.floor(positionSeconds) },
-    ),
+  renew: (
+    grant: string,
+    positionSeconds: number,
+    /** Everything played so far; the server adds it up and holds it to the clock (042). */
+    played: PlayedRange[] = [],
+    /** For a send that must outlive the page. */
+    keepalive = false,
+  ) =>
+    (keepalive ? api.postKeepalive : api.post)<{
+      expires_at: string;
+      manifest_url: string;
+      make_up?: MakeUp | null;
+    }>(`/playback/${grant}/renew`, { position_seconds: Math.floor(positionSeconds), played }),
 
   requestUpload: (
     lessonUuid: string,

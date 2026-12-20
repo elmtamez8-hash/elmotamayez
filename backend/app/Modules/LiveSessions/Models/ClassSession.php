@@ -43,6 +43,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property CarbonInterface $starts_at
  * @property CarbonInterface $ends_at
  * @property CarbonInterface|null $delivered_at
+ * @property CarbonInterface|null $recording_published_at
  * @property CarbonInterface|null $seats_frozen_at
  * @property CarbonInterface|null $room_opened_at
  * @property CarbonInterface|null $room_closed_at

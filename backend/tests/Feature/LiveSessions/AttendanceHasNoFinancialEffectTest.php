@@ -156,7 +156,8 @@ it('separates the seat that was closed, the seat that sat, and the seat that pay
     Event::assertDispatched(SessionDelivered::class, fn (SessionDelivered $event): bool => $event->chargedSeats === 2);
 });
 
-// SC-023 · FR-021د — watching the recording is recorded and changes nothing.
+// The watched line and the mark are two writes: this Action alone changes no mark.
+// Lifting an absence is `MakeUpAttendance`'s (042).
 it('does not let watching the recording flip a single status', function (): void {
     [$session, $students] = taughtSession(false);
 
@@ -174,9 +175,7 @@ it('does not let watching the recording flip a single status', function (): void
 
     expect($after->toArray())->toEqual($before->toArray());
 
-    // The watch itself IS recorded — it is a fact worth reporting, and a fair
-    // reason for a teacher to mark someone present by hand. It simply does not
-    // do so on its own.
+    // The watch itself IS recorded, beside the mark.
     $watched = Attendance::query()
         ->where('class_session_id', $session->getKey())
         ->whereNotNull('recording_watched_at')

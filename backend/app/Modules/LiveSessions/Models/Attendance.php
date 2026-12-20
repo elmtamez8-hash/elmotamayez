@@ -134,6 +134,26 @@ class Attendance extends BaseModel
         return $this->belongsTo(User::class, 'student_user_id');
     }
 
+    /**
+     * The one definition of «an absence the recording or the file may lift»
+     * (042). The writer puts it in its UPDATE and the student's notice asks it,
+     * so the screen cannot promise what the write refuses.
+     *
+     * The system's own «غائب» only: a person's mark, an excuse, an ejection and
+     * staff in the room are none of its business.
+     *
+     * @param  Builder<Attendance>  $query
+     */
+    public function scopeCanBeMadeUp(Builder $query, ClassSession $session): void
+    {
+        $query->where('status', AttendanceStatus::Absent->value)
+            ->where('source', AttendanceSource::Automatic->value)
+            ->whereNull('overridden_at')
+            ->whereNull('removed_at');
+
+        $this->scopeExcludingHost($query, $session);
+    }
+
     /** Present because of the recording or the file, not because they were there. */
     public function wasMadeUp(): bool
     {

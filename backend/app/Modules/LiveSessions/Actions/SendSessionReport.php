@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\LiveSessions\Actions;
 
+use App\Modules\LiveSessions\Enums\AttendanceSource;
 use App\Modules\LiveSessions\Models\Attendance;
 use App\Modules\LiveSessions\Models\ClassSessionFeedback;
 use App\Modules\Notifications\Actions\DispatchNotification;
@@ -86,6 +87,13 @@ class SendSessionReport extends Action
 
         $note = trim((string) ($feedback === null ? '' : $feedback->note));
         $note = $note === '' ? 'لا ملاحظات إضافية.' : $note;
+
+        // The template prints the minutes in the room, which are zero here (042).
+        if ($attendance->wasMadeUp()) {
+            $note = ($attendance->source === AttendanceSource::File
+                ? 'تم تعويض الغياب بتنزيل ملف الحصة. '
+                : 'تم تعويض الغياب بمشاهدة تسجيل الحصة. ').$note;
+        }
 
         // Said first, because a guardian reading the second report of the day
         // must know which one is current before they read the status.

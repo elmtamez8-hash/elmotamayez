@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Media\Actions;
 
 use App\Modules\Media\Models\MediaAsset;
+use App\Modules\Media\Models\RecordingView;
 use App\Modules\Media\Support\MediaProviderResolver;
 use App\Shared\Actions\Action;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,7 @@ class DeleteMediaAsset extends Action
             // viewer mid-stream on a file that no longer exists.
             $asset->grants()->whereNull('revoked_at')->update(['revoked_at' => now()]);
             $asset->captions()->delete();
+            RecordingView::query()->where('media_asset_id', $asset->getKey())->delete();
             $asset->delete();
         });
 

@@ -6,7 +6,9 @@ namespace App\Modules\LiveSessions\Listeners;
 
 use App\Models\User;
 use App\Modules\Courses\Models\Lesson;
+use App\Modules\LiveSessions\Actions\MakeUpAttendance;
 use App\Modules\LiveSessions\Actions\RecordRecordingWatched;
+use App\Modules\LiveSessions\Enums\AttendanceSource;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\Media\Enums\MediaRole;
 use App\Modules\Media\Events\PlaybackSustained;
@@ -15,7 +17,7 @@ use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 
 /**
  * Turns «this viewing ran long enough» into «watched the recording later» on the
- * register (FR-021د).
+ * register.
  *
  * The one production caller of {@see RecordRecordingWatched}. Until it existed
  * the Action was reached only by a test, so the register's «شاهد التسجيل لاحقاً»
@@ -26,12 +28,17 @@ use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
  * and every other video in the product is somebody else's business.
  *
  * Queued, and after commit: it runs off the renewal the watermark depends on,
- * and a throw here must never be the reason a student's player stops. It moves
- * no status and no money — the Action's own contract.
+ * and a throw here must never be the reason a student's player stops.
+ *
+ * Since 042 it also lifts the absence, through {@see MakeUpAttendance}. The two
+ * facts stay apart: somebody who attended and watched again gets the line alone.
  */
 class RecordWatchedOnSustainedPlayback implements ShouldQueueAfterCommit
 {
-    public function __construct(private readonly RecordRecordingWatched $record) {}
+    public function __construct(
+        private readonly RecordRecordingWatched $record,
+        private readonly MakeUpAttendance $makeUp,
+    ) {}
 
     public function handle(PlaybackSustained $event): void
     {
@@ -59,5 +66,13 @@ class RecordWatchedOnSustainedPlayback implements ShouldQueueAfterCommit
         }
 
         $this->record->handle($session, $viewer);
+
+        // `??` and not a plain read: an event queued before 042 unserialises with
+        // no such property. It measured page age, so it lifts nobody's absence.
+        $occurredAt = $event->occurredAt ?? null;
+
+        if ($occurredAt !== null) {
+            $this->makeUp->handle($session, $viewer, AttendanceSource::Recording, $occurredAt);
+        }
     }
 }
