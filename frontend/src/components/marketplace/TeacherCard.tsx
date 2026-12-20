@@ -49,9 +49,11 @@ export function TeacherCard({ teacher }: { teacher: Teacher }) {
 
       <div className="flex flex-1 flex-col px-5 pb-5">
         {/* The name sits BESIDE the photo, on the white below the cover (owner
-            request 2026-10-10): `items-end` puts it level with the photo's
-            lower half, which is the half that hangs below the cover's edge. */}
-        <div className="-mt-10 mb-3 flex items-end gap-3">
+            request 2026-10-10), level with the photo's lower half.
+            ⚠️ Anchored from the cover's edge DOWN (`mt-10`), never `items-end`:
+            when «متاح الآن» wraps to a second line on a narrow phone, `items-end`
+            grew the row upwards and hid the name behind the cover, untappable. */}
+        <div className="-mt-10 mb-3 flex items-start gap-3">
           {/* ⚠️ `relative` AND `shrink-0` ON THE WRAPPER, not on the image. The dot
               is absolutely positioned against this box, and the box is what must
               keep its size in a flex row — moving `shrink-0` down to the photo
@@ -75,7 +77,7 @@ export function TeacherCard({ teacher }: { teacher: Teacher }) {
 
           {/* `min-w-0` lets the name truncate inside the row instead of pushing
               the photo; `flex-wrap` keeps the chip from forcing that truncation. */}
-          <h3 className="flex min-w-0 flex-wrap items-center gap-1.5 pb-1 text-lg font-extrabold leading-snug text-ink">
+          <h3 className="mt-10 flex min-h-10 min-w-0 flex-wrap content-end items-center gap-1.5 pb-1 text-lg font-extrabold leading-snug text-ink">
             <Link href={profileHref} className="truncate transition-colors hover:text-primary-ink">
               {teacher.name}
             </Link>
