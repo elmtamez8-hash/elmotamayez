@@ -419,6 +419,7 @@ _Read before touching any migration, seeder, raw query, Eloquent relation or run
 - FOUR SQL FORMS ARE GREEN ON THE WHOLE SUITE AND BREAK PRODUCTION ONLY, AND SPEC 038 WALKED INTO ALL FOUR.
 - A FILAMENT EDIT FORM FILLS FROM `attributesToArray()`, AND FOR A TRANSLATABLE COLUMN THAT IS THE WHOLE DOCUMENT — SO THE PANEL RENDERED `[object Object]` AND WOULD HAVE SAVED IT.
 - MySQL REFUSES ANY IDENTIFIER OVER 64 CHARACTERS AND SQLITE HAS NO LIMIT AT ALL — so the deploy is the first place that sees it, and it takes every migration behind it down with it.
+- MySQL reads `id = '41c0…'` as `id = 41`, so `HasUuid`'s route binding asks the key only for an all-digit value — a uuid beginning with another row's id used to open THAT row, on MySQL alone.
 
 ### Deploy, queues and operations → [`docs/gotchas/deploy-ops.md`](docs/gotchas/deploy-ops.md)
 _Read before touching `docker/`, `scripts/`, Horizon, the scheduler, env and secrets, dependencies._
