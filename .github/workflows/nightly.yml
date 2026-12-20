@@ -29,7 +29,7 @@ jobs:
     services:
       mysql:
         # يطابقُ `docker/docker-compose.prod.yml`.
-        image: mysql:8.0.46
+        image: mysql:8.4.13
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: testing
@@ -85,7 +85,7 @@ jobs:
 
     services:
       mysql:
-        image: mysql:8.0.46
+        image: mysql:8.4.13
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: e2e
