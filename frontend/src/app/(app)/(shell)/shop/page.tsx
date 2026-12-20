@@ -20,6 +20,7 @@ import {
   type Redemption,
   type Reward,
 } from "@/lib/gamification";
+import { useNewest } from "@/lib/use-newest";
 
 /**
  * The teacher's shop, and what this student has claimed from it.
@@ -58,14 +59,14 @@ export default function ShopPage() {
 
   useEffect(loadPurses, [loadPurses]);
 
+  const newest = useNewest();
   const loadRewards = useCallback(() => {
     if (selected === null) return;
 
-    gamification
-      .shop(selected)
+    newest(gamification.shop(selected))
       .then((response) => setRewards(response.data ?? []))
       .catch((cause) => setError(userMessage(cause)));
-  }, [selected]);
+  }, [selected, newest]);
 
   useEffect(loadRewards, [loadRewards]);
 

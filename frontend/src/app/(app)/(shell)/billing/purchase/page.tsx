@@ -21,6 +21,7 @@ import {
 import { formatMinorMoney, counted, NOUNS } from "@/lib/labels";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { CreditsIcon } from "@/components/icons";
+import { useNewest } from "@/lib/use-newest";
 
 /**
  * Buying credits — for yourself, or for a child you are the guardian of.
@@ -170,19 +171,19 @@ function CoursePicker({ student }: { student: string | null }) {
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState("");
 
+  const newest = useNewest();
   const load = useCallback(() => {
     setLoading(true);
     setFailed(false);
 
-    billing
-      .purchasableCourses(student ?? undefined)
+    newest(billing.purchasableCourses(student ?? undefined))
       .then((res) => setCourses(res.data ?? []))
       .catch((err: unknown) => {
         setFailed(true);
         setError(errorMessage(err, "تعذّر تحميل الكورسات. أعد المحاولة."));
       })
       .finally(() => setLoading(false));
-  }, [student]);
+  }, [student, newest]);
 
   useEffect(load, [load]);
 
@@ -268,6 +269,7 @@ export default function PurchaseCreditsPage() {
   const [buying, setBuying] = useState<string | null>(null);
   const [error, setError] = useState("");
 
+  const newest = useNewest();
   const load = useCallback(() => {
     if (course === null) {
       setLoading(false);
@@ -278,15 +280,14 @@ export default function PurchaseCreditsPage() {
     setLoading(true);
     setFailed(false);
 
-    billing
-      .packages(course, student ?? undefined)
+    newest(billing.packages(course, student ?? undefined))
       .then((res) => setOffers(res.data ?? []))
       .catch((err: unknown) => {
         setFailed(true);
         setError(errorMessage(err, "تعذّر تحميل الحزم المتاحة. أعد المحاولة."));
       })
       .finally(() => setLoading(false));
-  }, [course, student]);
+  }, [course, student, newest]);
 
   useEffect(load, [load]);
 

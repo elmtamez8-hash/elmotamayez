@@ -15,6 +15,7 @@ import { dashboardAudience } from "@/lib/dashboard-audience";
 import { family, type GuardianRelation } from "@/lib/notifications";
 import { arabicDecimal } from "@/lib/numerals";
 import { cardPeriodLabel, reportCards, type ReportCard } from "@/lib/reviews";
+import { useNewest } from "@/lib/use-newest";
 
 /**
  * The student's cumulative report cards — and a guardian's view of a child's
@@ -57,6 +58,7 @@ export default function ReportCardsPage() {
       .catch(() => setChildren([]));
   }, [isGuardian]);
 
+  const newest = useNewest();
   const load = useCallback(() => {
     if (isGuardian && child === "") {
       setRows([]);
@@ -67,14 +69,13 @@ export default function ReportCardsPage() {
 
     setState("loading");
 
-    reportCards
-      .mine(isGuardian ? child : undefined)
+    newest(reportCards.mine(isGuardian ? child : undefined))
       .then((response) => {
         setRows(response.data ?? []);
         setState("ready");
       })
       .catch(() => setState("error"));
-  }, [isGuardian, child]);
+  }, [isGuardian, child, newest]);
 
   useEffect(load, [load]);
 

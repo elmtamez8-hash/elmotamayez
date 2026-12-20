@@ -30,6 +30,7 @@ import { useAuth } from "@/lib/auth-context";
 import { can, P } from "@/lib/permissions";
 import { formatSessionTime } from "@/lib/session-format";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
+import { useNewest } from "@/lib/use-newest";
 
 /** The local date, as `YYYY-MM-DD`. */
 function today(): string {
@@ -282,16 +283,16 @@ export default function ManageSessionsPage() {
       .catch(() => setCohorts([]));
   }, [courseUuid]);
 
+  const newest = useNewest();
   const load = useCallback(() => {
     setLoading(true);
     setFailed(false);
 
-    classSessions
-      .list(queryFrom(filters))
+    newest(classSessions.list(queryFrom(filters)))
       .then((response) => setSessions(response.data ?? []))
       .catch(() => setFailed(true))
       .finally(() => setLoading(false));
-  }, [filters]);
+  }, [filters, newest]);
 
   useEffect(load, [load]);
 

@@ -14,6 +14,7 @@ import { useAuth } from "@/lib/auth-context";
 import { P, can } from "@/lib/permissions";
 import { counted, NOUNS } from "@/lib/labels";
 import { arabicNumber } from "@/lib/numerals";
+import { useNewest } from "@/lib/use-newest";
 
 /**
  * The papers a teacher WROTE. The student's list is `/exams`.
@@ -60,18 +61,18 @@ export default function ManageExamsPage() {
     setCourse(value !== null && value !== "" ? value : null);
   }, []);
 
+  const newest = useNewest();
   const load = useCallback(() => {
     if (course === undefined) return;
 
     setLoading(true);
     setFailed(false);
 
-    api
-      .get<{ data: Exam[] }>(course === null ? "/exams" : `/exams?course=${encodeURIComponent(course)}`)
+    newest(api.get<{ data: Exam[] }>(course === null ? "/exams" : `/exams?course=${encodeURIComponent(course)}`))
       .then((res) => setExams(res.data ?? []))
       .catch(() => setFailed(true))
       .finally(() => setLoading(false));
-  }, [course]);
+  }, [course, newest]);
 
   useEffect(load, [load]);
 

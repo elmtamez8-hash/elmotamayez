@@ -12,6 +12,7 @@ import { Table, type Column } from "@/components/ui/Table";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { CheckIcon, CreditsIcon, ListIcon, WalletIcon } from "@/components/icons";
+import { useNewest } from "@/lib/use-newest";
 
 type Bucket = {
   key: string | null;
@@ -114,13 +115,13 @@ export default function CollectionReportPage() {
     return params.toString();
   }, [from, to, method, status]);
 
+  const newest = useNewest();
   const load = useCallback(() => {
     setLoading(true);
     setFailed(false);
     setError("");
 
-    api
-      .get<{ data: Summary; rows: { data: Row[] } }>(`/admin/payments/collection?${query()}`)
+    newest(api.get<{ data: Summary; rows: { data: Row[] } }>(`/admin/payments/collection?${query()}`))
       .then((res) => {
         setSummary(res.data);
         setRows(res.rows?.data ?? []);
@@ -132,7 +133,7 @@ export default function CollectionReportPage() {
         setError(userMessage(err));
       })
       .finally(() => setLoading(false));
-  }, [query]);
+  }, [query, newest]);
 
   // On mount only. Afterwards the reader presses «اعرض» — a report that
   // refetched on every keystroke of a date field would send four requests for

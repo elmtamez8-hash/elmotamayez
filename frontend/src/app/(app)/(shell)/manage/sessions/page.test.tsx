@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -122,6 +122,20 @@ describe("ManageSessionsPage — which sessions it asks for", () => {
       expect(last.order).toBe("desc");
       expect(last.to).toBeDefined();
     });
+  });
+
+  it("keeps the upcoming answer when today's slower one lands after it", async () => {
+    let failToday: (cause: Error) => void = () => {};
+    list.mockImplementationOnce(() => new Promise((_, reject) => (failToday = reject)));
+    render(<ManageSessionsPage />);
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+
+    await userEvent.click(screen.getByRole("button", { name: "القادمة" }));
+    await screen.findByText(/لا حصص قادمة\./);
+
+    await act(async () => failToday(new Error("late")));
+
+    expect(screen.queryByText(/لا حصص قادمة\./)).not.toBeNull();
   });
 
   it("drops the upper bound when looking forwards", async () => {

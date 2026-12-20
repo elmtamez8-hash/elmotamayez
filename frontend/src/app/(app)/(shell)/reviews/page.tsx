@@ -29,6 +29,7 @@ import {
   reviews,
   type PeriodicReview,
 } from "@/lib/reviews";
+import { useNewest } from "@/lib/use-newest";
 
 /**
  * An icon per axis, and only where one is honest.
@@ -99,6 +100,7 @@ export default function MyReviewsPage() {
       .catch(() => setChildren([]));
   }, [isGuardian]);
 
+  const newest = useNewest();
   const load = useCallback(() => {
     // A guardian with no linked child has nothing to ask about — asking anyway
     // would send `?student=` empty and read the guardian's own (empty) list,
@@ -112,14 +114,13 @@ export default function MyReviewsPage() {
 
     setState("loading");
 
-    reviews
-      .mine(isGuardian ? child : undefined)
+    newest(reviews.mine(isGuardian ? child : undefined))
       .then((response) => {
         setRows(response.data ?? []);
         setState("ready");
       })
       .catch(() => setState("error"));
-  }, [isGuardian, child]);
+  }, [isGuardian, child, newest]);
 
   useEffect(load, [load]);
 

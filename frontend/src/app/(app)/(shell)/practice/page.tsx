@@ -19,6 +19,7 @@ import { mistakes } from "@/lib/mistakes";
 import { practice, type PracticeFilterOptions, type PracticePaper } from "@/lib/practice";
 import { counted, NOUNS } from "@/lib/labels";
 import { arabicNumber } from "@/lib/numerals";
+import { useNewest } from "@/lib/use-newest";
 
 /**
  * The student builds their own paper.
@@ -63,15 +64,15 @@ export default function PracticePage() {
     bank, so the lists a second teacher offers are different lists — keeping the
     first teacher's would offer a concept the new bank has never heard of.
   */
+  const newest = useNewest();
   const loadOptions = useCallback(() => {
     setLoading(true);
 
-    practice
-      .filters(teacher)
+    newest(practice.filters(teacher))
       .then((response) => setOptions(response.data))
       .catch(() => setOptions(null))
       .finally(() => setLoading(false));
-  }, [teacher]);
+  }, [teacher, newest]);
 
   useEffect(loadOptions, [loadOptions]);
 

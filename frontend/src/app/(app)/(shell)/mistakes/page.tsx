@@ -27,6 +27,7 @@ import {
   type MistakeFilters,
 } from "@/lib/mistakes";
 import { MistakeFilterBar } from "@/components/mistakes/MistakeFilterBar";
+import { useNewest } from "@/lib/use-newest";
 
 /**
  * Everything this student got wrong with this teacher, and the right answer.
@@ -63,19 +64,19 @@ export default function MistakesPage() {
   const [filters, setFilters] = useState<MistakeFilters>({});
   const [options, setOptions] = useState<MistakeFilterOptions | null>(null);
 
+  const newest = useNewest();
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
 
-    mistakes
-      .list({ ...filters, include_resolved: includeResolved })
+    newest(mistakes.list({ ...filters, include_resolved: includeResolved }))
       .then((response) => {
         setRows(response.data ?? []);
         setTotal(response.meta?.total ?? (response.data?.length ?? 0));
       })
       .catch((cause) => setError(userMessage(cause)))
       .finally(() => setLoading(false));
-  }, [filters, includeResolved]);
+  }, [filters, includeResolved, newest]);
 
   useEffect(load, [load]);
 
