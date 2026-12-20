@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
+import { MakeUpNotice } from "@/components/player/MakeUpNotice";
 import { TranscriptPanel } from "@/components/player/TranscriptPanel";
 import { Watermark } from "@/components/player/Watermark";
 import { Alert } from "@/components/ui/Alert";
-import { type PlaybackGrant } from "@/lib/media";
+import { type MakeUp, type PlaybackGrant } from "@/lib/media";
 import { Select } from "@/components/ui/Field";
 
 /**
@@ -60,13 +61,18 @@ export type PlayerSource = Pick<
  * keeps it unconditionally, and only the guest trial uses the core alone.
  */
 export function VideoPlayer({ grant }: { grant: PlaybackGrant }) {
+  const [makeUp, setMakeUp] = useState<MakeUp | null>(grant.make_up ?? null);
+
   return (
-    <VideoPlayerCore
-      source={grant}
-      overlay={(videoRef, onStopped) => (
-        <Watermark grant={grant} videoRef={videoRef} onStopped={onStopped} />
-      )}
-    />
+    <div className="flex flex-col gap-3">
+      <MakeUpNotice makeUp={makeUp} />
+      <VideoPlayerCore
+        source={grant}
+        overlay={(videoRef, onStopped) => (
+          <Watermark grant={grant} videoRef={videoRef} onStopped={onStopped} onMakeUp={setMakeUp} />
+        )}
+      />
+    </div>
   );
 }
 
@@ -172,7 +178,15 @@ export function VideoPlayerCore({
     if (cadence === null || cadence <= 0) return;
 
     const timer = window.setInterval(() => {
-      const at = videoRef.current?.currentTime ?? 0;
+      const video = videoRef.current;
+      const at = video?.currentTime ?? 0;
+
+      // A new source pauses the element and puts the speed back to 1× — measured
+      // in Chrome on 2026-12-20 — so every reload stopped the lesson until the
+      // student pressed play. The speed survives through `defaultPlaybackRate`.
+      if (video !== null && !video.paused) {
+        video.addEventListener("loadedmetadata", () => void video.play().catch(() => undefined), { once: true });
+      }
 
       // A changed string is what makes the browser re-request on the native path;
       // the library path is rebuilt by the effect's dependency either way.
@@ -326,7 +340,11 @@ export function VideoPlayerCore({
           onChange={(e) => {
             const rate = Number(e.target.value);
             setSpeed(rate);
-            if (videoRef.current !== null) videoRef.current.playbackRate = rate;
+            if (videoRef.current !== null) {
+              videoRef.current.playbackRate = rate;
+              // What a reload of the source resets the speed to.
+              videoRef.current.defaultPlaybackRate = rate;
+            }
           }}
           className="rounded-lg border border-line bg-surface-raised px-2 py-1 text-sm text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >

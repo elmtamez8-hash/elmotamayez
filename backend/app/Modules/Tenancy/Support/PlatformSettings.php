@@ -141,6 +141,7 @@ final class PlatformSettings
         'sessions.join_window_minutes' => 'sessions.join_window_minutes',
         'sessions.presence_interval_seconds' => 'sessions.presence_interval_seconds',
         'sessions.attendance_edit_window_hours' => 'sessions.attendance_edit_window_hours',
+        'sessions.make_up_days' => 'sessions.make_up_days',
         'sessions.report_delay_minutes' => 'sessions.report_delay_minutes',
         // The private-session request (spec 023 · FR-022ب). The wait before a
         // request expires itself, and how many one student may leave

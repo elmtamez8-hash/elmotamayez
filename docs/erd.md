@@ -391,11 +391,11 @@ recording_views     (bridge)     what one person really played of one recording 
 - **Attendance.auto_status:** survives every override, so the register always shows what the
   system concluded next to what a person decided. A record that hides having been edited is
   trusted more than it has earned
-- **Attendance.recording_watched_at:** an independent fact that never moves `status`. The
-  teacher may mark someone present on the strength of it; the system never does. Written once,
-  never for the host, by `RecordWatchedOnSustainedPlayback` when a playback grant's SERVER-clock
-  age crosses `media.watched_share` of the recording (Media's `PlaybackSustained`, fired from
-  the renewal loop) — never from the position the player reports
+- **Attendance.recording_watched_at:** written once, never for the host, when somebody has
+  really played `media.watched_share` of the recording (`recording_views`), whether or not they
+  attended. Lifting the absence is a separate write, `made_up_at` + `source` (042)
+- **ClassSession.recording_published_at:** the FIRST publication, stamped once; the days to make
+  a session up (`sessions.make_up_days`) count from it, or from `ends_at` without a recording
 - **Attendance.source:** `automatic` and `manual` mean «was in the room»; `recording` and `file`
   mean the session was made up afterwards (042). Points, the teacher's public numbers, who may
   rate them and what content opens read `AttendanceSource::inPersonValues()`, an allow-list

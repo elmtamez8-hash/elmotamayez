@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\Tenancy\Support\PlatformSettings;
 use App\Shared\Support\UserClock;
+use Carbon\CarbonInterface;
 use DateTimeInterface;
 
 /**
@@ -106,6 +107,24 @@ class SessionSettings
     public function attendanceEditWindowHours(): int
     {
         return (int) PlatformSettings::get('sessions.attendance_edit_window_hours', 48);
+    }
+
+    /**
+     * The last moment a missed session can be made up (042), or null when there
+     * was no lesson to miss.
+     *
+     * From the recording's FIRST publication; a session with a file and no
+     * recording — and one published before the column existed — counts from its
+     * end.
+     */
+    public function makeUpDeadline(ClassSession $session): ?CarbonInterface
+    {
+        if ($session->delivered_at === null) {
+            return null;
+        }
+
+        return ($session->recording_published_at ?? $session->ends_at)->copy()
+            ->addDays((int) PlatformSettings::get('sessions.make_up_days', 7));
     }
 
     public function reportDelayMinutes(): int

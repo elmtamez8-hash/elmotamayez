@@ -54,8 +54,14 @@ class SendSessionReportsJob implements ShouldQueue
                 ->with('student')
                 ->get();
 
-            foreach ($rows as $attendance) {
-                $send->handle($attendance);
+            foreach ($rows as $row) {
+                // As it stands now, not when the list was read: a make-up (042)
+                // or a correction may have landed while earlier rows were sent.
+                $attendance = $row->fresh(['student']);
+
+                if ($attendance !== null && $attendance->report_sent_at === null) {
+                    $send->handle($attendance);
+                }
             }
         });
     }

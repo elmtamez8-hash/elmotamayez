@@ -8,6 +8,7 @@ use App\Modules\Compliance\Events\TeacherOffboardingCompleted;
 use App\Modules\Learning\Events\CohortMembershipOpened;
 use App\Modules\LiveSessions\Contracts\BroadcastProviderInterface;
 use App\Modules\LiveSessions\Events\AttendanceConfirmed;
+use App\Modules\LiveSessions\Events\AttendanceMadeUp;
 use App\Modules\LiveSessions\Events\AttendanceOverridden;
 use App\Modules\LiveSessions\Events\SessionCancelled;
 use App\Modules\LiveSessions\Events\SessionCompleted;
@@ -17,6 +18,7 @@ use App\Modules\LiveSessions\Jobs\IngestSessionRecordingJob;
 use App\Modules\LiveSessions\Listeners\ArchiveExpiredRecordingLessons;
 use App\Modules\LiveSessions\Listeners\BookSubscribersOnScheduled;
 use App\Modules\LiveSessions\Listeners\ExpireRequestsOnTeacherDeparture;
+use App\Modules\LiveSessions\Listeners\MakeUpOnFileDownload;
 use App\Modules\LiveSessions\Listeners\NotifySeatHolders;
 use App\Modules\LiveSessions\Listeners\PublishRecordingAsLesson;
 use App\Modules\LiveSessions\Listeners\RecordWatchedOnSustainedPlayback;
@@ -46,6 +48,7 @@ use App\Modules\LiveSessions\Support\EloquentSessionAttendanceDirectory;
 use App\Modules\LiveSessions\Support\EloquentSessionCourseDirectory;
 use App\Modules\LiveSessions\Support\LiveSessionsPersonalData;
 use App\Modules\LiveSessions\Support\SessionSettings;
+use App\Modules\Media\Events\AssetDownloaded;
 use App\Modules\Media\Events\MediaAssetReady;
 use App\Modules\Media\Events\MediaAssetsExpired;
 use App\Modules\Media\Events\PlaybackSustained;
@@ -191,10 +194,12 @@ class LiveSessionsServiceProvider extends Module
         // 100% unreachable, no certificate, permanently (spec 013).
         Event::listen(MediaAssetsExpired::class, ArchiveExpiredRecordingLessons::class);
 
-        // FR-021د: Media says «this viewing ran long enough»; this module decides
-        // that the file was a session's recording and notes it on the register —
-        // a fact beside the status, never a change to it, and never to money.
+        // Media says «they played enough of it»; this module decides that
+        // the file was a session's recording and notes it on the register. It never
+        // moves money.
+        // Since 042 it also lifts an absence, and so does taking the session's file.
         Event::listen(PlaybackSustained::class, RecordWatchedOnSustainedPlayback::class);
+        Event::listen(AssetDownloaded::class, MakeUpOnFileDownload::class);
 
         // A seat that will not be honoured is explained to the person who took
         // it — whether the teacher called the session off or a freeze suspended
@@ -246,6 +251,7 @@ class LiveSessionsServiceProvider extends Module
         // A report already in a guardian's hands is corrected rather than left
         // standing (FR-037).
         Event::listen(AttendanceOverridden::class, SendAttendanceCorrection::class);
+        Event::listen(AttendanceMadeUp::class, SendAttendanceCorrection::class.'@handleMadeUp');
 
         // The instant absence alert — the register is final, and a student
         // marked absent is told now, with their guardians, rather than after

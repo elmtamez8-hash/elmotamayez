@@ -44,51 +44,51 @@
 
 **Independent Test**: مسارا `playback` و`renew` الحقيقيان، ثم صف الكشف.
 
-- [ ] T012 [US1] الإعدادان (R8): `config/media.php` · `config/sessions.php` · `backend/app/Modules/Tenancy/Support/PlatformSettings.php` · `Tenancy/Filament/Pages/{ManagePlatformSettings,ManageSessionSettings}.php` · `LS/Support/SessionSettings.php`؛ وهجرة تحويل الصف 0.5 في `backend/app/Modules/Tenancy/Database/Migrations/` تفك JSON في PHP وتمسح الكاش
-- [ ] T013 [US1] ختم `recording_published_at` مرة واحدة في `LS/Listeners/PublishRecordingAsLesson.php` (`whereNull`)
-- [ ] T014 [US1] `MD/Actions/RecordPlayedRanges.php`: تنقية ودمج وميزانية الزمن والكتابة المشروطة (R2 · R3)
-- [ ] T015 [US1] `MD/Events/PlaybackSustained.php` + `occurredAt` قابل للفراغ · `MD/Events/AssetDownloaded.php`
-- [ ] T016 [US1] `LS/Actions/MakeUpAttendance.php`: جملة UPDATE واحدة بشروط data-model و`excludingHost()` وآخر الموعد، ثم `LS/Events/AttendanceMadeUp.php`
-- [ ] T017 [US1] `makeUpFor()` في العقد و`EloquentSessionAttendanceDirectory`، و`backend/app/Shared/Data/MakeUpOffer.php`. القاعدة نفسها التي في T016، لا نسخة منها
-- [ ] T018 [US1] `MD/Actions/RenewPlaybackGrant.php` و`MD/Http/Controllers/PlaybackController.php`: حذف `announceIfSustained`، واستقبال `played`، والإطلاق عند العبور أو فوقه ما دام `open`، و`make_up` في الردين، والكل داخل عازل أعطال (R2)
-- [ ] T019 [US1] `LS/Listeners/RecordWatchedOnSustainedPlayback.php` ينادي `MakeUpAttendance` حين يوجد `occurredAt`
-- [ ] T020 [US1] `FE/components/player/Watermark.tsx` و`FE/lib/{media,api}.ts`: الجمع عند `timeupdate`/`pause`، والإرسال الإضافي عند التوقف والمغادرة بـ`keepalive` (R2). اختبار vitest لدمج الأجزاء بعد تصفير `played`
-- [ ] T021 [US1] إعادة كتابة `backend/tests/Feature/LiveSessions/RecordingWatchedWiringTest.php` على القياس الجديد، و`backend/tests/Feature/Media/RecordPlayedRangesTest.php`: ق1–ق8 · ق14–ق17
+- [x] T012 [US1] الإعدادان (R8): `config/media.php` · `config/sessions.php` · `backend/app/Modules/Tenancy/Support/PlatformSettings.php` · `Tenancy/Filament/Pages/{ManagePlatformSettings,ManageSessionSettings}.php` · `LS/Support/SessionSettings.php`؛ وهجرة تحويل الصف 0.5 في `backend/app/Modules/Tenancy/Database/Migrations/` تفك JSON في PHP وتمسح الكاش
+- [x] T013 [US1] ختم `recording_published_at` مرة واحدة في `LS/Listeners/PublishRecordingAsLesson.php` (`whereNull`)
+- [x] T014 [US1] `MD/Actions/RecordPlayedRanges.php`: تنقية ودمج وميزانية الزمن والكتابة المشروطة (R2 · R3)
+- [x] T015 [US1] `MD/Events/PlaybackSustained.php` + `occurredAt` قابل للفراغ · `MD/Events/AssetDownloaded.php`
+- [x] T016 [US1] `LS/Actions/MakeUpAttendance.php`: جملة UPDATE واحدة بشروط data-model و`excludingHost()` وآخر الموعد، ثم `LS/Events/AttendanceMadeUp.php`
+- [x] T017 [US1] `makeUpFor()` في العقد و`EloquentSessionAttendanceDirectory`، و`backend/app/Shared/Data/MakeUpOffer.php`. القاعدة نفسها التي في T016، لا نسخة منها
+- [x] T018 [US1] `MD/Actions/RenewPlaybackGrant.php` و`MD/Http/Controllers/PlaybackController.php`: حذف `announceIfSustained`، واستقبال `played`، والإطلاق عند العبور أو فوقه ما دام `open`، و`make_up` في الردين، والكل داخل عازل أعطال (R2)
+- [x] T019 [US1] `LS/Listeners/RecordWatchedOnSustainedPlayback.php` ينادي `MakeUpAttendance` حين يوجد `occurredAt`
+- [x] T020 [US1] `FE/components/player/Watermark.tsx` و`FE/lib/{media,api}.ts`: الجمع عند `timeupdate`/`pause`، والإرسال الإضافي عند التوقف والمغادرة بـ`keepalive` (R2). اختبار vitest لدمج الأجزاء بعد تصفير `played`
+- [x] T021 [US1] إعادة كتابة `backend/tests/Feature/LiveSessions/RecordingWatchedWiringTest.php` على القياس الجديد، وفيه القياس والتعويض والتنزيل والإشعار والخصوصية كلها (ملف واحد بدل أربعة، فالتجهيز واحد): ق1–ق8 · ق14–ق17
 
 ## Phase 5: User Story 3 — كلمة المدرس تغلب (P1) · الدفعة ب
 
 **Independent Test**: تصحيح يدوي ثم مشاهدة، والعكس.
 
 - [x] T022 [US3] `LS/Actions/OverrideAttendance.php`: قراءة الصف من جديد داخل المعاملة، ومهلة 48 ساعة من التعويض لإعادته إلى «غائب» وحدها (R11)
-- [ ] T023 [US3] `backend/tests/Feature/LiveSessions/MakeUpAttendanceTest.php`: ق9 · ق18 · ق19
+- [x] T023 [US3] `backend/tests/Feature/LiveSessions/MakeUpAttendanceTest.php`: ق9 · ق18 · ق19
 
 ## Phase 6: User Story 5 — الطالبة تعرف ما يلزمها (P2) · الدفعة ب
 
 **Independent Test**: الحالات الأربع في صفحة التسجيل.
 
-- [ ] T024 [US5] `FE/components/player/MakeUpNotice.tsx` وحالته في `FE/components/player/VideoPlayer.tsx`، تُمرر دالة الضبط نفسها إلى `Watermark`. آخر موعد بـ`useViewerTimeZone()`. اختبار: `open` · «جارٍ الاحتساب» · `counted` · `null`
+- [x] T024 [US5] `FE/components/player/MakeUpNotice.tsx` وحالته في `FE/components/player/VideoPlayer.tsx`، تُمرر دالة الضبط نفسها إلى `Watermark`. آخر موعد بـ`useViewerTimeZone()`. اختبار: `open` · «جارٍ الاحتساب» · `counted` · `null`
 
 ## Phase 7: User Story 4 — ولي الأمر يفهم (P2) · الدفعة ب
 
 **Independent Test**: تعويض قبل خروج التقرير وبعده، وتُعد الإشعارات.
 
-- [ ] T025 [US4] `LS/Listeners/SendAttendanceCorrection.php` (أو مستمع بجانبه) لـ`AttendanceMadeUp` بشرط `report_sent_at` وداخل `forWorkspace()`، ونص `note()` في `LS/Actions/SendSessionReport.php`، وإعادة قراءة الصف في `LS/Jobs/SendSessionReportsJob.php` (R9)
-- [ ] T026 [US4] `backend/tests/Feature/LiveSessions/MakeUpNoticeTest.php`: ق13، وولي أمر بلا إذن الحضور
-- [ ] T027 [US4] رابط الإشعارين إلى `/sessions/{uuid}` بدل `/schedule` **إن** كان ولي الأمر يفتحها؛ وإلا يبقى ويُكتب السبب هنا. `frontend/src/lib/notification-links.test.ts`
+- [x] T025 [US4] `LS/Listeners/SendAttendanceCorrection.php` (أو مستمع بجانبه) لـ`AttendanceMadeUp` بشرط `report_sent_at` وداخل `forWorkspace()`، ونص `note()` في `LS/Actions/SendSessionReport.php`، وإعادة قراءة الصف في `LS/Jobs/SendSessionReportsJob.php` (R9)
+- [x] T026 [US4] `backend/tests/Feature/LiveSessions/MakeUpNoticeTest.php`: ق13، وولي أمر بلا إذن الحضور
+- [x] T027 [US4] رابط الإشعارين إلى `/sessions/{uuid}` بدل `/schedule` **إن** كان ولي الأمر يفتحها؛ وإلا يبقى ويُكتب السبب هنا. `frontend/src/lib/notification-links.test.ts`. **بقي `/schedule`**: `ClassSessionPolicy::view()` يسأل عن مقعد أو تسجيل، ولا يملك ولي الأمر أيهما، فالرابط كان سيفتح له رفضاً
 
 ## Phase 8: User Story 6 — التنزيل (P3) · الدفعة ب
 
 **Independent Test**: ملف مسموح، وملف عرض، وملف درس آخر، وفتح الصفحة دون ضغط.
 
-- [ ] T028 [US6] `?download=1` من الأزرار في `FE/components/player/{AttachmentList,DocumentViewer}.tsx`، وإطلاق `AssetDownloaded` في `PlaybackController::stream()` (R6)
-- [ ] T029 [US6] `LS/Listeners/MakeUpOnFileDownload.php` وتسجيله في `LS/LiveSessionsServiceProvider.php`
-- [ ] T030 [US6] `backend/tests/Feature/LiveSessions/MakeUpByFileTest.php`: ق10 · ق16 · ق20 · حصة بلا تسجيل · ملف متجر
+- [x] T028 [US6] `?download=1` من الأزرار في `FE/components/player/{AttachmentList,DocumentViewer}.tsx`، وإطلاق `AssetDownloaded` في `PlaybackController::stream()` (R6)
+- [x] T029 [US6] `LS/Listeners/MakeUpOnFileDownload.php` وتسجيله في `LS/LiveSessionsServiceProvider.php`
+- [x] T030 [US6] `backend/tests/Feature/LiveSessions/MakeUpByFileTest.php`: ق10 · ق16 · ق20 · حصة بلا تسجيل · ملف متجر
 
 ## Phase 9: Polish · الدفعة ب
 
-- [ ] T031 [P] `MD/Support/MediaPersonalData.php` (تصدير · محو بمجموع الجدولين · `expire`) و`MD/Actions/DeleteMediaAsset.php` و`made_up_at` في `LS/Support/LiveSessionsPersonalData.php`، باختباراتها
+- [x] T031 [P] `MD/Support/MediaPersonalData.php` (تصدير · محو بمجموع الجدولين · `expire`) و`MD/Actions/DeleteMediaAsset.php` و`made_up_at` في `LS/Support/LiveSessionsPersonalData.php`، باختباراتها
 - [ ] T032 تجربة على نسخة إنتاج في المتصفح: الرقم بعد القفز، وبعد إعادة تحميل المصدر. ⚠️ وتأكد هل إعادة التحميل توقف الفيديو وتعيد السرعة إلى 1× (ملاحظة المراجعة، عطل قائم إن ثبت، ويُصلح)
-- [ ] T033 [P] التوثيق: `docs/gotchas/{live-sessions,media}.md` و`CLAUDE.md` · `docs/erd.md` · إشارة النسخ في `specs/005*/spec.md` و`specs/027*/tasks.md` · تعليقات FR-021د/SC-023 القديمة في الكود والاختبار
+- [x] T033 [P] التوثيق: `docs/gotchas/{live-sessions,media}.md` و`CLAUDE.md` · `docs/erd.md` · إشارة النسخ في `specs/005*/spec.md` و`specs/027*/tasks.md` · تعليقات FR-021د/SC-023 القديمة في الكود والاختبار
 - [ ] T034 Pint و`phpstan` و`tsc` والاختبارات المتأثرة محلياً مرة واحدة، والجناح كله على GitHub
 
 ---

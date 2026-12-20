@@ -9,6 +9,7 @@ use App\Modules\Media\Enums\MediaAssetStatus;
 use App\Modules\Media\Events\MediaAssetsExpired;
 use App\Modules\Media\Models\MediaAsset;
 use App\Modules\Media\Models\PlaybackGrant;
+use App\Modules\Media\Models\RecordingView;
 use App\Shared\Contracts\PersonalDataOwner;
 use App\Shared\Data\DataSubject;
 use App\Shared\Support\ErasureMode;
@@ -104,6 +105,24 @@ class MediaPersonalData implements PersonalDataOwner
             ],
             column: 'playback_grants.id',
         );
+
+        // 042 — how much of each session recording they played. The same log, the
+        // same gate; the stretches themselves are working data, and the total is
+        // what was kept about the person.
+        yield from ExportWalk::keyed(
+            'class_recording',
+            RecordingView::query()
+                ->leftJoin('media_assets', 'media_assets.id', '=', 'recording_views.media_asset_id')
+                ->where('recording_views.user_id', $subject->user->getKey())
+                ->select(['recording_views.*', 'media_assets.original_filename as asset_filename']),
+            fn (RecordingView $view): array => [
+                'asset_filename' => $view->getAttribute('asset_filename'),
+                'watched_seconds' => $view->covered_seconds,
+                'first_watched_at' => ExportWalk::at($view->created_at),
+                'last_watched_at' => ExportWalk::at($view->updated_at),
+            ],
+            column: 'recording_views.id',
+        );
     }
 
     /**
@@ -126,10 +145,21 @@ class MediaPersonalData implements PersonalDataOwner
         | recordings themselves belong to the sessions and to everybody who booked a
         | seat in them; nothing here touches an asset.
         */
-        return PlaybackGrant::query()
+        $erased = PlaybackGrant::query()
             ->where('user_id', $subject->user->getKey())
             ->limit($limit)
             ->delete();
+
+        // 042 — with what is left of the batch, so the caller's «fewer than the
+        // limit means finished» stays true of both tables together.
+        if ($erased < $limit) {
+            $erased += RecordingView::query()
+                ->where('user_id', $subject->user->getKey())
+                ->limit($limit - $erased)
+                ->delete();
+        }
+
+        return $erased;
     }
 
     /**
@@ -236,6 +266,13 @@ class MediaPersonalData implements PersonalDataOwner
                 'status' => MediaAssetStatus::Failed,
                 'failure_reason' => 'انقضت مدّة الاحتفاظ بالتسجيل.',
             ])->save();
+
+            // 042 — the viewing log of a file that is gone. Unlike the recording,
+            // these rows DO name a person, so a legal hold keeps theirs.
+            RecordingView::query()
+                ->where('media_asset_id', $asset->getKey())
+                ->whereNotIn('user_id', $exemptUserIds)
+                ->delete();
 
             $expired[] = [
                 'id' => (int) $asset->getKey(),

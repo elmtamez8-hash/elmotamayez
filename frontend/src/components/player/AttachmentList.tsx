@@ -71,7 +71,9 @@ export function AttachmentList({
         from reaching back through `window.opener` — and the referrer we are
         withholding here is our own origin, from a link we built ourselves.
       */
-      window.open(grant.manifest_url, "_blank", "noopener");
+      // `download=1` says a person pressed this — it is what makes up a missed
+      // session (042). It changes nothing about what is sent.
+      window.open(`${grant.manifest_url}?download=1`, "_blank", "noopener");
     } catch (err: unknown) {
       // 404 only: the file is gone (a re-sent board PDF REPLACES it). A 403 is the
       // student losing the lesson, and its own message says so.

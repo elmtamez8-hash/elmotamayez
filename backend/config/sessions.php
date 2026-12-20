@@ -50,6 +50,10 @@ return [
     // permission rather than the teacher's own (FR-022ب).
     'attendance_edit_window_hours' => 48,
 
+    // How long a missed session can be made up from its recording or its file,
+    // counted from the recording's first publication (042).
+    'make_up_days' => 7,
+
     // How long after a session closes its report goes out to guardians.
     'report_delay_minutes' => 15,
 

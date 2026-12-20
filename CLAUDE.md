@@ -218,6 +218,7 @@ _Read before touching `Modules/LiveSessions/`, LiveKit, join tickets, the room U
 - The microphone and the screen are PERMISSIONS stored on the seat (`mic_locked_at` · `mic_allowed_at` · `screen_share_allowed_at`) and the session (`mics_locked_at`), read by `RoomMediaRights` at BOTH doors (ticket + live `applyPublishRights()`); the provider's permission update REPLACES the set, so every field is restated; an empty source list means ALL; no media control ever ends a lesson or disconnects anyone.
 - «الجميع» is the seat holders minus every host-gate passer, never «everyone but the actor»; a student control refuses a host or seatless target (422); the heartbeat's 403 unmounts the room (`removed_from_session` names a removal).
 - A confined assistant hosts, manages and schedules their OWN courses' sessions only — every staff door (`ClassSessionPolicy`, bookings, both request queues, the calendar list) asks `mayActOnCourse()`; a course-less session and any freeze write are refused to them.
+- A missed session is made up by really PLAYING a quarter of its recording or pressing its file's button, within 7 days of the first publication (`MakeUpAttendance`, spec 042) — who may be lifted is `Attendance::scopeCanBeMadeUp()` alone, it moves no money, points or public number (`AttendanceSource::inPersonValues()`), and a made-up row may be put back to «غائب» for 48 hours after it.
 - `class_sessions.cancelled_by` — only a TEACHER's cancellation counts in `cancelled_sessions_count` (a student's in-time give-back of a private hour lowered the teacher's trust score); staff deleting a student's booking RELEASE it, never bill it; a late excuse is one transaction and clears the verdict before a queued charge runs; a freeze may not start in the past.
 
 ### Media, recordings and playback → [`docs/gotchas/media.md`](docs/gotchas/media.md)
@@ -248,6 +249,7 @@ _Read before touching `Modules/Media/`, Bunny/R2, recording ingest, the video pl
 - `ReconcileAssetStatus` existed since 004 and was never scheduled.
 - The magic bytes name the CONTAINER, not the content — every browser voice note is `video/webm` or `video/mp4` to libmagic, so an audio asset proves its tracks (`AudioContainer`), and a chat attachment has its own mime list.
 - A course's «حصة تجريبية» (`courses.trial_lesson_id`, spec 040) is the ONLY guest path to an uploaded video: keyed by the course, `TrialLessonRule` re-checked per request, a signed link with no grant, Bunny-only (`media.trial_providers`), and played by `VideoPlayerCore` — never `VideoPlayer`, whose watermark renews a grant a guest does not have.
+- Watching is measured by `video.played` held to a time budget (`RecordPlayedRanges`, `budget_from` advances by what was spent, never to now), it never throws and never refuses a renewal — and a reload of the player's source pauses the video, resets its speed and empties `played`.
 
 ### Billing, credits, payments and plans → [`docs/gotchas/billing.md`](docs/gotchas/billing.md)
 _Read before touching `Modules/Billing/`, `Modules/Payments/`, credits, withholding, webhooks, subscriptions._

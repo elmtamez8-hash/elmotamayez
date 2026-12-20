@@ -23,7 +23,7 @@ describe("AttachmentList", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "فتح" }));
 
-    await waitFor(() => expect(window.open).toHaveBeenCalledWith("/m/a1", "_blank", "noopener"));
+    await waitFor(() => expect(window.open).toHaveBeenCalledWith("/m/a1?download=1", "_blank", "noopener"));
     expect(requestAssetPlayback).toHaveBeenCalledWith("l1", "a1");
   });
 

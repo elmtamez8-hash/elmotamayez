@@ -148,7 +148,8 @@ class OverrideAttendance extends Action
             $attendance->setRawAttributes(
                 Attendance::query()->withoutWorkspaceScope()
                     ->lockForUpdate()
-                    ->findOrFail($attendance->getKey())
+                    ->whereKey($attendance->getKey())
+                    ->firstOrFail()
                     ->getAttributes(),
                 sync: true,
             );

@@ -395,6 +395,9 @@ export const api = {
   /** The same, for the whiteboard's last save as the tab closes. The caller keeps the body under 64 KB. */
   putKeepalive: <T>(path: string, data: unknown) =>
     request<T>(path, { method: "PUT", keepalive: true, body: JSON.stringify(data) }),
+  /** And for the last minute of a lesson watched before the tab closed (spec 042). */
+  postKeepalive: <T>(path: string, data: unknown) =>
+    request<T>(path, { method: "POST", keepalive: true, body: JSON.stringify(data) }),
   blob,
   fileSource,
   download,

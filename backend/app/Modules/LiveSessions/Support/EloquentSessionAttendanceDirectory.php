@@ -15,6 +15,7 @@ use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Contracts\SessionAttendanceDirectory;
+use App\Shared\Data\MakeUpOffer;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -92,6 +93,33 @@ class EloquentSessionAttendanceDirectory implements SessionAttendanceDirectory
 
         // The very ability `BroadcastController` gates the host routes on.
         return $session !== null && Gate::forUser($user)->allows('host', $session);
+    }
+
+    public function makeUpFor(User $user, int $classSessionId): ?MakeUpOffer
+    {
+        $row = Attendance::query()
+            ->withoutWorkspaceScope()
+            ->where('class_session_id', $classSessionId)
+            ->where('student_user_id', $user->getKey());
+
+        $mark = (clone $row)->first();
+
+        if ($mark === null) {
+            return null;
+        }
+
+        if ($mark->wasMadeUp()) {
+            return new MakeUpOffer(counted: true);
+        }
+
+        $session = ClassSession::query()->withoutWorkspaceScope()->find($classSessionId);
+        $deadline = $session === null ? null : app(SessionSettings::class)->makeUpDeadline($session);
+
+        if ($session === null || $deadline === null || $deadline->isPast() || ! $row->canBeMadeUp($session)->exists()) {
+            return null;
+        }
+
+        return new MakeUpOffer(counted: false, deadlineAt: $deadline);
     }
 
     public function wasRemovedFromSession(User $user, int $classSessionId): bool
