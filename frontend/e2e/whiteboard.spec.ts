@@ -218,6 +218,9 @@ test.describe("الاستعادة من الجهاز", () => {
     await drawRectangle(page);
     await page.waitForTimeout(3000); // the device draft is written within two seconds
     const tab = await page.evaluate(() => sessionStorage.getItem("whiteboard.tab"));
+    // Left while still offline: closing the tab outright let the last-chance send race
+    // the end of the emulation, and now and then the drawing reached the server.
+    await page.goto("about:blank");
     await page.close();
     await context.setOffline(false);
 
