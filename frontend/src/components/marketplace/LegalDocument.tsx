@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { ComponentType, ReactNode } from "react";
 import {
-  AlertIcon,
   ChevronStartIcon,
   DocumentIcon,
   HomeIcon,
@@ -14,25 +13,16 @@ import { arabicDigits } from "@/lib/numerals";
 import { LegalArticle, LegalShell, type LegalPage } from "./LegalShell";
 
 /**
- * A legal page whose text is written but not yet approved.
+ * A published legal page: the text, who to contact, and when it last changed.
  *
- * Replaces `PolicyPlaceholder`, which said «لا يوجد هنا نص ملزم … سيُنشر النص
- * الكامل قبل إتاحة الدفع» — true when it shipped, false once transfers opened.
- * The terms and the refund policy now describe what the code actually enforces,
- * so a reader deciding whether to pay can see the rules; but no lawyer has
- * signed them yet, and the banner says exactly that.
+ * The draft banner and the `noindex` went on 2026-12-20, when the owner
+ * approved the text of /terms and /refunds for publication.
  *
- * ⚠️ THE DRAFT BANNER IS NOT DECORATION AND IS NOT OPTIONAL. A page that reads
- * like binding terms and was never reviewed is the thing `PolicyPlaceholder`
- * existed to prevent; the banner is what keeps this page on the right side of
- * that line until legal review ends. Removing it is the approval, not a style
- * change.
- *
- * ⚠️ AND THE CONTACT LINES COME FROM THE PLATFORM SETTINGS, NEVER FROM THIS
- * FILE. An empty setting drops its line rather than printing a label with
- * nothing after it.
+ * ⚠️ THE CONTACT LINES COME FROM THE PLATFORM SETTINGS, NEVER FROM THIS FILE.
+ * An empty setting drops its line rather than printing a label with nothing
+ * after it.
  */
-export function LegalDraft({
+export function LegalDocument({
   current,
   title,
   summary,
@@ -72,22 +62,6 @@ export function LegalDraft({
 
   return (
     <LegalShell current={current} icon={icon} image={image} title={title} summary={summary}>
-      <div role="note" className="flex gap-4 rounded-3xl border border-accent/40 bg-accent/10 p-6">
-        <span
-          aria-hidden="true"
-          className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-accent text-accent-foreground"
-        >
-          <AlertIcon className="h-5 w-5" />
-        </span>
-        <div>
-          <p className="mb-1 font-extrabold text-ink">مسودة — قيد المراجعة القانونية</p>
-          <p className="leading-relaxed text-ink-muted">
-            هذا النص يصف القواعد التي تعمل بها المنصّة اليوم فعلاً، لكنه لم يُعتمد
-            قانونياً بعد، وقد تتغيّر صياغته قبل اعتماده.
-          </p>
-        </div>
-      </div>
-
       <LegalArticle>{children}</LegalArticle>
 
       <section

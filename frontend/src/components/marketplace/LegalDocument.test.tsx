@@ -1,19 +1,18 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { LegalDraft } from "./LegalDraft";
+import { LegalDocument } from "./LegalDocument";
 
 /*
-| A legal page that reads like binding terms carries the draft banner until legal
-| approves it — and its contact lines come from the platform settings, with an
-| empty setting dropping its line rather than printing a label with nothing after.
+| The contact lines come from the platform settings, and an empty setting drops
+| its line rather than printing a label with nothing after it.
 */
 
 const Icon = () => null;
 
-function draft(supportWhatsapp: string) {
+function page(supportWhatsapp: string) {
   return render(
-    <LegalDraft
+    <LegalDocument
       current="terms"
       icon={Icon}
       image="/x.webp"
@@ -24,34 +23,34 @@ function draft(supportWhatsapp: string) {
       supportWhatsapp={supportWhatsapp}
     >
       <p>نصّ البند</p>
-    </LegalDraft>,
+    </LegalDocument>,
   );
 }
 
-describe("LegalDraft", () => {
-  it("says it is a draft under legal review", () => {
-    draft("");
+describe("LegalDocument", () => {
+  it("shows the text and its date, with no draft banner", () => {
+    page("");
 
-    expect(screen.getByText("مسودة — قيد المراجعة القانونية")).toBeDefined();
+    expect(screen.queryByText(/مسودة/)).toBeNull();
     expect(screen.getByText("نصّ البند")).toBeDefined();
     expect(screen.getByText(/آخر تحديث: 26 سبتمبر 2026/)).toBeDefined();
   });
 
   it("names the platform from the settings", () => {
-    draft("");
+    page("");
 
     expect(screen.getByText("المتميّز")).toBeDefined();
   });
 
   it("drops the support line when no number is set", () => {
-    draft("");
+    page("");
 
     expect(screen.queryByText(/واتساب الدعم/)).toBeNull();
   });
 
   it("names who is responsible, and drops each line that is unset", () => {
     render(
-      <LegalDraft
+      <LegalDocument
         current="refunds"
         icon={Icon}
         image="/x.webp"
@@ -65,7 +64,7 @@ describe("LegalDraft", () => {
         contactEmail="privacy@example.com"
       >
         <p>نصّ</p>
-      </LegalDraft>,
+      </LegalDocument>,
     );
 
     expect(screen.getByText("شركة المتميّز للتعليم")).toBeDefined();
@@ -74,14 +73,14 @@ describe("LegalDraft", () => {
   });
 
   it("prints no legal lines at all when none is set", () => {
-    draft("");
+    page("");
 
     expect(screen.queryByText(/الجهة المسؤولة/)).toBeNull();
     expect(screen.queryByText(/البريد الإلكتروني:/)).toBeNull();
   });
 
   it("prints the support number when one is set, in Latin digits", () => {
-    draft("97455501234");
+    page("97455501234");
 
     // Digit by digit, never grouped — a phone number is text, not a quantity.
     expect(screen.getByText("+97455501234")).toBeDefined();
