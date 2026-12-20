@@ -94,6 +94,24 @@ test.describe("public discovery", () => {
     await expect(page.getByRole("link", { name: /إزالة كل الفلاتر|سجّل كمدرّس/ })).toBeVisible();
   });
 
+  // «متاح الآن» shows only inside a teacher's hours, so the wrapped row is forced
+  // here: it used to push the name up behind the cover on a 360px phone.
+  test("a wrapped name row never hides the teacher's name", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/teachers");
+
+    const row = page.locator("article h3").first();
+    test.skip((await row.count()) === 0, "no teachers seeded");
+
+    await row.evaluate((h3) => {
+      const chip = document.createElement("span");
+      chip.style.width = "100%";
+      chip.textContent = "x";
+      h3.append(chip);
+    });
+    await row.locator("a").click({ trial: true, timeout: 5_000 });
+  });
+
   test("profile tabs are shareable and the booking CTA stays reachable", async ({ page }) => {
     await page.goto("/teachers");
 
