@@ -265,7 +265,17 @@ it('refuses a delete opened before a replacement, so the new file never loses it
 
 it('prunes orphans an hour old and uploads a day old, and keeps fresh and named files', function (): void {
     $disk = Storage::disk('local');
-    $age = fn (string $path, int $seconds) => touch($disk->path($path), time() - $seconds);
+    // ⚠️ `touch()` writes the time as given, but under the time-travel run libfaketime
+    // shifts what `stat()` reads back, so an absolute time comes back 400 days in the
+    // future (2026-12-21: 0 pruned instead of 1). Measure that shift and undo it — it is
+    // 0 on a normal clock. Turning stat-faking off instead broke Livewire's uploads.
+    $age = function (string $path, int $seconds) use ($disk): void {
+        touch($disk->path($path), $now = time());
+        clearstatcache();
+        $shift = $disk->lastModified($path) - $now;
+        touch($disk->path($path), $now - $seconds - $shift);
+        clearstatcache();
+    };
 
     // A named file, old, on an INACTIVE row — kept: a hidden book is still a book.
     $named = storeBook($this->admin, $this->school, $this->yearId);
