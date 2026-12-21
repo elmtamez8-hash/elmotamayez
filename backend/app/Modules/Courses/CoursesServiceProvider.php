@@ -7,12 +7,15 @@ namespace App\Modules\Courses;
 use App\Modules\Compliance\Events\TeacherOffboardingCompleted;
 use App\Modules\Courses\Listeners\ClaimCoursesForNewTeacherProfile;
 use App\Modules\Courses\Listeners\ClearPromoVideoOnOffboarding;
+use App\Modules\Courses\Listeners\HandOverLeaversCourses;
 use App\Modules\Courses\Listeners\RepointCoTeacherCourses;
 use App\Modules\Courses\Listeners\SyncLessonDurationFromAsset;
 use App\Modules\Courses\Support\CoursesPersonalData;
 use App\Modules\Marketplace\Events\TeacherApplicationSubmitted;
 use App\Modules\Marketplace\Events\TeacherApproved;
 use App\Modules\Media\Events\MediaAssetReady;
+use App\Modules\Tenancy\Events\WorkspaceMemberRemoved;
+use App\Modules\Tenancy\Events\WorkspaceMemberRoleChanged;
 use App\Shared\Modules\Module;
 use Illuminate\Support\Facades\Event;
 
@@ -59,5 +62,9 @@ class CoursesServiceProvider extends Module
         */
         Event::listen(TeacherApplicationSubmitted::class, ClaimCoursesForNewTeacherProfile::class);
         Event::listen(TeacherApproved::class, RepointCoTeacherCourses::class);
+
+        // Spec 043, R9 — a leaver's courses go to «بلا مدرس», their assistants pause.
+        Event::listen(WorkspaceMemberRemoved::class, HandOverLeaversCourses::class);
+        Event::listen(WorkspaceMemberRoleChanged::class, HandOverLeaversCourses::class);
     }
 }

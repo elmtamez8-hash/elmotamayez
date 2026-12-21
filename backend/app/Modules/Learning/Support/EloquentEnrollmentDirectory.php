@@ -240,4 +240,50 @@ class EloquentEnrollmentDirectory implements EnrollmentDirectory
 
         return $ids;
     }
+
+    /** @return list<int> */
+    public function activeStudentIdsForCourses(int $workspaceId, array $courseIds): array
+    {
+        if ($courseIds === []) {
+            return [];
+        }
+
+        /** @var list<int> $ids */
+        $ids = Enrollment::query()
+            ->withoutWorkspaceScope()
+            ->where('workspace_id', $workspaceId)
+            ->whereIn('course_id', $courseIds)
+            ->whereIn('status', Enrollment::GRANTING_STATUSES)
+            ->distinct()
+            ->orderBy('student_user_id')
+            ->pluck('student_user_id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        return $ids;
+    }
+
+    /** @return array<int, list<int>> */
+    public function activeCourseIdsForStudents(int $workspaceId, array $studentIds): array
+    {
+        if ($studentIds === []) {
+            return [];
+        }
+
+        $map = [];
+
+        Enrollment::query()
+            ->withoutWorkspaceScope()
+            ->where('workspace_id', $workspaceId)
+            ->whereIn('student_user_id', $studentIds)
+            ->whereIn('status', Enrollment::GRANTING_STATUSES)
+            ->get(['student_user_id', 'course_id'])
+            ->each(function (Enrollment $row) use (&$map): void {
+                $map[(int) $row->student_user_id][(int) $row->course_id] = (int) $row->course_id;
+            });
+
+        return array_map(fn (array $ids): array => array_values($ids), $map);
+    }
 }

@@ -35,7 +35,7 @@ beforeEach(function (): void {
     $this->teacher = $this->addWorkspaceMember($this->workspace, Roles::TEACHER);
     $this->setCurrentWorkspace($this->workspace, $this->owner);
 
-    $this->lesson = Lesson::factory()->create(['workspace_id' => $this->workspace->getKey()]);
+    $this->lesson = Lesson::factory()->create(['workspace_id' => $this->workspace->getKey(), 'course_id' => Course::factory()->create(['workspace_id' => $this->workspace->getKey(), 'created_by' => $this->teacher->getKey()])->getKey()]);
     $this->course = Course::query()->findOrFail($this->lesson->course_id);
     $this->course->forceFill(['created_by' => $this->teacher->getKey()])->save();
     $this->board = Board::factory()->withPages(1)->create([
@@ -131,6 +131,7 @@ it('replaces the attachment: one export, the new file, the old one deleted', fun
 it('refuses a replacement to an assistant who may not delete attachments, and keeps the old one', function (): void {
     $this->setCurrentWorkspace($this->workspace, $this->owner);
     $assistant = $this->addWorkspaceMember($this->workspace, Roles::ASSISTANT_TEACHER);
+    $this->appointAssistant($assistant, $this->teacher);
     $this->board->update(['course_id' => $this->course->id]);
     $old = wbExportPdf($this->lesson, $this->teacher->id);
     $export = BoardLessonExport::factory()->create([
@@ -168,7 +169,7 @@ it('refuses a replacement to a teacher past their two-factor deadline', function
 });
 
 it('refuses a file that is not this lesson\'s ready PDF attachment, linked to nothing', function (): void {
-    $otherLesson = Lesson::factory()->create(['workspace_id' => $this->workspace->getKey()]);
+    $otherLesson = Lesson::factory()->create(['workspace_id' => $this->workspace->getKey(), 'course_id' => Course::factory()->create(['workspace_id' => $this->workspace->getKey(), 'created_by' => $this->teacher->getKey()])->getKey()]);
     $linked = wbExportPdf($this->lesson, $this->teacher->id);
     $otherBoard = Board::factory()->withPages(1)->create(['workspace_id' => $this->workspace->getKey(), 'owner_user_id' => $this->teacher->getKey()]);
     BoardLessonExport::factory()->create([

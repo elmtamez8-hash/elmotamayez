@@ -253,7 +253,8 @@ it('alerts the assistants who work on this course and never one confined elsewhe
         $otherCourse = Course::factory()->create(['workspace_id' => $workspace->getKey(), 'slug' => 'report-far-course']);
 
         $confine = function (User $assistant, Course $to) use ($owner): void {
-            $row = AssistantAssignment::factory()->create([
+            // Spec 043: confined to a course of the teacher they work for.
+            $row = AssistantAssignment::factory()->forTeacher((int) $to->teacher_user_id)->create([
                 'assistant_user_id' => $assistant->getKey(),
                 'invited_by_user_id' => $owner->getKey(),
             ]);
@@ -269,6 +270,8 @@ it('alerts the assistants who work on this course and never one confined elsewhe
 
         $confine($near, $course);
         $confine($far, $otherCourse);
+        // Spec 043: the unconfined one works for THIS course's teacher.
+        test()->appointAssistant($free, User::query()->findOrFail($course->teacher_user_id));
 
         return [$near, $far, $free];
     });

@@ -228,6 +228,7 @@ it('hides a message on a moderator verdict and refuses a member who was not dele
     // An assistant who may ANSWER is not thereby a moderator: the two are
     // different permissions, ticked separately for a named person.
     $assistant = $this->addWorkspaceMember($this->workspace, Roles::ASSISTANT_TEACHER);
+    $this->appointAssistant($assistant);
     $this->setCurrentWorkspace($this->workspace, $assistant);
     $assistant->givePermissionTo(Permissions::CHAT_REPLY);
 

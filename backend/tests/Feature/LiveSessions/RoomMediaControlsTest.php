@@ -67,7 +67,13 @@ beforeEach(function (): void {
 
         return $student;
     };
-    $this->newStaff = fn (): User => $this->addWorkspaceMember($this->workspace, Roles::ASSISTANT_TEACHER);
+    // Spec 043: an assistant is one with an assignment (linked to the teacher).
+    $this->newStaff = function (): User {
+        $assistant = $this->addWorkspaceMember($this->workspace, Roles::ASSISTANT_TEACHER);
+        $this->appointAssistant($assistant);
+
+        return $assistant;
+    };
 });
 
 function mediaStudent(object $test): User

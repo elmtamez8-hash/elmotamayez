@@ -13,6 +13,7 @@ use App\Modules\Learning\Models\Cohort;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Shared\Actions\Action;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use App\Shared\Support\WorkspaceContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -97,7 +98,7 @@ class CreateAnnouncement extends Action
         | Action is the one door the API, a seeder and the panel share.
         */
         if (! $this->assistants->mayActOnCourse($author, $workspaceId, $this->courses->of($data->scope, $scopeId, $workspaceId))) {
-            throw new AuthorizationException('هذا الإعلان خارج نطاق عملك.');
+            StaffScope::pickYourCourse('scope');
         }
 
         $announcement = new Announcement([

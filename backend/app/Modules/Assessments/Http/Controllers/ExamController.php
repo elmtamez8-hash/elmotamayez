@@ -19,10 +19,12 @@ use App\Modules\Courses\Support\LessonAudience;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\EnrollmentDirectory;
+use App\Shared\Support\StaffScope;
 use App\Shared\Support\WorkspaceContext;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class ExamController extends Controller
 {
@@ -79,7 +81,7 @@ class ExamController extends Controller
              | reason written there.
              */
             ->when($scoped !== null, fn ($q) => $q->where(fn ($own) => $own
-                ->whereIn('course_id', $scoped ?? [])
+                ->where(fn ($mine) => StaffScope::whereCourseIn($mine, 'course_id', $scoped ?? [], $assistants->mayActOnCourse($user, (int) $contextId, null)))
                 ->orWhere(fn ($studied) => $studied
                     ->where('status', 'published')
                     ->whereIn('course_id', $enrollments->activeCourseIdsFor($user)))))
@@ -230,7 +232,7 @@ class ExamController extends Controller
 
         // Spec 010 · FR-005 — a confined assistant sets exams for their own
         // courses only, never for none (see `ExamPolicy::placeInCourse()`).
-        $this->authorize('placeInCourse', [Exam::class, $workspaceId, self::courseIdOf($validated['course_id'] ?? null)]);
+        StaffScope::authorizePlacement(Gate::inspect('placeInCourse', [Exam::class, $workspaceId, self::courseIdOf($validated['course_id'] ?? null)]), 'course');
 
         /*
         | ⛔ `status` IS A PUBLISH WHEN IT IS NOT A DRAFT (security scan 2026-10-10,
@@ -267,7 +269,7 @@ class ExamController extends Controller
         | course and refuse it.
         */
         $target = array_key_exists('course_id', $validated) ? $validated['course_id'] : $exam->course_id;
-        $this->authorize('placeInCourse', [Exam::class, (int) $exam->workspace_id, self::courseIdOf($target)]);
+        StaffScope::authorizePlacement(Gate::inspect('placeInCourse', [Exam::class, (int) $exam->workspace_id, self::courseIdOf($target)]), 'course');
 
         // A CHANGE of status is a publish, an unpublish or an archive — the
         // publish door's question, not the edit's (security scan F10).

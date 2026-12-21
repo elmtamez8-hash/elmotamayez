@@ -45,6 +45,7 @@ it('stores the extracted id and never the pasted url', function (): void {
     [$course, $workspace] = promoTeacherCourse();
 
     $owner = $this->addWorkspaceMember($workspace, Roles::TEACHER);
+    $course->forceFill(['teacher_user_id' => $owner->getKey()])->save(); // spec 043: their own course
     Sanctum::actingAs($owner);
 
     $this->putJson("/api/v1/courses/{$course->uuid}", [
@@ -62,6 +63,7 @@ it('refuses a link it does not accept and writes nothing', function (): void {
     [$course, $workspace] = promoTeacherCourse();
 
     $owner = $this->addWorkspaceMember($workspace, Roles::TEACHER);
+    $course->forceFill(['teacher_user_id' => $owner->getKey()])->save(); // spec 043: their own course
     Sanctum::actingAs($owner);
 
     $this->putJson("/api/v1/courses/{$course->uuid}", [
@@ -81,6 +83,7 @@ it('ignores a status sent in the update payload', function (): void {
     [$course, $workspace] = promoTeacherCourse();
 
     $owner = $this->addWorkspaceMember($workspace, Roles::TEACHER);
+    $course->forceFill(['teacher_user_id' => $owner->getKey()])->save(); // spec 043: their own course
     Sanctum::actingAs($owner);
 
     $this->putJson("/api/v1/courses/{$course->uuid}", [
@@ -111,6 +114,7 @@ it('drops an existing approval the moment a different link is pasted', function 
         ->assertJsonPath('data.promo_video_id', 'dQw4w9WgXcQ');
 
     $owner = $this->addWorkspaceMember($workspace, Roles::TEACHER);
+    $course->forceFill(['teacher_user_id' => $owner->getKey()])->save(); // spec 043: their own course
     Sanctum::actingAs($owner);
 
     $this->putJson("/api/v1/courses/{$course->uuid}", [
@@ -143,6 +147,7 @@ it('refuses a video from a teacher who is not publicly listed', function (): voi
         ]));
 
     $owner = $this->addWorkspaceMember($workspace, Roles::TEACHER);
+    $course->forceFill(['teacher_user_id' => $owner->getKey()])->save(); // spec 043: their own course
     Sanctum::actingAs($owner);
 
     $this->putJson("/api/v1/courses/{$course->uuid}", [
@@ -162,6 +167,7 @@ it('clears the video and its review when the link is removed', function (): void
     ])->save();
 
     $owner = $this->addWorkspaceMember($workspace, Roles::TEACHER);
+    $course->forceFill(['teacher_user_id' => $owner->getKey()])->save(); // spec 043: their own course
     Sanctum::actingAs($owner);
 
     $this->putJson("/api/v1/courses/{$course->uuid}", ['promo_video_url' => null])->assertOk();
@@ -199,6 +205,7 @@ it('rolls the whole update back when the video is refused', function (): void {
         ]));
 
     $owner = $this->addWorkspaceMember($workspace, Roles::TEACHER);
+    $course->forceFill(['teacher_user_id' => $owner->getKey()])->save(); // spec 043: their own course
     Sanctum::actingAs($owner);
 
     $this->putJson("/api/v1/courses/{$course->uuid}", [

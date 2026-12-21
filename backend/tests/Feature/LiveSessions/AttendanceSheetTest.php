@@ -176,6 +176,11 @@ describe('manual override', function (): void {
         // IS the higher administrative permission FR-022ب allows through — so
         // acting as them would test the exception rather than the rule.
         $teacher = $this->addWorkspaceMember($this->workspace, Roles::TEACHER);
+        // Spec 043: the session's course is theirs, or the door is a 404.
+        $this->session->update(['course_id' => Course::factory()->create([
+            'workspace_id' => $this->workspace->getKey(),
+            'created_by' => $teacher->getKey(),
+        ])->getKey()]);
         Sanctum::actingAs($teacher);
 
         $this->postJson("/api/v1/attendances/{$attendance->uuid}/override", [

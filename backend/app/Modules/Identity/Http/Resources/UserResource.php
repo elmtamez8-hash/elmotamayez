@@ -163,14 +163,13 @@ class UserResource extends JsonResource
              */
             'can_choose_course_pricing' => $this->choosesCourseVisibility(),
             /*
-             | ⛔ An assistant CONFINED to some courses (`AssistantScopeDirectory`
-             | answers a list, not null) may not set anything «for all my
-             | students» — a course-less exam is refused them by
-             | `ExamPolicy::placeInCourse()`. «اختبار جديد» reads this to make its
-             | course picker required and drop the «كل طلابي» option (2026-09-30);
-             | the server still refuses on its own.
+             | ⛔ Spec 043 — only whole-academy staff (owner, co-owner, super
+             | admin) set anything «for all my students»: course-less work is the
+             | owner's (FR-004). «اختبار جديد» reads this to make its course picker
+             | required for everyone else; the server still refuses on its own.
+             | (Replaces `is_confined_assistant`, which a colleague teacher passed.)
              */
-            'is_confined_assistant' => $this->confinedToCourses(),
+            'acts_for_whole_academy' => $this->actsForWholeAcademy(),
             /*
              | ⚠️ `workspaces`, NOT `workplaces` — spec 025 · FR-021 draws the line
              | itself: what changes is what a PERSON reads, not what a machine
@@ -366,8 +365,8 @@ class UserResource extends JsonResource
 
     private ?bool $decidesCourses = null;
 
-    /** Whether an assistant assignment confines this person to a set of courses here. */
-    private function confinedToCourses(): bool
+    /** Spec 043 — whether this person acts on the whole current academy. Fails closed. */
+    private function actsForWholeAcademy(): bool
     {
         $role = $this->platform_role?->value;
 
@@ -378,7 +377,9 @@ class UserResource extends JsonResource
         $workspaceId = app(WorkspaceContext::class)->id() ?? $this->resource->last_workspace_id;
 
         return $workspaceId !== null
-            && app(AssistantScopeDirectory::class)->scopedCourseIdsFor($this->resource, (int) $workspaceId) !== null;
+            // «May set work for no course» — the owner, a co-owner, and the
+            // owner's unconfined assistant (owner decision 2026-12-21).
+            && app(AssistantScopeDirectory::class)->mayActOnCourse($this->resource, (int) $workspaceId, null);
     }
 
     private function askDecidesCourses(): bool

@@ -21,7 +21,9 @@ use App\Shared\Contracts\CohortDirectory;
 use App\Shared\Contracts\EnrollmentDirectory;
 use App\Shared\Contracts\SessionAttendanceDirectory;
 use App\Shared\Contracts\SessionContentAccess;
+use App\Shared\Contracts\SessionCourseDirectory;
 use App\Shared\Contracts\TeacherOffboardingDirectory;
+use App\Shared\Support\StaffScope;
 use App\Shared\Support\UserClock;
 use App\Shared\Support\WorkspacePermission;
 use Illuminate\Auth\Access\Response;
@@ -413,12 +415,19 @@ class ConversationPolicy
         if (! $conversation->kind->isPublic()) {
             return $this->assistants->mayActOnStudent($user, $workspaceId, (int) $conversation->student_user_id)
                 ? Response::allow()
-                : Response::deny('هذا الطالب خارج نطاق عملك.');
+                : StaffScope::rowRefusal();
         }
 
-        return $this->assistants->mayActOnCourse($user, $workspaceId, $this->courseOfRoom($conversation))
+        $courseId = $this->courseOfRoom($conversation);
+
+        // Spec 043, R5: a course-less SESSION's room belongs to its calendar.
+        $calendar = $courseId === null && $conversation->class_session_id !== null
+            ? app(SessionCourseDirectory::class)->calendarUserIdForSession((int) $conversation->class_session_id)
+            : null;
+
+        return $this->assistants->mayActOnSession($user, $workspaceId, $courseId, $calendar)
             ? Response::allow()
-            : Response::deny('هذا النقاش خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
     }
 
     /**
@@ -661,7 +670,7 @@ class ConversationPolicy
 
         return $this->assistants->mayActOnStudent($user, $workspaceId, (int) $conversation->student_user_id)
             ? Response::allow()
-            : Response::deny('هذا الطالب خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
     }
 
     /**

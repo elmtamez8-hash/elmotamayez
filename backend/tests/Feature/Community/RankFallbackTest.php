@@ -40,6 +40,7 @@ beforeEach(function (): void {
     $this->session = billableSession($this->workspace, $this->owner, $this->course, seatsTotal: 10);
 
     $this->assistant = $this->addWorkspaceMember($this->workspace, Roles::ASSISTANT_TEACHER);
+    $this->appointAssistant($this->assistant);
     $this->assistant->givePermissionTo(Permissions::CHAT_REPLY);
 
     $this->ranked = $this->addWorkspaceMember($this->workspace, Roles::STUDENT);

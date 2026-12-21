@@ -256,13 +256,17 @@ class ReportBrokenEmbed extends Action
     private function alertContentHolders(Course $course, Lesson $lesson): void
     {
         $this->context->forWorkspace($course->workspace_id, function () use ($course, $lesson): void {
-            /** @var iterable<int, User> $recipients */
-            $recipients = User::query()->permission(Permissions::COURSES_UPDATE)->get();
+            $recipients = User::query()->permission(Permissions::COURSES_UPDATE)->get()->keyBy('id');
 
-            foreach ($recipients as $recipient) {
-                if (! $this->assistants->mayActOnCourse($recipient, (int) $course->workspace_id, (int) $course->getKey())) {
-                    continue;
-                }
+            // Spec 043 — batched: the owner, the course's teacher, their linked assistants.
+            $allowed = $this->assistants->whoMayActOnCourse(
+                array_values(array_map(intval(...), $recipients->keys()->all())),
+                (int) $course->workspace_id,
+                (int) $course->getKey(),
+            );
+
+            foreach ($allowed as $recipientId) {
+                $recipient = $recipients[$recipientId];
 
                 $this->dispatch->handle(new NotificationRequest(
                     recipient: $recipient,

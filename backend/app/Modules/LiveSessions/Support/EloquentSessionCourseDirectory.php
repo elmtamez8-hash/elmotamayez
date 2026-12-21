@@ -6,6 +6,7 @@ namespace App\Modules\LiveSessions\Support;
 
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Shared\Contracts\SessionCourseDirectory;
+use Illuminate\Support\Facades\DB;
 
 /**
  * LiveSessions' answer to «which course is this session in?».
@@ -30,5 +31,15 @@ class EloquentSessionCourseDirectory implements SessionCourseDirectory
             ->value('course_id');
 
         return $courseId === null ? null : (int) $courseId;
+    }
+
+    public function calendarUserIdForSession(int $classSessionId): ?int
+    {
+        $userId = DB::table('class_sessions')
+            ->join('teacher_profiles', 'teacher_profiles.id', '=', 'class_sessions.teacher_profile_id')
+            ->where('class_sessions.id', $classSessionId)
+            ->value('teacher_profiles.user_id');
+
+        return $userId === null ? null : (int) $userId;
     }
 }

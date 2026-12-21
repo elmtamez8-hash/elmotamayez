@@ -9,6 +9,7 @@ use App\Modules\LiveSessions\Models\Attendance;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -75,14 +76,17 @@ class AttendancePolicy extends BasePolicy
      */
     private function withinAssistantScope(User $user, Attendance $attendance): Response
     {
-        $courseId = $attendance->classSession?->course_id;
+        $session = $attendance->classSession;
+        $courseId = $session?->course_id;
+        $calendar = $courseId === null ? $session?->teacherProfile?->user_id : null;
 
-        return app(AssistantScopeDirectory::class)->mayActOnCourse(
+        return app(AssistantScopeDirectory::class)->mayActOnSession(
             $user,
             (int) $attendance->workspace_id,
             $courseId === null ? null : (int) $courseId,
+            $calendar === null ? null : (int) $calendar,
         )
             ? Response::allow()
-            : Response::deny('هذه الحصّة خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
     }
 }

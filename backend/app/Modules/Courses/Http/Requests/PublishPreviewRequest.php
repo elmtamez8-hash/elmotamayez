@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Modules\Courses\Http\Requests;
 
 use App\Modules\Courses\Enums\ContentStatus;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 /**
@@ -28,9 +30,9 @@ use Illuminate\Validation\Rule;
  */
 class PublishPreviewRequest extends FormRequest
 {
-    public function authorize(): bool
+    public function authorize(): bool|Response
     {
-        return $this->user()?->can('manageLessons', $this->route('course')) ?? false;
+        return Gate::inspect('manageLessons', $this->route('course'));
     }
 
     /** @return array<string, mixed> */

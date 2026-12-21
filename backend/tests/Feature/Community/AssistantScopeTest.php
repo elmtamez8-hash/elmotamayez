@@ -58,7 +58,7 @@ it('opens the course inside the scope and refuses the one outside it', function 
     Sanctum::actingAs($this->assistant);
 
     $this->getJson("/api/v1/courses/{$this->near->uuid}/tree")->assertOk();
-    $this->getJson("/api/v1/courses/{$this->far->uuid}/tree")->assertForbidden();
+    $this->getJson("/api/v1/courses/{$this->far->uuid}/tree")->assertNotFound();
 });
 
 it('confines the assistant to the students of the courses they were given', function (): void {
@@ -104,7 +104,7 @@ it('refuses a confined assistant a paper from a course they were not given', fun
 
     Sanctum::actingAs($this->assistant);
 
-    $this->postJson("/api/v1/manage/grading/answers/{$farAnswer->uuid}", $marks)->assertForbidden();
+    $this->postJson("/api/v1/manage/grading/answers/{$farAnswer->uuid}", $marks)->assertNotFound();
 
     // Now widen the confinement to that exam's own course and the same request
     // goes through — which is what makes the 403 above mean «outside your scope»
@@ -180,12 +180,12 @@ it('reads an unconfined assistant as every course, never as none', function (): 
     $this->getJson("/api/v1/courses/{$this->far->uuid}/tree")->assertOk();
 });
 
-it('reads a confined assistant\'s courses in two queries — the live assignment, then its scope rows', function (): void {
+it('reads a confined assistant\'s courses in three queries — the person with their assignment, the teacher\'s courses, the scope rows', function (): void {
     /*
-    | The assignment id is already proved live and in this workspace by the first
-    | read, so the scope rows are read through it directly. Fetching the
-    | assignment row again only to walk `scopes()` was a third query on every
-    | request an assistant makes that reaches a scope check.
+    | Spec 043 (research R2): one resolver for everybody — role, owner, super
+    | admin AND the live assignment with its teacher in one read (so an owner or
+    | a teacher costs one), that teacher's courses, and the scope rows read
+    | through the assignment id already proved live in this workspace.
     */
     $directory = app(AssistantScopeDirectory::class);
     $workspaceId = (int) $this->workspace->getKey();
@@ -195,5 +195,5 @@ it('reads a confined assistant\'s courses in two queries — the live assignment
     );
 
     expect($scoped)->toBe([(int) $this->near->getKey()])
-        ->and($queries)->toBe(2);
+        ->and($queries)->toBe(3);
 });

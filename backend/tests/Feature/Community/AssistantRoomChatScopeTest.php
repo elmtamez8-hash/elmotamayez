@@ -151,9 +151,11 @@ it('lets a confined assistant run their own course\'s room and refuses the far a
     expect(roomStaffStatuses($this->nearSession->uuid, $this->rooms['near'], $this->studentLines['near'], $this->seated))
         ->toBe(ROOM_ALLOWED);
 
+    // Spec 043: a far room is not there for them (404) — except the broadcast
+    // auth endpoint, which Laravel answers 403 whatever the policy says.
     foreach (['far' => $this->farSession, 'courseless' => $this->courseless] as $label => $session) {
         foreach (roomStaffStatuses($session->uuid, $this->rooms[$label], $this->studentLines[$label], $this->seated) as $door => $status) {
-            expect($status)->toBe(403, "{$label} {$door}");
+            expect($status)->toBe($door === 'channel' ? 403 : 404, "{$label} {$door}");
         }
     }
 
@@ -279,8 +281,8 @@ it('gives a confined assistant with a seat in a far session a student\'s access 
 
     expect(roomStaffStatuses($this->farSession->uuid, $this->rooms['far'], $this->studentLines['far'], $this->seated))
         ->toBe([
-            'resolve' => 200, 'read' => 200, 'write' => 201, 'channel' => 200, 'helpful' => 403,
-            'lock' => 403, 'unlock' => 403, 'ban' => 403, 'lift' => 403, 'hide' => 403,
+            'resolve' => 200, 'read' => 200, 'write' => 201, 'channel' => 200, 'helpful' => 404,
+            'lock' => 404, 'unlock' => 404, 'ban' => 404, 'lift' => 404, 'hide' => 404,
         ]);
 
     // Nothing was written through a refused door.
@@ -321,7 +323,7 @@ it('still refuses a confined assistant with no seat — an enrolment in the cour
     Sanctum::actingAs($this->assistant);
 
     foreach (roomStaffStatuses($this->farSession->uuid, $this->rooms['far'], $this->studentLines['far'], $this->seated) as $door => $status) {
-        expect($status)->toBe(403, "far {$door}");
+        expect($status)->toBe($door === 'channel' ? 403 : 404, "far {$door}");
     }
 });
 

@@ -13,7 +13,9 @@ use App\Modules\Courses\Support\CourseSlug;
 use App\Modules\Courses\Support\CourseTeacherProfile;
 use App\Modules\Courses\Support\SubjectResolver;
 use App\Modules\Payments\Support\BillingSettings;
+use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Actions\Action;
+use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Support\WorkspaceContext;
 use App\Shared\Traits\LogsActivity;
 use DomainException;
@@ -23,6 +25,8 @@ use Illuminate\Support\Facades\Gate;
 class CreateCourse extends Action
 {
     use LogsActivity;
+
+    public function __construct(private readonly AssistantScopeDirectory $scope) {}
 
     public function handle(CreateCourseDTO $dto, User $creator): Course
     {
@@ -95,6 +99,36 @@ class CreateCourse extends Action
         });
     }
 
+    /**
+     * Spec 043 — whose course this will be: the creator when they teach here,
+     * the linked teacher when an assistant creates it (FR-016), NULL (the
+     * owner's to place) for anyone else.
+     *
+     * ⚠️ THE FIRST STATEMENT LOCKS THE CREATOR'S MEMBERSHIP ROW, and the role is
+     * read after it. `HandOverLeaversCourses` takes the same lock before it
+     * hands a leaver's courses over, so a course created while its creator is
+     * being demoted is either handed over with the rest or created as the
+     * demoted person's — never left owned by someone who no longer teaches.
+     */
+    private function teacherOf(User $creator, int $workspaceId): ?int
+    {
+        $member = DB::table('workspace_members')
+            ->where('workspace_id', $workspaceId)
+            ->where('user_id', $creator->getKey());
+
+        (clone $member)->update(['id' => DB::raw('id')]);
+        $role = (clone $member)->value('role');
+
+        $this->scope->forgetWorkspace($workspaceId);
+
+        if ($this->scope->isAssistantIn($creator, $workspaceId)) {
+            return $this->scope->linkedTeacherOf($creator, $workspaceId)
+                ?? throw new DomainException('حسابك غير مربوط بمدرس بعد — اطلب من مالك الأكاديمية أن يربطك بمدرسك.');
+        }
+
+        return in_array($role, [Roles::TEACHER, Roles::TENANT_OWNER], true) ? (int) $creator->getKey() : null;
+    }
+
     /** Whether the new course is born away from the defaults on any pricing key. */
     private function setsPricing(CreateCourseDTO $dto): bool
     {
@@ -106,8 +140,9 @@ class CreateCourse extends Action
     private function persist(CreateCourseDTO $dto, User $creator, int $subjectId): Course
     {
         $workspaceId = (int) app(WorkspaceContext::class)->id();
+        $teacherId = $this->teacherOf($creator, $workspaceId);
 
-        $course = Course::create([
+        $course = new Course([
             'subject_id' => $subjectId,
             'workspace_id' => $workspaceId,
             'title' => $dto->title,
@@ -137,6 +172,9 @@ class CreateCourse extends Action
             */
             'teacher_profile_id' => CourseTeacherProfile::resolve($workspaceId, (int) $creator->getKey()),
         ]);
+        // Not fillable: an access right (spec 043, research R1).
+        $course->forceFill(['teacher_user_id' => $teacherId])->save();
+        $this->scope->forgetWorkspace($workspaceId);
 
         $this->logActivity('created', $course, ['title' => $course->title]);
 

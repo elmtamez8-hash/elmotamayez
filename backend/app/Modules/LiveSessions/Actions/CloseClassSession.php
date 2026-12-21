@@ -20,6 +20,7 @@ use App\Modules\LiveSessions\Models\SessionRescheduleRequest;
 use App\Modules\LiveSessions\Support\AttendanceLadder;
 use App\Modules\LiveSessions\Support\SchedulableTeachers;
 use App\Modules\LiveSessions\Support\SessionSettings;
+use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Actions\Action;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\SessionCreditHolds;
@@ -58,6 +59,7 @@ class CloseClassSession extends Action
         private readonly SubscriptionDirectory $subscriptions,
         private readonly SessionCreditHolds $holds,
         private readonly AssistantScopeDirectory $assistants,
+        private readonly SchedulableTeachers $calendars,
     ) {}
 
     public function handle(ClassSession $session): ClassSession
@@ -477,20 +479,20 @@ class CloseClassSession extends Action
         | 20 minutes and an assistant who took the last 25 do not add up; sum the
         | rows if that hand-over ever happens in earnest.
         */
-        $hostIds = DB::table('workspace_members')
+        // Spec 043: the staff who may act on THIS session — `whoMayActOnCourse()`
+        // (owner, the course's teacher, their linked assistants), or for a
+        // course-less session the calendar's own people (`actsForCalendar`).
+        // The permission half is not re-asked: this runs in a job with no team id.
+        $staffIds = array_values(array_map(intval(...), DB::table('workspace_members')
             ->where('workspace_id', $session->workspace_id)
-            ->whereIn('role', SchedulableTeachers::CALENDAR_STAFF_ROLES)
+            ->where('role', '!=', Roles::STUDENT)
             ->pluck('user_id')
-            // The host gate's scope half: a confined assistant whose courses do
-            // not include this one never ran its room, so their row is not a
-            // delivery. The permission half is not re-asked — this runs in a
-            // job with no team id, and the role list already is that permission.
-            ->filter(fn (int $userId): bool => ($user = User::query()->find($userId)) !== null
-                && $this->assistants->mayActOnCourse(
-                    $user,
-                    (int) $session->workspace_id,
-                    $session->course_id === null ? null : (int) $session->course_id,
-                ))
+            ->all()));
+
+        $hostIds = collect($session->course_id !== null
+            ? $this->assistants->whoMayActOnCourse($staffIds, (int) $session->workspace_id, (int) $session->course_id)
+            : array_filter($staffIds, fn (int $userId): bool => ($user = User::query()->find($userId)) !== null
+                && $this->calendars->actsForCalendar($user, $session->teacherProfile)))
             ->push($teacherUserId)
             ->all();
 

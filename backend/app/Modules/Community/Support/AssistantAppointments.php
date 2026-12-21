@@ -7,6 +7,7 @@ namespace App\Modules\Community\Support;
 use App\Modules\Community\Models\AssistantAssignment;
 use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The one place an assistant assignment is opened, re-opened or closed because
@@ -34,7 +35,10 @@ final class AssistantAppointments
      */
     public const NOT_ASSISTANTS = [Roles::TENANT_OWNER, Roles::TEACHER, Roles::STUDENT];
 
-    public function __construct(private readonly AssistantScopeDirectory $directory) {}
+    public function __construct(
+        private readonly AssistantScopeDirectory $directory,
+        private readonly BackfillAssistantTeachers $links,
+    ) {}
 
     public static function isAssistantRole(string $role): bool
     {
@@ -71,15 +75,28 @@ final class AssistantAppointments
         if ($existing instanceof AssistantAssignment) {
             if ($existing->revoked_at !== null) {
                 // `revoked_at` is not fillable — it is claimed by a conditional UPDATE.
-                $existing->forceFill(['revoked_at' => null])->save();
+                // Spec 043: a revived assignment keeps its teacher only while that
+                // person still teaches here; otherwise it comes back PAUSED.
+                $existing->forceFill([
+                    'revoked_at' => null,
+                    'teacher_user_id' => $this->stillTeaches($workspaceId, $existing->teacher_user_id) ? $existing->teacher_user_id : null,
+                ])->save();
             }
         } else {
-            AssistantAssignment::query()->create([
+            $existing = AssistantAssignment::query()->create([
                 'workspace_id' => $workspaceId,
                 'assistant_user_id' => $userId,
                 'invited_by_user_id' => $invitedBy,
             ]);
         }
+
+        // Spec 043: an assignment works for ONE teacher. Until the invite names
+        // one, link it by the 2-ب rule (the academy's single teacher); else paused.
+        if ($existing->teacher_user_id === null) {
+            $existing->forceFill(['teacher_user_id' => $this->links->teacherFor((int) $existing->getKey(), $workspaceId)])->save();
+        }
+
+        $this->directory->forgetWorkspace($workspaceId);
 
         $this->forget($userId, $workspaceId);
     }
@@ -95,6 +112,15 @@ final class AssistantAppointments
             ->update(['revoked_at' => now()]);
 
         $this->forget($userId, $workspaceId);
+    }
+
+    private function stillTeaches(int $workspaceId, mixed $teacherId): bool
+    {
+        return $teacherId !== null && DB::table('workspace_members')
+            ->where('workspace_id', $workspaceId)
+            ->where('user_id', (int) $teacherId)
+            ->whereIn('role', [Roles::TEACHER, Roles::TENANT_OWNER])
+            ->exists();
     }
 
     /**

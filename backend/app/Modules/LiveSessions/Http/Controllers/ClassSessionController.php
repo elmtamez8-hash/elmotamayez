@@ -26,6 +26,7 @@ use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\CohortDirectory;
 use App\Shared\Contracts\SessionContentAccess;
 use App\Shared\Contracts\UnlockDirectory;
+use App\Shared\Support\StaffScope;
 use App\Shared\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
 use DomainException;
@@ -73,7 +74,13 @@ class ClassSessionController extends Controller
             : $assistants->scopedCourseIdsFor($this->currentUser($request), $contextId);
 
         $sessions = ClassSession::query()
-            ->when($scoped !== null, fn ($query) => $query->whereIn('course_id', $scoped ?? []))
+            ->when($scoped !== null, fn ($query) => $query->where(fn ($inScope) => $inScope
+                ->whereIn('course_id', $scoped ?? [])
+                // Spec 043: a course-less session belongs to its calendar's teacher.
+                ->orWhere(fn ($courseless) => $courseless->whereNull('course_id')->whereHas(
+                    'teacherProfile',
+                    fn ($profile) => $profile->whereIn('user_id', $assistants->courselessCalendarsFor($this->currentUser($request), (int) $contextId) ?? []),
+                ))))
             ->when($request->query('from'), fn ($query, $from) => $query->where('starts_at', '>=', $from))
             ->when($to, fn ($query) => $toIsBareDate
                 ? $query->where('starts_at', '<', CarbonImmutable::parse($to)->addDay()->toDateString())
@@ -181,10 +188,18 @@ class ClassSessionController extends Controller
         // The course is asked BEFORE the Action: a confined assistant schedules
         // in their own courses only (spec 010 · FR-005). The rule on
         // `course_uuid` already proved it exists in this workspace.
-        $this->authorize('create', [
+        // Spec 043: a course named in the BODY that is not the actor's is a
+        // field to correct (422), not a row they cannot see.
+        $decision = Gate::inspect('create', [
             ClassSession::class,
             Course::query()->where('uuid', $request->validated('course_uuid'))->firstOrFail(),
         ]);
+
+        if ($decision->status() === 404) {
+            StaffScope::pickYourCourse('course_uuid');
+        }
+
+        $decision->authorize();
 
         try {
             $session = $action->handle(

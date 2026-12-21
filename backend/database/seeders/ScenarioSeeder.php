@@ -960,6 +960,8 @@ final class ScenarioSeeder extends Seeder
             'currency' => 'USD',
             'language' => 'en',
             'created_by' => $author->getKey(),
+            // Spec 043 — the course's one teacher (written because seeders run unguarded).
+            'teacher_user_id' => $author->getKey(),
             /*
             | ⚠️ SET HERE TOO, BECAUSE `SeedCommand` RUNS SEEDERS UNGUARDED. The
             | subject is required by `CreateCourseRequest` and by

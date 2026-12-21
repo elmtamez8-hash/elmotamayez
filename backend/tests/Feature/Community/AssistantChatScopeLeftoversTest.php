@@ -122,8 +122,9 @@ it('lets a confined assistant ban and lift a student of their own course only', 
     ($this->ban)($this->nearStudent, 'unbanned')->assertCreated();
 
     // A student of a far course, a colleague and the owner: the teacher's call.
-    foreach (['far student' => $this->farStudent, 'owner' => $this->owner] as $who => $subject) {
-        expect(($this->ban)($subject)->status())->toBe(403, $who);
+    // Spec 043: a student outside the scope is not there for them (404); staff stays a 403.
+    foreach (['far student' => [$this->farStudent, 404], 'owner' => [$this->owner, 403]] as $who => [$subject, $status]) {
+        expect(($this->ban)($subject)->status())->toBe($status, $who);
     }
 
     // The owner's ban on a far student stays theirs to lift.
@@ -158,7 +159,7 @@ it('lets a confined assistant lift only the bans they placed, even after the enr
         ->update(['status' => 'expired']);
     app()->forgetScopedInstances();
 
-    ($this->ban)($this->nearStudent)->assertForbidden();
+    ($this->ban)($this->nearStudent)->assertNotFound();
     ($this->ban)($this->nearStudent, 'unbanned')->assertCreated();
 
     // And an unconfined assistant still lifts anybody's ban.
@@ -191,7 +192,7 @@ it('refuses a confined assistant a student whose only enrolment is in another wo
     ($this->confine)($this->near);
     Sanctum::actingAs($this->assistant);
 
-    ($this->ban)($stranger)->assertForbidden();
+    ($this->ban)($stranger)->assertNotFound();
 });
 
 // ─── 2 & 3. The list, and `can_moderate` on it ───────────────────────────────

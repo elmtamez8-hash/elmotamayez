@@ -11,9 +11,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
-function createCertificate(int $workspaceId, int $studentId): Certificate
+function createCertificate(int $workspaceId, int $studentId, ?int $teacherId = null): Certificate
 {
-    $course = Course::factory()->published()->create(['workspace_id' => $workspaceId, 'is_sequential' => false]);
+    // Spec 043: a teacher reaches the certificates of their own courses only.
+    $course = Course::factory()->published()->create(array_filter([
+        'workspace_id' => $workspaceId, 'is_sequential' => false, 'created_by' => $teacherId,
+    ], fn ($value) => $value !== null));
 
     $enrollment = Enrollment::create([
         'workspace_id' => $workspaceId, 'uuid' => Str::uuid(), 'course_id' => $course->id,
@@ -42,8 +45,8 @@ describe('certificate listing', function (): void {
         [$workspace, $owner] = $this->createWorkspaceWithOwner();
         $student = $this->addWorkspaceMember($workspace, 'student');
         $teacher = $this->addWorkspaceMember($workspace, 'teacher');
-        createCertificate($workspace->id, $student->id);
-        createCertificate($workspace->id, $teacher->id);
+        createCertificate($workspace->id, $student->id, $teacher->id);
+        createCertificate($workspace->id, $teacher->id, $teacher->id);
 
         Sanctum::actingAs($teacher);
 
@@ -137,7 +140,7 @@ describe('certificate regeneration', function (): void {
         [$workspace, $owner] = $this->createWorkspaceWithOwner();
         $student = $this->addWorkspaceMember($workspace, 'student');
         $teacher = $this->addWorkspaceMember($workspace, 'teacher');
-        $cert = createCertificate($workspace->id, $student->id);
+        $cert = createCertificate($workspace->id, $student->id, $teacher->id);
 
         Sanctum::actingAs($teacher);
 
@@ -152,7 +155,7 @@ describe('certificate regeneration', function (): void {
         [$workspace, $owner] = $this->createWorkspaceWithOwner();
         $student = $this->addWorkspaceMember($workspace, 'student');
         $teacher = $this->addWorkspaceMember($workspace, 'teacher');
-        $cert = createCertificate($workspace->id, $student->id);
+        $cert = createCertificate($workspace->id, $student->id, $teacher->id);
 
         Sanctum::actingAs($teacher);
 

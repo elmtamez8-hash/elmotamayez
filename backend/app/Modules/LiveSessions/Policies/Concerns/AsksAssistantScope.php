@@ -7,6 +7,8 @@ namespace App\Modules\LiveSessions\Policies\Concerns;
 use App\Models\User;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Contracts\SessionCourseDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -24,7 +26,23 @@ trait AsksAssistantScope
     {
         return app(AssistantScopeDirectory::class)->mayActOnCourse($user, $workspaceId, $courseId)
             ? Response::allow()
-            : Response::deny('هذه الحصّة خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
+    }
+
+    /**
+     * Spec 043, R5 — a row hanging off a session: its course, or for a
+     * course-less session its calendar (`mayActOnSession()`).
+     */
+    private function withinSessionScope(User $user, int $workspaceId, ?int $sessionId): Response
+    {
+        $courseId = $this->courseOfSession($sessionId);
+        $calendar = $courseId === null && $sessionId !== null
+            ? app(SessionCourseDirectory::class)->calendarUserIdForSession($sessionId)
+            : null;
+
+        return app(AssistantScopeDirectory::class)->mayActOnSession($user, $workspaceId, $courseId, $calendar)
+            ? Response::allow()
+            : StaffScope::rowRefusal();
     }
 
     /**

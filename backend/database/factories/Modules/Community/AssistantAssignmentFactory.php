@@ -6,7 +6,9 @@ namespace Database\Factories\Modules\Community;
 
 use App\Models\User;
 use App\Modules\Community\Models\AssistantAssignment;
+use App\Modules\Community\Support\BackfillAssistantTeachers;
 use App\Modules\Tenancy\Models\Workspace;
+use App\Shared\Support\WorkspaceContext;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<AssistantAssignment> */
@@ -34,6 +36,49 @@ class AssistantAssignmentFactory extends Factory
             'invited_by_user_id' => User::factory(),
             'revoked_at' => null,
         ];
+    }
+
+    /**
+     * Spec 043: an assistant works for one teacher. Unless the test names one
+     * (`forTeacher()`) or pauses it (`paused()`), link it the way a real
+     * appointment is linked — the academy's single teacher, else the owner.
+     */
+    public function configure(): static
+    {
+        return $this->afterMaking(function (AssistantAssignment $assignment): void {
+            // One assignment per (workspace, assistant): a test that builds its
+            // own replaces the one `addWorkspaceMember()` appointed on joining.
+            $workspaceId = $assignment->workspace_id ?? app(WorkspaceContext::class)->id();
+
+            if ($workspaceId !== null) {
+                AssistantAssignment::query()->withoutWorkspaceScope()
+                    ->where('workspace_id', $workspaceId)
+                    ->where('assistant_user_id', $assignment->assistant_user_id)
+                    ->delete();
+            }
+        })->afterCreating(function (AssistantAssignment $assignment): void {
+            if ($assignment->teacher_user_id === null) {
+                $assignment->forceFill([
+                    'teacher_user_id' => app(BackfillAssistantTeachers::class)->teacherFor((int) $assignment->getKey(), (int) $assignment->workspace_id),
+                ])->save();
+            }
+        });
+    }
+
+    public function forTeacher(User|int $teacher): self
+    {
+        return $this->afterMaking(function (AssistantAssignment $assignment) use ($teacher): void {
+            $assignment->forceFill(['teacher_user_id' => $teacher instanceof User ? $teacher->getKey() : $teacher]);
+        });
+    }
+
+    /** An assistant with no teacher — paused (`scopedCourseIdsFor() === []`). */
+    public function paused(): self
+    {
+        // Runs after `configure()`'s link (callbacks run in the order added).
+        return $this->afterCreating(function (AssistantAssignment $assignment): void {
+            $assignment->forceFill(['teacher_user_id' => null])->save();
+        });
     }
 
     /**

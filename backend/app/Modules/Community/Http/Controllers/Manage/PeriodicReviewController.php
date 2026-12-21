@@ -49,7 +49,7 @@ class PeriodicReviewController extends Controller
             $this->currentUser($request),
             (int) $this->workspace()->getKey(),
             (int) ($student?->getKey() ?? 0),
-        ), 403, 'هذا الطالب خارج نطاق عملك.');
+        ), 404);
 
         $reviews = PeriodicReview::query()
             ->whereHas('student', fn ($query) => $query->where('uuid', $studentUuid))

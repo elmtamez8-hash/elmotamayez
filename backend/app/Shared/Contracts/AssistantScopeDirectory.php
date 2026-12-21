@@ -7,117 +7,126 @@ namespace App\Shared\Contracts;
 use App\Models\User;
 
 /**
- * Whether a member of a teacher's team may act on a given thing right now.
+ * WHERE a member of the academy's staff may act — the STAFF scope (spec 043).
  *
  * Here rather than inside `Community` so `Assessments`, `Courses` and
- * `LiveSessions` can ask without reaching into another module's models, which
- * Constitution III forbids. Same shape as {@see EnrollmentDirectory}: Community
- * owns the row and binds the implementation, everyone else depends on this
- * interface alone.
+ * `LiveSessions` can ask without reaching into another module's models
+ * (Constitution III). Community owns the rows and binds the implementation.
+ * (The name predates 043; the mechanical rename to `StaffScopeDirectory` is
+ * the last batch of that spec.)
  *
- * A query, not an event. Events report that something happened; this asks a
- * question that needs an answer before the next line runs.
+ * ⚠️ IT ANSWERS "WHERE", NEVER "WHAT". What someone may do is a spatie
+ * permission; this only narrows the ground. Every caller asks BOTH.
  *
- * ⚠️ IT ANSWERS "WHERE", NEVER "WHAT". What an assistant may do is a spatie
- * permission granted from the roles screen (`NFR-004`); this interface only
- * narrows the ground they may do it on. Every caller therefore asks BOTH — the
- * existing `$this->authorize()` and then this — and an implementation that
- * started answering the second question would be the two-permission-systems
- * defect the design rejected in ق-١.
- *
- * ⚠️ AND IT RETURNS `true` FOR PEOPLE WHO ARE NOT ASSISTANTS. A teacher, an
- * owner, a super admin and a stranger all pass every method here, because none
- * of them is confined by an assignment — the confinement is what this asks
- * about. Reading a `true` as "this person may act" is the misuse to guard
- * against: it means "nothing in the assistant scope stops them", and the
- * permission check beside it is what says whether they may.
+ * ⚠️ SINCE 043 IT NARROWS EVERYBODY, AND `null` IS GRANTED, NEVER INFERRED.
+ * The owner (the `tenant-owner` pivot or `workspaces.owner_user_id`) and a super
+ * admin act on the whole academy (`null`). A teacher acts on the courses whose
+ * `teacher_user_id` is them; an assistant on their linked teacher's courses,
+ * narrowed by their scope rows; a paused assistant, platform staff with no pivot,
+ * a student pivot, a stranger and any unknown role on NOTHING (`[]`). Before 043
+ * this returned «unrestricted» for anyone who was not an assistant, and reading
+ * that as «may act» is the misuse 043 removed.
  */
 interface AssistantScopeDirectory
 {
     /**
-     * Whether this user holds a LIVE assistant assignment in this workspace.
-     *
-     * ⚠️ THE KEY THE FINANCIAL WALL IS BUILT ON (`FR-003`), so it is asked on
-     * every permission check and must be memoised per request. A `Gate::before`
-     * hook runs dozens of times on one Filament page.
-     *
-     * Live means `revoked_at IS NULL`, which is what makes a withdrawal take
-     * effect on the very next request with nothing to expire — `SC-003`.
+     * Whether this user holds a LIVE assistant assignment in this workspace —
+     * the key of the financial wall (`FR-003`), asked on every permission check.
      */
     public function isAssistantIn(User $user, int $workspaceId): bool;
 
+    /** The teacher a live assistant works for, or null (not an assistant, or paused). */
+    public function linkedTeacherOf(User $user, int $workspaceId): ?int;
+
     /**
-     * Whether this user may act on this course in this workspace.
-     *
-     * True for anyone who is not an assistant here, and for an assistant whose
-     * scope is empty — no rows means EVERY course, never none.
-     *
-     * ⚠️ `$courseId` IS NULLABLE, AND THE NULL BRANCH IS THE ONE WORTH READING.
-     * Not everything an assistant touches hangs off a course: an exam can be set
-     * for the workspace at large, and a paper sat against one has no course to
-     * compare a confinement with. A CONFINED assistant is refused there — the
-     * alternative is a hole shaped exactly like the confinement, reachable by
-     * setting the exam without a course. It lives here rather than in each of the
-     * three policies that ask, because one rule in three places is how the third
-     * one gets it wrong.
+     * Whether this user acts for the WHOLE academy: the owner, a co-owner
+     * (`tenant-owner` pivot, owner decision 2026-12-21) or a super admin. Fails
+     * closed. The question every owner-only door asks (FR-004).
+     */
+    public function actsForWholeAcademy(User $user, int $workspaceId): bool;
+
+    /**
+     * Whether this user may act on this course. ⚠️ A NULL course — academy-wide
+     * or course-less work — is the owner's (FR-004), shared only with the
+     * owner's own unconfined assistant (owner decision 2026-12-21), who still
+     * reaches no colleague's course: «no course» never reads as «no restriction».
      */
     public function mayActOnCourse(User $user, int $workspaceId, ?int $courseId): bool;
 
     /**
-     * Whether this user may act on this student in this workspace.
-     *
-     * ⚠️ THE INTERSECTION WITH ENROLMENT, AND IT EXISTS BECAUSE A PRIVATE
-     * CONVERSATION CARRIES NO COURSE. Evaluating scope only where a course id is
-     * present would leave the one surface that has none — the student's own
-     * conversation — unrestricted, so an assistant confined to a single course
-     * would read every private conversation in the workspace. The answer is
-     * whether the student is enrolled in ANY course inside the assistant's scope.
+     * Whether this user may act on this student: an active enrolment in a course
+     * within the user's scope. A private conversation carries no course, which is
+     * why this exists beside {@see mayActOnCourse()}.
      */
     public function mayActOnStudent(User $user, int $workspaceId, int $studentUserId): bool;
 
     /**
-     * The courses this assistant is confined to, or `null` for no confinement.
+     * Spec 043, R5 — whether this user may act on a live session: a session
+     * with a course is that course's question; a course-less one belongs to its
+     * CALENDAR — its teacher, whole-academy staff, or the assistant linked to
+     * that teacher. `$calendarUserId` is the session's `teacherProfile->user_id`.
+     */
+    public function mayActOnSession(User $user, int $workspaceId, ?int $courseId, ?int $calendarUserId): bool;
+
+    /**
+     * `mayActOnSession()` for a list of COURSE-LESS sessions: the calendar
+     * owners (user ids) whose course-less sessions this user may act on, or
+     * `null` for the whole academy.
      *
-     * ⚠️ `null` AND `[]` ARE DIFFERENT ANSWERS AND MUST STAY SO. `null` is "not
-     * confined" — not an assistant, or an assistant with an empty scope; `[]`
-     * cannot be returned by this method at all, and a caller treating a `null`
-     * as an empty list refuses everything. For display; the guards above are
-     * what authorise.
+     * @return list<int>|null
+     */
+    public function courselessCalendarsFor(User $user, int $workspaceId): ?array;
+
+    /**
+     * The course ids this user may act on, or `null` for the whole academy.
+     *
+     * ⚠️ `null` AND `[]` ARE DIFFERENT ANSWERS: `null` is «filter nothing», `[]`
+     * is «nothing» — a teacher with no course, a paused assistant, anyone unknown.
+     * Never test `=== null` to mean «not a confined assistant»: ask
+     * {@see actsForWholeAcademy()} or {@see isAssistantIn()}.
      *
      * @return list<int>|null
      */
     public function scopedCourseIdsFor(User $user, int $workspaceId): ?array;
 
     /**
-     * The students this assistant may act on, or `null` for no confinement.
-     *
-     * The LIST form of {@see mayActOnStudent()}, for a screen that filters many
-     * rows by student: the students actively enrolled in any course of the
-     * confinement, read with the same enrolment predicate `mayActOnStudent()`
-     * intersects with, so the list and the per-row door cannot disagree.
-     *
-     * ⚠️ `null` AND `[]` ARE DIFFERENT ANSWERS, as on `scopedCourseIdsFor()`:
-     * `null` is «filter nothing», `[]` is «a confined assistant whose courses
-     * have nobody in them» and must filter everything out.
+     * The list form of {@see mayActOnStudent()}: students actively enrolled in any
+     * course of the scope, or `null` for the whole academy.
      *
      * @return list<int>|null user ids, ascending
      */
     public function scopedStudentIdsFor(User $user, int $workspaceId): ?array;
 
     /**
-     * Of these people, the ones the confinement lets act on this student.
-     *
-     * ⚠️ BATCHED, AND THAT IS ITS WHOLE REASON TO EXIST. `mayActOnStudent()` asked
-     * once per member costs one assignment read per member — a fan-out over a
-     * workspace's staff (a chat message tells every one of them) became a query
-     * per person. This answers for the whole list in at most three reads, and
-     * fills the same memo the single-person methods read.
-     *
-     * Everybody who is not a confined assistant passes, exactly as they pass
-     * `mayActOnStudent()` — this narrows, it never authorises.
+     * Of these people, the ones who may act on this student — batched for a
+     * fan-out, at a fixed number of reads.
      *
      * @param  list<int>  $userIds
-     * @return list<int> the subset of `$userIds` that passes, in input order
+     * @return list<int> the subset that passes, in input order
      */
     public function whoMayActOnStudent(array $userIds, int $workspaceId, int $studentUserId): array;
+
+    /**
+     * Of these people, the ones who may act on this course — batched for a
+     * fan-out (the broken-link report, delivery). Null course = owners only.
+     *
+     * @param  list<int>  $userIds
+     * @return list<int> the subset that passes, in input order
+     */
+    public function whoMayActOnCourse(array $userIds, int $workspaceId, ?int $courseId): array;
+
+    /**
+     * Read the active courses of many students in one query, before a list asks
+     * {@see mayActOnStudent()} per row.
+     *
+     * @param  list<int>  $studentIds
+     */
+    public function primeStudents(array $studentIds, int $workspaceId): void;
+
+    /**
+     * Drop every memo for this workspace. Called by every writer of
+     * `courses.teacher_user_id` or `assistant_assignments.teacher_user_id`, so a
+     * check later in the same request reads the new owner.
+     */
+    public function forgetWorkspace(int $workspaceId): void;
 }

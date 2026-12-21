@@ -6,7 +6,9 @@ namespace App\Modules\Assessments\Http\Requests;
 
 use App\Modules\Assessments\Models\Exam;
 use App\Shared\Support\WorkspaceRules;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * The exam's questions, all of them, in order.
@@ -18,12 +20,11 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class SyncExamItemsRequest extends FormRequest
 {
-    public function authorize(): bool
+    public function authorize(): bool|Response
     {
         $exam = $this->route('exam');
 
-        return $exam instanceof Exam
-            && ($this->user()?->can('manageQuestions', $exam) ?? false);
+        return $exam instanceof Exam ? Gate::inspect('manageQuestions', $exam) : false;
     }
 
     /** @return array<string, mixed> */

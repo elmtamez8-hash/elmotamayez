@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace App\Modules\Tenancy\Http\Requests;
 
+use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class UpdateWorkspaceRequest extends FormRequest
 {
-    public function authorize(): bool
+    public function authorize(): bool|Response
     {
-        return $this->user()?->can('update', $this->route('workspace')) ?? false;
+        return Gate::inspect('update', $this->route('workspace'));
     }
 
     /** @return array<string, mixed> */

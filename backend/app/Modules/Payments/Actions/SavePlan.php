@@ -17,8 +17,8 @@ use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Actions\Action;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\CohortDirectory;
+use App\Shared\Support\StaffScope;
 use DomainException;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -105,7 +105,7 @@ class SavePlan extends Action
         | and the panel share.
         */
         if (! $this->assistants->mayActOnCourse($author, $workspaceId, $this->courses->of($coverage, $coverageUuid, $workspaceId))) {
-            throw new AuthorizationException('هذه الباقة خارج نطاق عملك.');
+            StaffScope::pickYourCourse('coverage');
         }
 
         if ($plan !== null) {

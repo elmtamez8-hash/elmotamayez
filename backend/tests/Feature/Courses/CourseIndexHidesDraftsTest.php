@@ -62,6 +62,11 @@ it('opens the draft to the owner and to a teacher member', function (string $rol
         ? $this->owner
         : $this->addWorkspaceMember($this->workspace, $role);
 
+    // Spec 043: a teacher opens the drafts of their OWN courses.
+    if ($role === 'teacher') {
+        $this->draft->forceFill(['teacher_user_id' => $reader->getKey()])->save();
+    }
+
     $this->setCurrentWorkspace($this->workspace, $reader);
     Sanctum::actingAs($reader);
 

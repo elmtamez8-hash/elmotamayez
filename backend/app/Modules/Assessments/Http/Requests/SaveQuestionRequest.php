@@ -9,7 +9,9 @@ use App\Modules\Assessments\Enums\BloomLevel;
 use App\Modules\Assessments\Models\Question;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Support\WorkspaceRules;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -29,12 +31,12 @@ use Illuminate\Validation\Validator;
  */
 class SaveQuestionRequest extends FormRequest
 {
-    public function authorize(): bool
+    public function authorize(): bool|Response
     {
         $question = $this->route('question');
 
         if ($question instanceof Question) {
-            return $this->user()?->can('update', $question) ?? false;
+            return Gate::inspect('update', $question);
         }
 
         return $this->user()?->can(Permissions::QUESTIONS_MANAGE) ?? false;

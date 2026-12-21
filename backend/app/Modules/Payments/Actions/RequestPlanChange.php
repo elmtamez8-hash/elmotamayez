@@ -13,8 +13,8 @@ use App\Modules\Payments\Models\PlanChangeRequest;
 use App\Modules\Payments\Support\PlanCourses;
 use App\Shared\Actions\Action;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use DomainException;
-use Illuminate\Auth\Access\AuthorizationException;
 
 /**
  * The teacher asks. Nothing on the plan moves yet (٠٣٦, owner decision 2026-09-19).
@@ -82,7 +82,7 @@ class RequestPlanChange extends Action
         $workspaceId = (int) $plan->workspace_id;
 
         if (! $this->assistants->mayActOnCourse($author, $workspaceId, $this->courses->of($coverage, $coverageUuid, $workspaceId))) {
-            throw new AuthorizationException('هذه الباقة خارج نطاق عملك.');
+            StaffScope::pickYourCourse('coverage');
         }
 
         $price = $this->positiveOrNull($data['requested_price_minor'] ?? null);

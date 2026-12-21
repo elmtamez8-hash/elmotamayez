@@ -18,13 +18,13 @@ export default function NewExamPage() {
   const router = useRouter();
   const { user } = useAuth();
   /*
-    ⛔ An assistant confined to some courses may not set a paper «for all my
-    students» — the server refuses it (`ExamPolicy::placeInCourse()`). This page
-    posted no course at all, so a confined assistant could not create an exam
-    (2026-09-30). For them the course is required and «كل طلابي» is not offered;
-    everybody else keeps the course-less paper, which reaches every student.
+    ⛔ Only whole-academy staff (the owner, a co-owner) may set a paper «for all
+    my students» — a course-less paper is the owner's (spec 043, FR-004), and
+    the server refuses it to anyone else (`ExamPolicy::placeInCourse()`). For
+    everybody else the course is required and «كل طلابي» is not offered. Fails
+    closed: an unknown reader is asked for a course.
   */
-  const confined = user?.is_confined_assistant === true;
+  const confined = user?.acts_for_whole_academy !== true;
   const [courses, setCourses] = useState<CourseOption[]>([]);
   const [form, setForm] = useState({
     title: "",

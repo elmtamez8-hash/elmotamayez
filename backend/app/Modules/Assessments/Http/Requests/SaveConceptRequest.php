@@ -8,17 +8,19 @@ use App\Modules\Assessments\Models\Concept;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Support\WorkspaceContext;
 use App\Shared\Support\WorkspaceRules;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class SaveConceptRequest extends FormRequest
 {
-    public function authorize(): bool
+    public function authorize(): bool|Response
     {
         $concept = $this->route('concept');
 
         if ($concept instanceof Concept) {
-            return $this->user()?->can('update', $concept) ?? false;
+            return Gate::inspect('update', $concept);
         }
 
         return $this->user()?->can(Permissions::QUESTIONS_MANAGE) ?? false;

@@ -72,7 +72,14 @@ final class BoardPlacement
 
         $courseId = $course?->getKey() ?? $lesson?->course_id;
 
-        if (! $this->scope->mayActOnCourse($actor, $workspaceId, $courseId === null ? null : (int) $courseId)) {
+        // ponytail: a course-less board is its creator's own scratch board (it
+        // has a named owner), so a teacher keeps it; an assistant only when they
+        // do the owner's course-less work (spec 043, owner decision 2026-12-21).
+        $allowed = $courseId === null
+            ? ! $this->scope->isAssistantIn($actor, $workspaceId) || $this->scope->mayActOnCourse($actor, $workspaceId, null)
+            : $this->scope->mayActOnCourse($actor, $workspaceId, (int) $courseId);
+
+        if (! $allowed) {
             throw new DomainException('اختر كورساً من الكورسات التي تعمل عليها.');
         }
 

@@ -343,11 +343,12 @@ it('stamps each queue row with whether this reader may accept it', function (): 
     $colleague = test()->addWorkspaceMember($fx['workspace'], Roles::TEACHER);
     test()->setCurrentWorkspace($fx['workspace'], $colleague);
     Sanctum::actingAs($colleague);
-    $theirs = test()->getJson('/api/v1/manage/private-session-requests')->assertOk()->json('data.0');
+    $theirs = test()->getJson('/api/v1/manage/private-session-requests')->assertOk()->json('data');
 
+    // Spec 043: a colleague's queue no longer lists another teacher's request.
     expect($owner['can_decide'])->toBeTrue()
-        ->and($theirs['can_decide'])->toBeFalse()
-        ->and($theirs['teacher_name'])->not->toBeEmpty();
+        ->and($owner['teacher_name'])->not->toBeEmpty()
+        ->and($theirs)->toBe([]);
 });
 
 /*
@@ -380,10 +381,10 @@ it('refuses a colleague teacher both answers on another teacher\'s request', fun
     test()->postJson("/api/v1/manage/private-session-requests/{$request->uuid}/decide", [
         'accept' => false,
         'decision_reason' => 'لا',
-    ])->assertForbidden();
+    ])->assertNotFound();
     test()->postJson("/api/v1/manage/private-session-requests/{$request->uuid}/decide", [
         'accept' => true,
-    ])->assertForbidden();
+    ])->assertNotFound();
 
     expect($request->refresh()->isPending())->toBeTrue()
         ->and(ClassSession::query()->withoutWorkspaceScope()->count())->toBe(0);
@@ -397,7 +398,9 @@ it('lets an assistant accept, on the calendar teacher\'s calendar, and says so i
 
     $assistant = test()->addWorkspaceMember($fx['workspace'], Roles::ASSISTANT_TEACHER);
     test()->setCurrentWorkspace($fx['workspace'], $assistant);
-    AssistantAssignment::factory()->create([
+    // Spec 043: the calendar teacher's OWN assistant.
+    $fx['course']->forceFill(['teacher_user_id' => $fx['profile']->user_id])->save();
+    AssistantAssignment::factory()->forTeacher((int) $fx['profile']->user_id)->create([
         'assistant_user_id' => $assistant->getKey(),
         'invited_by_user_id' => $fx['owner']->getKey(),
     ]);

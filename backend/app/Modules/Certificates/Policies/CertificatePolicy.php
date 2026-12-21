@@ -9,6 +9,7 @@ use App\Modules\Certificates\Models\Certificate;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 class CertificatePolicy extends BasePolicy
@@ -64,6 +65,6 @@ class CertificatePolicy extends BasePolicy
             (int) $certificate->course_id,
         )
             ? Response::allow()
-            : Response::deny('هذا الكورس خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
     }
 }

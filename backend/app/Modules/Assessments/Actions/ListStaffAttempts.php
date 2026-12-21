@@ -10,6 +10,7 @@ use App\Modules\Assessments\Models\Exam;
 use App\Modules\Learning\Models\Enrollment;
 use App\Shared\Actions\Action;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -70,7 +71,7 @@ class ListStaffAttempts extends Action
                     ->withoutWorkspaceScope()
                     ->select('id')
                     ->where('workspace_id', $workspaceId)
-                    ->whereIn('course_id', $scoped ?? []),
+                    ->where(fn ($own) => StaffScope::whereCourseIn($own, 'course_id', $scoped ?? [], $this->assistants->mayActOnCourse($reader, $workspaceId, null))),
             ))
             // A deleted course comes back null, and the Resource says so rather
             // than failing on it.

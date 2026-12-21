@@ -45,13 +45,13 @@ beforeEach(function (): void {
 });
 
 it('refuses a confined assistant publishing or unpublishing a course outside their scope', function (): void {
-    $this->postJson("/api/v1/courses/{$this->far->uuid}/unpublish")->assertForbidden();
+    $this->postJson("/api/v1/courses/{$this->far->uuid}/unpublish")->assertNotFound();
 
     expect($this->far->fresh()->getRawOriginal('status'))->toBe('published');
 });
 
 it('refuses a confined assistant deleting a course outside their scope', function (): void {
-    $this->deleteJson("/api/v1/courses/{$this->far->uuid}")->assertForbidden();
+    $this->deleteJson("/api/v1/courses/{$this->far->uuid}")->assertNotFound();
 
     expect(Course::query()->whereKey($this->far->getKey())->exists())->toBeTrue();
 });
@@ -61,5 +61,5 @@ it('refuses a confined assistant the workspace-wide grade weights', function ():
         'period_start' => now()->startOfMonth()->toDateString(),
         'period_end' => now()->endOfMonth()->toDateString(),
         'weights' => ['exams' => 0, 'homework' => 100, 'participation' => 0, 'attendance' => 0],
-    ])->assertForbidden();
+    ])->assertUnprocessable(); // spec 043: «اختر كورساً من كورساتك»
 });

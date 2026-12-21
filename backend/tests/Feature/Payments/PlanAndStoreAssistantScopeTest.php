@@ -158,8 +158,9 @@ it('lets a confined assistant list, create and edit the plans of their own cours
 
     expect(psListedPlans($this->assistant))->toEqualCanonicalizing(collect($plans['near'])->pluck('uuid')->all())
         ->and(psCreatePlan($this->assistant, PlanCoverage::Course, $this->nearCourse->uuid))->toBe(201)
-        ->and(psCreatePlan($this->assistant, PlanCoverage::Course, $this->farCourse->uuid))->toBe(403)
-        ->and(psCreatePlan($this->assistant, PlanCoverage::Workspace, null))->toBe(403);
+        // Spec 043: a course (or the whole academy) named in the form → 422.
+        ->and(psCreatePlan($this->assistant, PlanCoverage::Course, $this->farCourse->uuid))->toBe(422)
+        ->and(psCreatePlan($this->assistant, PlanCoverage::Workspace, null))->toBe(422);
 
     Sanctum::actingAs($this->assistant);
 
@@ -170,7 +171,7 @@ it('lets a confined assistant list, create and edit the plans of their own cours
             'session_type' => 'group',
             'coverage_type' => PlanCoverage::Course->value,
             'coverage_uuid' => $this->nearCourse->uuid,
-        ])->assertForbidden();
+        ])->assertNotFound();
     }
 
     // Moving a near plan onto a far course is the other way round the door.
@@ -180,7 +181,7 @@ it('lets a confined assistant list, create and edit the plans of their own cours
         'session_type' => 'group',
         'coverage_type' => PlanCoverage::Course->value,
         'coverage_uuid' => $this->farCourse->uuid,
-    ])->assertForbidden();
+    ])->assertUnprocessable();
 
     $this->patchJson("/api/v1/manage/plans/{$plans['near'][0]->uuid}", [
         'title' => 'عنوان آخر',
@@ -213,11 +214,12 @@ it('lets a confined assistant list, create and edit the goods of their own cours
 
     expect(psListedItems($this->assistant))->toBe([(string) $near->uuid])
         ->and(psCreateItem($this->assistant, $this->nearCourse))->toBe(201)
-        ->and(psCreateItem($this->assistant, $this->farCourse))->toBe(403)
-        ->and(psCreateItem($this->assistant, null))->toBe(403)
-        ->and(psUpdateItem($this->assistant, $far, $this->farCourse))->toBe(403)
-        ->and(psUpdateItem($this->assistant, $loose, $this->nearCourse))->toBe(403)
-        ->and(psUpdateItem($this->assistant, $near, $this->farCourse))->toBe(403)
+        // Spec 043: a far ROW is 404, a far course named in the form is 422.
+        ->and(psCreateItem($this->assistant, $this->farCourse))->toBe(422)
+        ->and(psCreateItem($this->assistant, null))->toBe(422)
+        ->and(psUpdateItem($this->assistant, $far, $this->farCourse))->toBe(404)
+        ->and(psUpdateItem($this->assistant, $loose, $this->nearCourse))->toBe(404)
+        ->and(psUpdateItem($this->assistant, $near, $this->farCourse))->toBe(422)
         ->and(psUpdateItem($this->assistant, $near, $this->nearCourse))->toBe(200);
 });
 

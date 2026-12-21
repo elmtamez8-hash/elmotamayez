@@ -11,6 +11,7 @@ use App\Modules\Assessments\Models\UnlockExemption;
 use App\Modules\Assessments\Models\UnlockRule;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use App\Shared\Support\WorkspaceContext;
 use App\Shared\Support\WorkspaceRules;
 use DomainException;
@@ -122,7 +123,6 @@ class UnlockRuleController extends Controller
             $request,
             $workspaceId,
             $courseId === UnlockRule::DEFAULT_SCOPE ? null : $courseId,
-            'هذا الكورس خارج نطاق عملك.',
         );
 
         $rule = UnlockRule::updateOrCreate(
@@ -259,30 +259,30 @@ class UnlockRuleController extends Controller
     private function sessionInScope(Request $request, int $workspaceId, string $sessionUuid): int
     {
         $session = DB::table('class_sessions')
-            ->where('workspace_id', $workspaceId)
-            ->where('uuid', $sessionUuid)
-            ->first(['id', 'course_id']);
+            ->leftJoin('teacher_profiles', 'teacher_profiles.id', '=', 'class_sessions.teacher_profile_id')
+            ->where('class_sessions.workspace_id', $workspaceId)
+            ->where('class_sessions.uuid', $sessionUuid)
+            ->first(['class_sessions.id', 'class_sessions.course_id', 'teacher_profiles.user_id as calendar_user_id']);
 
-        abort_if($session === null, 404);
-
-        $this->abortOutsideAssistantScope(
-            $request,
+        // Spec 043: a session (a ROW in the path) outside the scope is not there
+        // (404); a course-less one belongs to its calendar's teacher.
+        abort_if($session === null || ! app(AssistantScopeDirectory::class)->mayActOnSession(
+            $this->currentUser($request),
             $workspaceId,
             $session->course_id === null ? null : (int) $session->course_id,
-            'هذه الحصّة خارج نطاق عملك.',
-        );
+            $session->calendar_user_id === null ? null : (int) $session->calendar_user_id,
+        ), 404);
 
         return (int) $session->id;
     }
 
     /** Asked BESIDE `unlock.rules.manage`, never instead of it. */
-    private function abortOutsideAssistantScope(Request $request, int $workspaceId, ?int $courseId, string $message): void
+    private function abortOutsideAssistantScope(Request $request, int $workspaceId, ?int $courseId): void
     {
-        abort_unless(
-            app(AssistantScopeDirectory::class)->mayActOnCourse($this->currentUser($request), $workspaceId, $courseId),
-            403,
-            $message,
-        );
+        // Spec 043, R4: naming a course that is not yours is a form error (422).
+        if (! app(AssistantScopeDirectory::class)->mayActOnCourse($this->currentUser($request), $workspaceId, $courseId)) {
+            StaffScope::pickYourCourse();
+        }
     }
 
     /**

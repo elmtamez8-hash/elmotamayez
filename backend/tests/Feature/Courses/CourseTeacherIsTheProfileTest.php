@@ -181,7 +181,8 @@ it('asks the TEACHER about a private session on a course an assistant created', 
     $fx = privateSessionFixture();
     $assistant = $this->addWorkspaceMember($fx['workspace'], Roles::ASSISTANT_TEACHER);
 
-    $fx['course']->forceFill(['created_by' => $assistant->getKey()])->save();
+    // Spec 043: the backfill hands an assistant-created course to the profile's person.
+    $fx['course']->forceFill(['created_by' => $assistant->getKey(), 'teacher_user_id' => $fx['profile']->user_id])->save();
 
     Sanctum::actingAs($fx['student']);
 
@@ -312,6 +313,7 @@ it('asks the CO-TEACHER, not the owner, about a group transfer and a private ses
 
     $fx['course']->forceFill([
         'created_by' => $coTeacher->getKey(),
+        'teacher_user_id' => $coTeacher->getKey(),
         'teacher_profile_id' => $ownerProfile->getKey(),
     ])->save();
 
@@ -325,7 +327,7 @@ it('asks the CO-TEACHER, not the owner, about a group transfer and a private ses
 
     $px = privateSessionFixture();
     $partner = $this->addWorkspaceMember($px['workspace'], Roles::TEACHER);
-    $px['course']->forceFill(['created_by' => $partner->getKey()])->save();
+    $px['course']->forceFill(['created_by' => $partner->getKey(), 'teacher_user_id' => $partner->getKey()])->save();
 
     Sanctum::actingAs($px['student']);
     $this->postJson("/api/v1/courses/{$px['course']->uuid}/private-session-requests", [
@@ -343,6 +345,8 @@ it('hands the course to the recorded teacher when its creator has LEFT the works
         'workspace_id' => $this->workspace->getKey(),
         'created_by' => $gone->getKey(),
         'teacher_profile_id' => $this->profile->getKey(),
+        // Spec 043: a leaver's course is unstamped (`HandOverLeaversCourses`).
+        'teacher_user_id' => null,
     ]);
 
     expect($course->fresh()?->teacherUser()?->getKey())->toBe($this->owner->getKey())
@@ -360,14 +364,15 @@ it('still answers with the creator for a course that has no profile recorded —
         ->and($course->fresh()?->teacherUserId())->toBe($this->owner->getKey());
 });
 
-it('answers no teacher id for a course whose creator id points at no account', function (): void {
-    // `created_by` has no foreign key; the id twin must not invent a teacher.
+it('answers the owner for a course whose creator id points at no account', function (): void {
+    // `created_by` has no foreign key; the course is stored teacherless, and a
+    // teacherless course is the OWNER's to answer for (spec 043, FR-019).
     $course = Course::factory()->create([
         'workspace_id' => $this->workspace->getKey(),
         'created_by' => 999999,
         'teacher_profile_id' => null,
     ]);
 
-    expect($course->fresh()?->teacherUser())->toBeNull()
-        ->and($course->fresh()?->teacherUserId())->toBeNull();
+    expect($course->fresh()?->teacher_user_id)->toBeNull()
+        ->and($course->fresh()?->teacherUserId())->toBe($this->owner->getKey());
 });

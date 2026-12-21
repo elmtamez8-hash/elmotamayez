@@ -24,7 +24,7 @@ use App\Modules\Payments\Models\PlanChangeRequest;
 use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Support\WorkspaceContext;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Sanctum;
 
 /*
@@ -616,5 +616,6 @@ it('refuses a confined assistant a change request onto a coverage outside their 
             'coverage_type' => PlanCoverage::Workspace,
             'reason' => 'كل الكورسات',
         ]),
-    ))->toThrow(AuthorizationException::class);
+        // Spec 043: a coverage named in the form is a 422 «اختر كورساً من كورساتك».
+    ))->toThrow(ValidationException::class);
 });

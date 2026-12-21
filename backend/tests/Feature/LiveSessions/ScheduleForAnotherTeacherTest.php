@@ -55,7 +55,12 @@ beforeEach(function (): void {
         'user_id' => $this->colleagueUser->getKey(),
     ]);
 
-    $this->course = Course::factory()->create(['workspace_id' => $this->workspace->getKey()]);
+    // Spec 043: the colleague's own course, so the refusal below is the
+    // calendar's and not the course's.
+    $this->course = Course::factory()->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'created_by' => $this->colleagueUser->getKey(),
+    ]);
 });
 
 function scheduleFor(TeacherProfile $profile, Course $course): ScheduleSessionData
@@ -167,12 +172,13 @@ it('refuses when the caller has no teacher profile of their own', function (): v
      * missing parameter into a 500 if nobody names it.
      */
     $bystander = $this->addWorkspaceMember($this->workspace, Roles::TEACHER);
+    $own = Course::factory()->create(['workspace_id' => $this->workspace->getKey(), 'created_by' => $bystander->getKey()]);
 
     Sanctum::actingAs($bystander);
     $this->setCurrentWorkspace($this->workspace, $bystander);
 
     $response = $this->postJson('/api/v1/class-sessions', [
-        'course_uuid' => $this->course->uuid,
+        'course_uuid' => $own->uuid,
         'title' => 'حصة',
         'type' => ClassSessionType::Individual->value,
         'starts_at' => CarbonImmutable::now()->addDay()->setTime(10, 0)->toIso8601String(),

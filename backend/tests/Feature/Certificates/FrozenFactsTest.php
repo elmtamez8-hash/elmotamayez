@@ -58,7 +58,7 @@ describe('the facts a certificate freezes at issue', function (): void {
         [$workspace, $owner] = $this->createWorkspaceWithOwner();
         $student = $this->addWorkspaceMember($workspace, 'student');
         $teacher = $this->addWorkspaceMember($workspace, 'teacher');
-        $certificate = CertificateFixtures::issue($workspace->id, $student->id, $owner->id);
+        $certificate = CertificateFixtures::issue($workspace->id, $student->id, $teacher->id);
 
         Certificate::withoutWorkspaceScope()
             ->where('id', $certificate->getKey())

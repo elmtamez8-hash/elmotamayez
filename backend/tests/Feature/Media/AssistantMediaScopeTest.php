@@ -260,12 +260,16 @@ it('scopes a recording still owned by its session to a confined assistant\'s cou
     $all = ['view' => true, 'update' => true, 'delete' => true];
     $none = ['view' => false, 'update' => false, 'delete' => false];
 
-    // Unconfined assistant and owner: every recording, course or not.
-    foreach ([$this->assistant, $this->owner] as $staff) {
-        foreach ([$near, $far, $courseless] as $asset) {
-            expect(recordingVerdicts($staff, $asset))->toBe($all);
-        }
+    // The owner: every recording, course or not. The owner's unconfined
+    // assistant: every course's — but a course-less session belongs to its
+    // calendar's teacher (spec 043), and the factory's calendar is not the owner.
+    foreach ([$near, $far, $courseless] as $asset) {
+        expect(recordingVerdicts($this->owner, $asset))->toBe($all);
     }
+    foreach ([$near, $far] as $asset) {
+        expect(recordingVerdicts($this->assistant, $asset))->toBe($all);
+    }
+    expect(recordingVerdicts($this->assistant, $courseless))->toBe($none);
 
     confineMediaAssistantTo($this->near);
     $assistant = $this->assistant->refresh();

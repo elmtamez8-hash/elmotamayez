@@ -10,14 +10,16 @@ use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Models\Lesson;
 use App\Modules\Courses\Rules\AcceptedEmbedUrl;
 use App\Shared\Support\WorkspaceRules;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class UpdateLessonRequest extends FormRequest
 {
-    public function authorize(): bool
+    public function authorize(): bool|Response
     {
-        return $this->user()?->can('manageLessons', $this->route('course')) ?? false;
+        return Gate::inspect('manageLessons', $this->route('course'));
     }
 
     /**

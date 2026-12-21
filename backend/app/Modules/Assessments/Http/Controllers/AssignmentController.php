@@ -26,6 +26,7 @@ use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\EnrollmentDirectory;
 use App\Shared\Scopes\WorkspaceScope;
+use App\Shared\Support\StaffScope;
 use App\Shared\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
 use DomainException;
@@ -33,6 +34,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 /**
@@ -124,7 +126,7 @@ class AssignmentController extends Controller
             $scoped = $contextId === null ? null : $assistants->scopedCourseIdsFor($user, $contextId);
 
             $query
-                ->when($scoped !== null, fn (Builder $q): Builder => $q->whereIn('course_id', $scoped ?? []))
+                ->when($scoped !== null, fn (Builder $q): Builder => StaffScope::whereCourseIn($q, 'course_id', $scoped ?? [], $assistants->mayActOnCourse($user, (int) $contextId, null)))
                 ->when($search !== '', fn (Builder $q): Builder => $q->where('title', 'like', '%'.$search.'%'));
 
             /*
@@ -261,7 +263,7 @@ class AssignmentController extends Controller
 
         // Spec 010 · FR-005 — a confined assistant sets homework for their own
         // courses only, never for none (see `AssignmentPolicy::placeInCourse()`).
-        $this->authorize('placeInCourse', [Assignment::class, $workspaceId, self::courseIdOf($data)]);
+        StaffScope::authorizePlacement(Gate::inspect('placeInCourse', [Assignment::class, $workspaceId, self::courseIdOf($data)]), 'course_uuid');
 
         try {
             $assignment = $action->handle($workspaceId, $this->currentUser($request), $data);
@@ -281,7 +283,7 @@ class AssignmentController extends Controller
         // The course the edit leaves it in, asked as well as the one it is in:
         // otherwise a confined assistant moves their own homework to a far
         // course, or to none, by naming it.
-        $this->authorize('placeInCourse', [Assignment::class, (int) $assignment->workspace_id, self::courseIdOf($data)]);
+        StaffScope::authorizePlacement(Gate::inspect('placeInCourse', [Assignment::class, (int) $assignment->workspace_id, self::courseIdOf($data)]), 'course_uuid');
 
         try {
             $assignment = $action->handle(

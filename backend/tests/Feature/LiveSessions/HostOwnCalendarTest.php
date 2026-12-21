@@ -37,7 +37,11 @@ beforeEach(function (): void {
     $this->teacher = $this->addWorkspaceMember($this->workspace, Roles::TEACHER);
     $this->colleague = $this->addWorkspaceMember($this->workspace, Roles::TEACHER);
 
-    $course = Course::factory()->published()->create(['workspace_id' => $this->workspace->getKey()]);
+    // Spec 043: the session's course is its calendar teacher's own.
+    $course = Course::factory()->published()->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'created_by' => $this->teacher->getKey(),
+    ]);
     $this->session = billableSession($this->workspace, $this->teacher, $course);
 });
 
@@ -69,12 +73,22 @@ function taughtAlone(object $test, $host): void
     app(CloseClassSession::class)->handle($test->session->refresh());
 }
 
-it('counts the hour delivered when an assistant teaches it alone', function (): void {
+it('counts the hour delivered when the teacher\'s own assistant teaches it alone', function (): void {
     $assistant = $this->addWorkspaceMember($this->workspace, Roles::ASSISTANT_TEACHER);
+    $this->appointAssistant($assistant, $this->teacher);
 
     taughtAlone($this, $assistant);
 
     expect($this->session->refresh()->delivered_at)->not->toBeNull();
+});
+
+it('does not count an hour taught alone by a colleague\'s assistant (spec 043)', function (): void {
+    $assistant = $this->addWorkspaceMember($this->workspace, Roles::ASSISTANT_TEACHER);
+    $this->appointAssistant($assistant, $this->colleague);
+
+    taughtAlone($this, $assistant);
+
+    expect($this->session->refresh()->delivered_at)->toBeNull();
 });
 
 it('counts the hour delivered when the owner teaches it alone', function (): void {

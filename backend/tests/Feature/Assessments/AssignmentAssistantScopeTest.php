@@ -130,7 +130,7 @@ it('opens every staff door on a confined assistant\'s own course and refuses eve
 
     expect(hwDoors($this->near, $this->nearWork, $this->assistant, $this->student))->toBe(hwEvery(200));
 
-    expect(hwDoors($this->far, $this->farWork, $this->assistant, $this->student))->toBe(hwEvery(403));
+    expect(hwDoors($this->far, $this->farWork, $this->assistant, $this->student))->toBe(hwEvery(404));
 
     // Nothing was written through the refused doors.
     $far = Assignment::query()->whereKey($this->far->getKey())->sole();
@@ -145,7 +145,7 @@ it('refuses a confined assistant homework set for no course', function (): void 
     hwConfineTo($this->nearCourse);
     Sanctum::actingAs($this->assistant);
 
-    expect(hwDoors($this->loose, $this->looseWork, $this->assistant, $this->student))->toBe(hwEvery(403));
+    expect(hwDoors($this->loose, $this->looseWork, $this->assistant, $this->student))->toBe(hwEvery(404));
 });
 
 it('opens every door, near, far and course-less, to an unconfined assistant and to the owner', function (): void {
@@ -165,11 +165,11 @@ it('lets a confined assistant create homework only for a course inside the scope
     $before = Assignment::query()->count();
 
     $this->postJson('/api/v1/manage/assignments', ['title' => 'بعيد', 'course_uuid' => $this->farCourse->uuid])
-        ->assertForbidden();
+        ->assertUnprocessable();
     $this->postJson('/api/v1/manage/assignments', ['title' => 'لكل الطلاب'])
-        ->assertForbidden();
+        ->assertUnprocessable();
     $this->postJson('/api/v1/manage/assignments', ['title' => 'لكل الطلاب', 'course_uuid' => null])
-        ->assertForbidden();
+        ->assertUnprocessable();
 
     expect(Assignment::query()->count())->toBe($before);
 
@@ -195,12 +195,12 @@ it('refuses a confined assistant moving their own homework out of the scope', fu
     $this->patchJson("/api/v1/manage/assignments/{$this->near->uuid}", [
         'title' => 'منقول',
         'course_uuid' => $this->farCourse->uuid,
-    ])->assertForbidden();
+    ])->assertUnprocessable();
 
     $this->patchJson("/api/v1/manage/assignments/{$this->near->uuid}", [
         'title' => 'منقول',
         'course_uuid' => null,
-    ])->assertForbidden();
+    ])->assertUnprocessable();
 
     expect(Assignment::query()->whereKey($this->near->getKey())->value('course_id'))
         ->toBe($this->nearCourse->getKey());
@@ -280,7 +280,7 @@ it('lets a confined assistant enrolled in the far course read and hand in its ho
     // Every staff power on the far course stays refused.
     $staff = hwDoors($this->far, $this->farWork, $this->assistant, $this->student);
     unset($staff['show']);
-    $refused = hwEvery(403);
+    $refused = hwEvery(404);
     unset($refused['show']);
 
     expect($staff)->toBe($refused);
@@ -291,10 +291,10 @@ it('lets a confined assistant enrolled in the far course read and hand in its ho
         'course_id' => $this->farCourse->getKey(),
         'created_by' => $this->owner->getKey(),
     ]);
-    $this->getJson("/api/v1/assignments/{$draft->uuid}")->assertForbidden();
+    $this->getJson("/api/v1/assignments/{$draft->uuid}")->assertNotFound();
 
     // The course-less assignment has no course to be enrolled in.
-    $this->getJson("/api/v1/assignments/{$this->loose->uuid}")->assertForbidden();
+    $this->getJson("/api/v1/assignments/{$this->loose->uuid}")->assertNotFound();
 });
 
 it('keeps the far homework refused to a confined assistant with no enrolment in it', function (): void {
@@ -308,7 +308,7 @@ it('keeps the far homework refused to a confined assistant with no enrolment in 
 
     Sanctum::actingAs($this->assistant);
 
-    $this->getJson("/api/v1/assignments/{$this->far->uuid}")->assertForbidden();
+    $this->getJson("/api/v1/assignments/{$this->far->uuid}")->assertNotFound();
     $this->postJson("/api/v1/assignments/{$fresh->uuid}/submissions", ['answer_text' => 'إجابتي'])
-        ->assertForbidden();
+        ->assertNotFound();
 });

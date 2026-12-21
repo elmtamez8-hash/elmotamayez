@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Community\Models\PeriodicReview;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -66,7 +67,7 @@ class PeriodicReviewPolicy
         $workspaceId = (int) $review->workspace_id;
 
         if (! $assistants->mayActOnStudent($user, $workspaceId, (int) $review->student_user_id)) {
-            return Response::deny('هذا الطالب خارج نطاق عملك.');
+            return StaffScope::rowRefusal();
         }
 
         if ($assistants->isAssistantIn($user, $workspaceId)

@@ -96,6 +96,8 @@ it('refuses the default assistant — lessons.manage, no lessons.delete — at a
 
 it('lets the owner and a teacher member delete at all three doors', function (string $who): void {
     $actor = $who === 'owner' ? $this->owner : $this->addWorkspaceMember($this->workspace, Roles::TEACHER);
+    // Spec 043: a teacher deletes in their OWN course.
+    $this->course->forceFill(['teacher_user_id' => $actor->getKey()])->save();
     [$section, $chapter, $lesson] = deletableTree($this->course);
 
     Sanctum::actingAs($actor);
@@ -124,7 +126,7 @@ it('lets an assistant GIVEN lessons.delete delete in their own course and refuse
     Sanctum::actingAs($assistant);
 
     expect(deleteDoors($this->otherCourse, $farSection, $farChapter, $farLesson))
-        ->toBe(['lesson' => 403, 'chapter' => 403, 'section' => 403]);
+        ->toBe(['lesson' => 404, 'chapter' => 404, 'section' => 404]);
 
     expect(deleteDoors($this->course, $section, $chapter, $lesson))
         ->toBe(['lesson' => 204, 'chapter' => 204, 'section' => 204]);
