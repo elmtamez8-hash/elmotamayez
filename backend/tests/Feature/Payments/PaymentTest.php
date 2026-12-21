@@ -250,6 +250,8 @@ describe('order details', function (): void {
         $course = createPaidCourse($workspace->id);
         $student = $this->addWorkspaceMember($workspace, 'student');
         $teacher = $this->addWorkspaceMember($workspace, 'teacher');
+        // Spec 043: a teacher reads their OWN courses' orders.
+        $course->forceFill(['teacher_user_id' => $teacher->getKey()])->save();
 
         $order = app(CreateOrder::class)->handle($course, $student);
 
@@ -295,6 +297,7 @@ describe('order listing', function (): void {
         $studentA = $this->addWorkspaceMember($workspace, 'student');
         $studentB = $this->addWorkspaceMember($workspace, 'student');
         $teacher = $this->addWorkspaceMember($workspace, 'teacher');
+        $course->forceFill(['teacher_user_id' => $teacher->getKey()])->save();
 
         app(CreateOrder::class)->handle($course, $studentA);
         app(CreateOrder::class)->handle($course, $studentB);

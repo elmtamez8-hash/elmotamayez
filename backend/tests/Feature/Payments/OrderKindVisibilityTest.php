@@ -83,6 +83,8 @@ function orderReader(string $roleName, array $permissions): User
     }
 
     $user = $test->addWorkspaceMember($test->workspace, Roles::TEACHER);
+    // Spec 043: the reader teaches the course the orders were placed on.
+    $test->course->forceFill(['teacher_user_id' => $user->getKey()])->save();
     $user->assignRole($role);
     $test->setCurrentWorkspace($test->workspace, $user);
 

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Modules\Courses\Models\Course;
 use App\Modules\Payments\Enums\OrderKind;
 use App\Modules\Payments\Models\Order;
 use App\Modules\Tenancy\Support\Permissions;
@@ -88,6 +89,11 @@ function storeOrderReader(string $roleName, array $permissions): User
     }
 
     $user = $test->addWorkspaceMember($test->workspace, Roles::TEACHER);
+    // Spec 043: a course order is read by its course's teacher, so the reader teaches it.
+    $test->courseOrder->forceFill(['course_id' => Course::factory()->create([
+        'workspace_id' => $test->workspace->getKey(),
+        'teacher_user_id' => $user->getKey(),
+    ])->getKey()])->save();
     $user->assignRole($role);
     $test->setCurrentWorkspace($test->workspace, $user);
 

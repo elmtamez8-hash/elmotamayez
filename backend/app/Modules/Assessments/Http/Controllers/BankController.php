@@ -14,6 +14,7 @@ use App\Modules\Assessments\Models\Concept;
 use App\Modules\Assessments\Models\Question;
 use App\Modules\Assessments\Support\BankSearch;
 use App\Modules\Courses\Models\Lesson;
+use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Support\WorkspaceContext;
 use DomainException;
 use Illuminate\Http\JsonResponse;
@@ -33,9 +34,13 @@ class BankController extends Controller
      */
     private const EAGER = ['concept', 'lesson', 'options'];
 
-    public function index(Request $request, BankSearch $search): JsonResponse
+    public function index(Request $request, BankSearch $search, AssistantScopeDirectory $scope): JsonResponse
     {
         $this->authorize('viewAny', Question::class);
+
+        $workspaceId = app(WorkspaceContext::class)->id();
+        $reader = $this->currentUser($request);
+        $scoped = $workspaceId === null ? null : $scope->scopedCourseIdsFor($reader, $workspaceId);
 
         $questions = $search->paginate([
             'q' => $request->string('q')->toString(),
@@ -44,7 +49,7 @@ class BankController extends Controller
             'difficulty' => $request->string('difficulty')->toString(),
             'bloom' => $request->string('bloom')->toString(),
             'active' => $request->query('active'),
-        ], self::EAGER, (int) $request->integer('per_page', 20));
+        ], self::EAGER, (int) $request->integer('per_page', 20), $scoped, $workspaceId !== null && $scope->mayActOnCourse($reader, $workspaceId, null));
 
         /*
          | ⚠️ WRAPPED BY HAND, because `JsonResource::withoutWrapping()` is on

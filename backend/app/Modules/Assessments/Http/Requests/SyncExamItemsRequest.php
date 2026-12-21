@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Assessments\Http\Requests;
 
 use App\Modules\Assessments\Models\Exam;
+use App\Modules\Assessments\Models\Question;
+use App\Shared\Support\StaffScope;
 use App\Shared\Support\WorkspaceRules;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
@@ -38,5 +40,27 @@ class SyncExamItemsRequest extends FormRequest
             // decision rather than a default.
             'items.*.points_override' => ['nullable', 'integer', 'min:0', 'max:1000'],
         ];
+    }
+
+    /**
+     * Spec 043 — every question put in the exam is one the reader may include
+     * (`QuestionPolicy::include`); a colleague's question answers 404.
+     *
+     * @return list<callable>
+     */
+    public function after(): array
+    {
+        return [function (): void {
+            $user = $this->user();
+            $uuids = array_column((array) $this->input('items', []), 'uuid');
+
+            if ($user === null || $uuids === []) {
+                return;
+            }
+
+            foreach (Question::query()->whereIn('uuid', $uuids)->get() as $question) {
+                StaffScope::abortUnlessReachable(Gate::forUser($user)->allows('include', $question));
+            }
+        }];
     }
 }

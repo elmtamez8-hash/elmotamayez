@@ -63,4 +63,13 @@ final class StaffScope
 
         return $query;
     }
+
+    /**
+     * Spec 043 — a row a form REFERENCES (a lesson, a session, a bank question)
+     * that the reader cannot reach answers 404, the same as the row's own door.
+     */
+    public static function abortUnlessReachable(bool $reachable): void
+    {
+        abort_unless($reachable, 404);
+    }
 }

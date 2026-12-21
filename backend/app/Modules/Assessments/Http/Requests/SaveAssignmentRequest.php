@@ -6,7 +6,12 @@ namespace App\Modules\Assessments\Http\Requests;
 
 use App\Modules\Assessments\Models\Assignment;
 use App\Modules\Courses\Models\Course;
+use App\Modules\Courses\Models\Lesson;
 use App\Modules\Tenancy\Support\Permissions;
+use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Contracts\SessionCourseDirectory;
+use App\Shared\Support\StaffScope;
+use App\Shared\Support\WorkspaceContext;
 use App\Shared\Support\WorkspaceRules;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -92,5 +97,40 @@ class SaveAssignmentRequest extends FormRequest
         }
 
         return $data;
+    }
+
+    /**
+     * Spec 043 — the lesson or session the homework hangs off is the reader's
+     * to reach, or the request answers as if it did not exist (404).
+     *
+     * @return list<callable>
+     */
+    public function after(): array
+    {
+        return [function (): void {
+            $user = $this->user();
+            $workspaceId = app(WorkspaceContext::class)->id();
+
+            if ($user === null || $workspaceId === null) {
+                return;
+            }
+
+            $scope = app(AssistantScopeDirectory::class);
+
+            if (($lessonId = $this->input('lesson_id')) !== null) {
+                $courseId = Lesson::query()->whereKey($lessonId)->value('course_id');
+                StaffScope::abortUnlessReachable($scope->mayActOnCourse($user, $workspaceId, $courseId === null ? null : (int) $courseId));
+            }
+
+            if (($sessionId = $this->input('class_session_id')) !== null) {
+                $sessions = app(SessionCourseDirectory::class);
+                StaffScope::abortUnlessReachable($scope->mayActOnSession(
+                    $user,
+                    $workspaceId,
+                    $sessions->courseIdForSession((int) $sessionId),
+                    $sessions->calendarUserIdForSession((int) $sessionId),
+                ));
+            }
+        }];
     }
 }

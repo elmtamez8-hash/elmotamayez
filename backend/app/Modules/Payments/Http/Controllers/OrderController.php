@@ -13,6 +13,9 @@ use App\Modules\Payments\Enums\PaymentMethod;
 use App\Modules\Payments\Http\Resources\OrderResource;
 use App\Modules\Payments\Models\Order;
 use App\Modules\Tenancy\Support\Permissions;
+use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
+use App\Shared\Support\WorkspaceContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -70,8 +73,19 @@ class OrderController extends Controller
             | have appeared here the day they were added — silently, because
             | nothing about `!=` says what it meant to keep out.
             */
+            // Spec 043 — the reader's own courses' orders, besides their own purchases.
+            $workspaceId = app(WorkspaceContext::class)->id();
+            $scoped = $workspaceId === null ? null : app(AssistantScopeDirectory::class)->scopedCourseIdsFor($user, $workspaceId);
+
             $query->where(fn (Builder $rows) => $rows
-                ->whereIn('kind', OrderKind::teacherListedValues())
+                ->where(fn (Builder $taught) => $taught
+                    ->whereIn('kind', OrderKind::teacherListedValues())
+                    ->when($scoped !== null, fn (Builder $mine) => StaffScope::whereCourseIn(
+                        $mine,
+                        'course_id',
+                        $scoped ?? [],
+                        $workspaceId !== null && app(AssistantScopeDirectory::class)->mayActOnCourse($user, $workspaceId, null),
+                    )))
                 ->orWhere('user_id', $user->getKey()));
         }
 
