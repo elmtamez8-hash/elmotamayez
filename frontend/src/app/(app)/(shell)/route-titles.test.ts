@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -14,26 +14,17 @@ import { describe, expect, it } from "vitest";
 
 const SHELL = join(process.cwd(), "src", "app", "(app)", "(shell)");
 
+// Every route one level down (and under `manage/`) whose page is a client
+// component — a hand-kept list let 27 screens ship as «لوحة التحكم» (2026-12-21).
+// `dashboard` is the one screen that IS «لوحة التحكم».
 const ROUTES = [
-  "enrollments",
-  "learn",
-  "orders",
-  "purchases",
-  "subscribe",
-  "plans",
-  "schedule",
-  "settings",
-  "family",
-  "notifications",
-  "manage/courses",
-  "manage/sessions",
-  "manage/boards",
-  "manage/cohorts",
-  "manage/assignments",
-  "manage/payments/reconciliation",
-  "manage/payments/audit",
-  "manage/payments/collection",
-];
+  ...readdirSync(SHELL),
+  ...readdirSync(join(SHELL, "manage")).map((name) => `manage/${name}`),
+].filter((route) => {
+  const page = join(SHELL, route, "page.tsx");
+
+  return route !== "dashboard" && existsSync(page) && readFileSync(page, "utf8").includes('"use client"');
+});
 
 describe("app route titles", () => {
   it.each(ROUTES)("%s names its own tab", (route) => {

@@ -148,6 +148,8 @@ class BookingEligibility
 
         $needed = $money['credits_needed'];
 
+        // ⚠️ «صفحة الأرصدة» is read by `PrivateSessionRequestForm` to draw the
+        // buy-credits link under this refusal — keep the phrase.
         return 'رصيدك في هذا الكورس لا يكفي لحجز حصة جديدة. تحتاج '.CountedNoun::of($needed, CountedNoun::SESSIONS_OBJECT).' على الأقل، وتُشترى من صفحة الأرصدة.';
     }
 

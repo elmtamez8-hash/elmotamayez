@@ -105,15 +105,14 @@ export const reviews = {
 };
 
 /**
- * «١ أغسطس – ٣١ أغسطس» in the one place that formats it.
+ * «1 أغسطس – 31 أغسطس» in the one place that formats it.
  *
- * ⚠️ `ar-QA` AND NOT `ar`. The bare tag renders Latin digits — «1 أغسطس» — and a
- * date is the one number a reader is most likely to see beside another. Same
- * locale string `lib/numerals.ts` pins for every other number on the platform.
+ * ⚠️ PINNED TO LATIN DIGITS (`-u-nu-latn`): Latin digits everywhere is the
+ * owner's decision of 2026-10-29. Before it this deliberately drew «١ أغسطس».
  */
 export function periodLabel(review: Pick<PeriodicReview, "period_start" | "period_end">): string {
   const format = (value: string) =>
-    new Date(value).toLocaleDateString("ar-QA", { day: "numeric", month: "long" });
+    new Date(value).toLocaleDateString("ar-QA-u-nu-latn", { day: "numeric", month: "long" });
 
   return `${format(review.period_start)} – ${format(review.period_end)}`;
 }
@@ -218,10 +217,10 @@ export const gradingSchemes = {
   }) => api.post<GradingScheme>("/manage/grading-schemes", input),
 };
 
-/** «١ أغسطس ٢٠٢٦ – ٣١ أغسطس ٢٠٢٦» — `ar-QA` for the reason above. */
+/** «1 أغسطس 2026 – 31 أغسطس 2026» — pinned for the reason above. */
 export function cardPeriodLabel(card: Pick<ReportCard, "period_start" | "period_end">): string {
   const format = (value: string) =>
-    new Date(value).toLocaleDateString("ar-QA", {
+    new Date(value).toLocaleDateString("ar-QA-u-nu-latn", {
       day: "numeric",
       month: "long",
       year: "numeric",
