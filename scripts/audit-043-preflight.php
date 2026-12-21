@@ -25,6 +25,9 @@ foreach (DB::table('workspaces')->orderBy('id')->get(['id', 'owner_user_id']) as
 
     $nonOwnerTeachers = $roles->filter(fn ($r, $uid) => $r === 'teacher' && (int) $uid !== $owner)->count();
     $coOwners = $roles->filter(fn ($r, $uid) => $r === 'tenant-owner' && (int) $uid !== $owner)->count();
+    // Members on any other role lose every course on deploy (scope []) — list them.
+    $otherRoles = $roles->reject(fn ($r) => in_array($r, ['tenant-owner', 'teacher', 'assistant-teacher', 'student'], true))
+        ->countBy()->all();
 
     // Would-be course teacher (data-model rule 1 → 2 → NULL).
     $profileUser = DB::table('teacher_profiles')->where('workspace_id', $w)->pluck('user_id', 'id');
@@ -76,6 +79,7 @@ foreach (DB::table('workspaces')->orderBy('id')->get(['id', 'owner_user_id']) as
         'workspace' => $w,
         'non_owner_teachers' => $nonOwnerTeachers,
         'co_owners' => $coOwners,
+        'other_roles' => $otherRoles,
         'live_assistants' => count($liveAssistants),
         'courses' => $courses->count(),
         'course_teacher_by_rule' => $byRule,
