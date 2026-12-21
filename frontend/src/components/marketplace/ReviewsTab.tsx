@@ -145,7 +145,7 @@ export function ReviewsTab({
                   dateTime={review.created_at}
                   className="text-sm text-ink-muted"
                 >
-                  {new Date(review.created_at).toLocaleDateString("ar-QA", {
+                  {new Date(review.created_at).toLocaleDateString("ar-QA-u-nu-latn", {
                     year: "numeric",
                     month: "long",
                     day: "numeric",

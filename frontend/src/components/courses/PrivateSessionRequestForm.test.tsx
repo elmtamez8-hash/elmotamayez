@@ -366,6 +366,30 @@ describe("PrivateSessionRequestForm", () => {
       await screen.findByText("هذا الوقت خارج مواعيد المدرّس المعلَنة."),
     ).toBeTruthy();
   });
+
+  it("links a short-balance refusal to buying credits for this course", async () => {
+    enrolled();
+    const sentence = "رصيدك في هذا الكورس لا يكفي لحجز حصة جديدة. تحتاج حصة واحدة على الأقل، وتُشترى من صفحة الأرصدة.";
+    request.mockRejectedValue(new ApiError(sentence, 422, { message: sentence }));
+
+    render(
+      <PrivateSessionRequestForm
+        courseUuid="c-1"
+        availability={WINDOWS}
+        minutes={45}
+        leadMinutes={0}
+        subscriptionAvailable
+      />,
+    );
+
+    const slot = within(await screen.findByRole("group", { name: "المواعيد" })).getAllByRole("button")[0];
+    fireEvent.click(slot);
+    fireEvent.click(screen.getByRole("button", { name: "أرسل الطلب" }));
+
+    const link = await screen.findByRole("link", { name: "اشترِ أرصدة لهذا الكورس" });
+
+    expect(link.getAttribute("href")).toBe("/billing/purchase?course=c-1");
+  });
 });
 
 /*

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Conversation } from "@/lib/conversations";
 
-import MessagesLayout from "./layout";
+import MessagesLayout from "./MessagesShell";
 
 /*
  * The sidebar re-reads the whole conversation list and the online dots on every

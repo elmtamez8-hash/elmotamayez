@@ -435,7 +435,25 @@ export function PrivateSessionRequestForm({
         من مواعيده المعلَنة. المواعيد بتوقيت <bdi>{timezoneLabel(zone)}</bdi>.
       </p>
 
-      {error && <Alert tone="danger" title="لم يُرسل الطلب">{error}</Alert>}
+      {error && (
+        <Alert tone="danger" title="لم يُرسل الطلب">
+          {error}
+          {/* The short-balance refusal sends the student to «صفحة الأرصدة», and a
+              sentence naming a page with no way to it is a dead end (local
+              journey run, 2026-12-21). Keyed on the server's own wording,
+              `BookingEligibility` — the one refusal that names that page. */}
+          {error.includes("صفحة الأرصدة") && (
+            <p className="mt-2">
+              <Link
+                href={`/billing/purchase?course=${encodeURIComponent(courseUuid)}`}
+                className="font-bold underline"
+              >
+                اشترِ أرصدة لهذا الكورس
+              </Link>
+            </p>
+          )}
+        </Alert>
+      )}
 
       <SlotPicker slots={slots} zone={zone} chosen={chosen} onChoose={setChosen} />
 

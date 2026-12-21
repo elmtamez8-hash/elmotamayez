@@ -92,6 +92,29 @@ describe("numerals are pinned in one place", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("pins Latin digits on every Arabic date or time that prints a digit", () => {
+    // ⚠️ `toLocaleDateString` / `toLocaleTimeString` were read by NEITHER check
+    // here, and the report card drew «١ أغسطس ٢٠٢٦» until 2026-12-21. A call
+    // passes with the `-u-nu-latn` tag, with `numberingSystem: "latn"`, or when
+    // its options print no digit at all (a weekday or a month name alone).
+    const CALL = /\.toLocale(?:Date|Time)String\(\s*["'`]ar(?!-[A-Z]{2}-u-nu-latn)/g;
+    const offenders: string[] = [];
+
+    for (const path of tsFilesUnder(SRC).filter((file) => !/\.test\.tsx?$/.test(file))) {
+      const source = withoutComments(readFileSync(path, "utf8"));
+
+      for (const match of source.matchAll(CALL)) {
+        const end = source.indexOf("})", match.index);
+        const options = source.slice(match.index, end === -1 ? undefined : end);
+        const printsDigits = /\b(?:day|year|hour|minute|second|dateStyle|timeStyle)\b/.test(options);
+
+        if (printsDigits && !options.includes('numberingSystem: "latn"')) offenders.push(`${path}@${match.index}`);
+      }
+    }
+
+    expect(offenders).toEqual([]);
+  });
+
   it("pins Latin digits on every Arabic Intl formatter, cached or constructed", () => {
     // ⚠️ THE GREP ABOVE READS `.toLocaleString(` ONLY. The date and money helpers
     // now keep one formatter per key (`intl-cache.ts`), so a dropped
