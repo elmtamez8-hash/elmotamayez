@@ -24,9 +24,9 @@ Use the seeded academy, which holds several teacher profiles. Pick two teachers,
 ## Automated
 
 ```bash
-php vendor/bin/pest tests/Feature/Tenancy/ColleagueTeacherIsolationTest.php tests/Architecture/PolicyScopeCoverageTest.php
+php vendor/bin/pest tests/Feature/Tenancy/ColleagueTeacherIsolationTest.php tests/Feature/Architecture/PolicyScopeCoverageTest.php tests/Feature/Tenancy/ColleagueRouteWalkTest.php
 php vendor/bin/pest tests/Feature/<module touched>   # once per batch, then GitHub runs the whole suite
 cd ../frontend && npx tsc --noEmit && npm test
 ```
 
-**Proof the guard works**: add a throwaway policy method that skips the scope. `PolicyScopeCoverageTest` must fail. Then remove it.
+**Proof the guards work**: apply each of the eight mutations in research R11 in turn. Each must turn its named test red. Then revert it.

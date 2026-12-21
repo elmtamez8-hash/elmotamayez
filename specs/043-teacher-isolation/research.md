@@ -2,141 +2,287 @@
 
 All code facts below were read on 2026-12-21 against `origin/main` after #584. File references are the evidence; re-read before relying on one.
 
+**Revision 2 (2026-12-21)** follows five review agents: security, migrations/concurrency, query cost, architecture, test strategy. Every CRITICAL claim was re-checked by hand before it changed this file. What changed is marked ⟲.
+
 ## R1 — The ownership key is a USER, stored on the course
 
-**Decision**: add `courses.teacher_user_id` (nullable FK → users, indexed with `workspace_id`) as the one stored answer to «whose course is this». `Course::teacherUser()` / `teacherUserId()` read it. The creator-teaches derivation (`Course::creatorTeaches()`, `primeCreatorTeaches()`, `creatorTeachesClause()`) survives only inside the backfill and is then retired.
+**Decision**: add `courses.teacher_user_id` as the one stored answer to «whose course is this». `Course::teacherUser()` / `teacherUserId()` read it.
 
 **Rationale**:
 - `teacher_profiles.user_id` is globally UNIQUE (`Marketplace/.../2026_08_01_000400_create_teacher_profiles_table.php:17`). A profile exists only after a marketplace application (`SubmitTeacherApplication.php:49`), so a co-teacher often has none.
-- `CourseTeacherProfile::resolve()` falls back to the OWNER's profile when the creator has none. Co-teacher courses therefore carry the owner's `teacher_profile_id`, and the profile cannot be the key.
-- Today the answer is DERIVED on every read (`Course.php:409-548`). A list filter needs an indexed column, not a per-row derivation.
+- `CourseTeacherProfile::resolve()` falls back to the OWNER's profile when the creator has none. Co-teacher courses therefore carry the owner's `teacher_profile_id`, so the profile cannot be the key.
+- Today the answer is DERIVED on every read (`Course.php:409-548`). A list filter needs an indexed column.
 
-**Alternatives**:
-- `teacher_profile_id` — rejected for the reasons above.
-- A `course_teachers` pivot now — rejected: one teacher per course for now (owner, 2026-12-21). The single predicate (R2) is where a pivot would plug in later.
+⟲ **The derivation is not retired in this feature's first batches.** About 20 reader files use `creatorTeaches()` / `creatorTeachesClause()`: Marketplace `ListPublicCourses`, `ShowPublicTeacher` and `RelatedTeachers`, Certificates, Whiteboard `BoardOwnership`, and 4 Notifications listeners. The backfill writes exactly today's answer (data-model), so the column and the derivation agree until the first transfer. Batch E switches every reader to the column BEFORE `TransferCourse` ships. Doing it earlier gains nothing; doing it later would let a transferred course keep the old teacher on its public page (FR-017, FR-025).
 
-`teacher_profile_id` stays as the PRICING/LISTING key. The backfill and every transfer set it to the owning teacher's profile in this workspace when one exists, and leave it otherwise.
+⟲ **The column is NOT fillable.** It is an access right, and the precedent for those is a single writer using `forceFill`: `trial_lesson_id`, `cohort_id`, `price_minor`. Its writers are `CreateCourse`, `TransferCourse`, the R9 listeners and the backfill.
 
-## R2 — Widen the assistant scope directory into the staff scope; do not add a second predicate
+`teacher_profile_id` stays as the PRICING/LISTING key. It is realigned to the owning teacher's profile in this workspace when one exists.
 
-**Decision**: `App\Shared\Contracts\AssistantScopeDirectory` is renamed `StaffScopeDirectory`. Its scope methods now answer for every member of the workspace:
+## R2 — Widen the assistant scope directory into the staff scope; one resolver
 
-| Reader (pivot role) | `scopedCourseIdsFor()` |
+**Decision**: `App\Shared\Contracts\AssistantScopeDirectory` → `StaffScopeDirectory`. Its scope methods answer for every reader.
+
+⟲ **`null` is granted positively, never by absence** (security M3, architecture C1):
+
+| Reader in this workspace | `scopedCourseIdsFor()` |
 |---|---|
-| `tenant-owner`, student, platform staff (no pivot) | `null` (unrestricted; students and platform are gated elsewhere) |
-| `teacher` | ids of courses with `teacher_user_id = reader` (may be `[]`) |
-| `assistant-teacher` linked to teacher T | T's course ids ∩ scope rows (no rows = all of T's) |
-| `assistant-teacher` with no teacher (paused) | `[]` |
-| any other role | `[]` — fails closed (FR-006) |
+| `tenant-owner` pivot · super admin | `null` (no course filter) |
+| a live assistant assignment (wins over the pivot role, because `AssistantAppointments` gives custom roles assignments) linked to teacher T | T's course ids ∩ scope rows (no rows = all of T's) |
+| assignment with no teacher (paused) | `[]` |
+| `teacher` pivot | ids of courses with `teacher_user_id = reader` (may be `[]`) |
+| `student` pivot, no pivot, any other role | `[]` — fails closed (FR-006) |
 
-`isAssistantIn()` keeps its meaning (it keys the financial wall, `User.php:482`).
+Students are unaffected because every student path decides before the staff scope. The isolation dataset proves this for each student branch it touches.
 
-**Rationale**:
-- About 67 files already ask `mayActOnCourse` / `scopedCourseIdsFor` / `mayActOnStudent` / `scopedStudentIdsFor` / `whoMayActOnStudent`. That includes 27 list sites (inventory, 2026-12-21), most Pattern-A policies, the broken-link fan-out and the chat staff side. Widening the answer closes those doors without touching them.
-- `mayActOnCourse(null)` already refuses a confined reader, so a course-less row becomes owner-only for teachers and assistants — exactly FR-004.
+⟲ **One resolver, a fixed number of queries.** The «empty means unrestricted» trap exists TWICE, not once:
+- `scopedCourseIdsFor()` at `EloquentAssistantScopeDirectory.php:127`;
+- `primeScopes()` at `:231-244`, which writes `null` for every non-assistant and maps `[]` to `null`.
 
-**Two traps, both measured**:
-- `EloquentAssistantScopeDirectory::scopedCourseIdsFor()` maps an EMPTY result to `null` («no confinement»), at `:127`. For a teacher with no courses, that would read as «everything». The mapping must move to the assistant-scope-rows step only. `[]` then means nothing.
-- The directory is a `scoped()` container binding (`CommunityServiceProvider.php:95`) with per-request memo. Keep that lifetime: it is per request in HTTP, and must not leak across queue jobs.
+`whoMayActOnStudent()` (`:170-176`) reads that memo with `?? null` and allows. `primeScopes()` also fills the same `$this->scopes` that `mayActOnCourse` reads, so a chat fan-out that runs first would memoise colleague B as unrestricted for the rest of the request.
 
-**Alternatives**: a new `TeacherOwnership` contract beside the directory — rejected. Two predicates for one question is the defect this repository has paid for repeatedly (see `RoomRevocation::isHost()`).
+Fix: `primeScopes(list<userId>, ws)` becomes the only computation, and `scopedCourseIdsFor()` calls it with one id. It costs four queries whatever the list size:
+1. pivot roles, joined to `workspaces.owner_user_id`;
+2. live assignments, with `teacher_user_id`;
+3. `courses (teacher_user_id IN …, workspace_id = ?)`, deleted rows excluded;
+4. `assistant_scopes` for those assignments.
+
+**Memo invalidation** ⟲: the scope now depends on `courses.teacher_user_id`, so `forgetWorkspace(int $ws)` is added. Every writer of either `teacher_user_id` column calls it: `CreateCourse`, `TransferCourse`, the R9 listeners and the assistant move. Otherwise a `CourseResource` built in the same request as a create would answer `can_*` from the stale memo.
+
+**Lifetime**: the `scoped()` binding stays (`CommunityServiceProvider.php:95`). Tests that act twice inside one test (move, then retry) call `app()->forgetScopedInstances()` between steps, the same as a new production request.
+
+`isAssistantIn()` keeps its meaning, because it keys the financial wall (`User.php:482`).
+
+**Alternative**: a new `TeacherOwnership` contract beside the directory. Rejected: two predicates for one question is the defect this repo keeps paying for.
 
 ## R3 — «Is this student mine» is enrolment in a course I may act on
 
-**Decision**: `mayActOnStudent()` / `scopedStudentIdsFor()` / `whoMayActOnStudent()` use the widened `scopedCourseIdsFor()`. The body is unchanged: an ACTIVE enrolment in a course in the reader's scope.
+**Decision**: the student methods use the widened scope, with one change in cost ⟲:
+- `mayActOnStudent()` takes the student's id (no `User::find`).
+- A memo per `(workspace, student)` holds the student's active course ids.
+- `primeStudents(list<studentId>, ws)` runs one `enrollments WHERE workspace_id=? AND student_user_id IN (…)` query on the existing `(workspace_id, student_user_id)` index. List screens and the Filament subscriptions table call it once before they render rows.
+- `EnrollmentDirectory::activeStudentIdsForCourses(ws, list<courseId>)` replaces the loop of one query per course in `scopedStudentIdsFor()` (`:147-151`), `WorkspaceController.php:81-83` and `ListConversations.php:183-190`. The members list filters with an enrolment SUBQUERY, not a materialised `IN` list.
 
-**Rationale**: this already holds for confined assistants (`EloquentAssistantScopeDirectory.php:67/130`) and matches the constitution's «رؤية المدرّس للطالب تمرّ بالتسجيل».
+**Per-course data for a shared student** (US3-4): these lists are filtered by course where keyed by course, and get a course filter where keyed only by student:
+- balances,
+- attendance,
+- grades,
+- report cards,
+- subscriptions,
+- orders (R4).
 
-**Per-course data for a shared student** (FR scenario US3-4) — balances, attendance, grades — is filtered by course where the list is keyed by course. A list keyed only by student must add the course filter too; the plan's batch B lists them.
+## R4 — Doors that ask no scope today get one; workspace-level things are owner-only
 
-## R4 — Doors that ask no scope today (Pattern B) get one, and workspace-level things become owner-only
+**Course-keyed** rows get `mayActOnCourse`:
+- questions, through their lesson's course or an exam of a scoped course;
+- ⟲ orders and credit transactions. `OrderController::index` (`:39-74`), `OrderPolicy::view` (`:39-50`) and `CreditTransactionPolicy::view` (`:41-54`) rest on `ORDERS_VIEW_ALL`, which the teacher role holds (`RolePermissionMatrix.php:118`). A course or plan order filters by the course; a store order by the item's course; anything else is owner-only. Receipts are reached only through the order.
 
-**Decision**:
-- Course-keyed rows that never asked get `mayActOnCourse`. Example: questions through their lesson's course.
-- Student-keyed rows get `mayActOnStudent`: accommodations, periodic reviews, freeze for one student, credit balances, subscriptions, enrolments.
-- Workspace-level things ask a new `actsForWholeAcademy(user, workspaceId)`, which is `scopedCourseIdsFor() === null` for a staff member:
-  - rewards, redemptions, shipments, shop
-  - whole-workspace freeze
-  - grading-scheme / unlock-rule defaults (course id 0)
-  - workspace plans, `all` announcements
-  - course-less exams and assignments
-  - concepts (`unique(workspace_id, name)`, shared)
+**Student-keyed** rows get `mayActOnStudent`:
+- accommodations,
+- periodic reviews,
+- a freeze for one student,
+- credit balances,
+- subscriptions,
+- enrolments,
+- workspace bans (already),
+- ⟲ the attendance register. `AttendanceController::index` (`:50-61`) widens on `can(ATTENDANCE_VIEW)` after `authorize('view')`, which a seat can pass; it must ask the staff scope instead.
 
-**Rationale**: FR-004 «لا منطقة رمادية». The inventory lists these as Pattern B (`QuestionPolicy`, `ConceptPolicy`, `AccommodationPolicy`, `FreezePeriodPolicy`, `ShipmentPolicy`, `RewardPolicy`, `RedemptionPolicy`, `GradingSchemePolicy`, `PeriodicReviewPolicy`, `CreditBalancePolicy`, `SubscriptionPolicy`, `EnrollmentPolicy`, `ModerationActionPolicy`).
+**Owner-only** — the new `actsForWholeAcademy(user, ws)` ⟲ is its own method: the owner pivot or a super admin, failing closed. It is **never** derived from `scopedCourseIdsFor() === null`. It covers:
+- rewards, redemptions, shipments, the shop;
+- a whole-workspace freeze;
+- grading-scheme and unlock-rule defaults (course id 0);
+- workspace plans and `all` announcements;
+- course-less exams, assignments and questions;
+- ⟲ exam-mode windows (`ExamModeWindowPolicy:46-64`; no course, and a window changes withholding for every student);
+- ⟲ articles (`ArticlePolicy:93-110`);
+- ⟲ certificate designs;
+- creating, renaming and deleting concepts.
 
-**Concepts**: a teacher reads concepts in order to tag questions. Reading stays workspace-wide (names only, no student data). Creating, renaming and deleting are owner-only. This is a deliberate exception, recorded in the policy.
+⟲ **Reference fields are a door too.** `WorkspaceRules::exists` accepts any workspace row. Each of these gets an Action-level check that the named row is within the actor's scope, refused as «غير موجود»:
+- `SyncExamItems.php:102-104`: B could attach A's question to B's exam and read its correct key;
+- `SaveAssignmentRequest.php:45-46`: raw lesson and session ids;
+- `StoreExamRequest.php:29`;
+- `SaveQuestionRequest.php:50`: B writing a question onto A's lesson;
+- cohort ids.
 
-## R5 — The calendar rule reads the same directory
+**Concepts — spec amendment** ⟲: a teacher must read concept names to tag questions. They are names only, with no student data. FR-004 gets one sentence: «أسماء المفاهيم تُقرأ لكل الطاقم، وتعديلها للمالك».
 
-**Decision**: `SchedulableTeachers::actsForCalendar($actor, $profile)` = the profile's own user, OR `actsForWholeAcademy`, OR an assistant linked to the profile's user. `CALENDAR_STAFF_ROLES` and the role read added in #582/#584 are removed in favour of the directory. `CloseClassSession::wasDelivered()` counts stays of users for whom `actsForCalendar` holds.
+**Question with no lesson and no exam**: see open decision Q2 in plan.md.
 
-**Course-less session**: `ClassSessionPolicy` asks `actsForCalendar` when `course_id` is null (FR-003), instead of refusing every scoped reader.
+## R5 — The calendar rule reads the same directory; course and calendar must agree
+
+**Decision**: `SchedulableTeachers::actsForCalendar($actor, $profile)` is true when any of these holds:
+- the actor is the profile's own user;
+- `actsForWholeAcademy`;
+- the actor is an assistant linked to the profile's user.
+
+`CALENDAR_STAFF_ROLES` and its uncached role read are removed. The role comes from the directory's memo.
+
+`CloseClassSession::wasDelivered()` counts stays of users for whom `actsForCalendar` holds. It gains a batch form, `whoMayActOnCourse(list<userId>, ws, ?courseId)`, built on `primeScopes()`. The same batch replaces the per-recipient loop in `ReportBrokenEmbed.php:262-263`.
+
+⟲ **One session-ownership question, asked everywhere.** `mayActOnSession(user, session)` in the directory:
+- a session with a course → `mayActOnCourse`;
+- a course-less session → `actsForCalendar`.
+
+`ClassSessionPolicy`, `AsksAssistantScope`, `AttendancePolicy:78-84`, `MediaAssetPolicy:106-107`, `IssuePlaybackGrant:422`, `CloseClassSession:489` and `ConversationPolicy::withinStaffScope` (session rooms) all ask it. Today some of these ask the course and some the calendar, so a course-less session would be allowed by one door and refused by the next.
+
+⟲ **Invariant**: a session's calendar teacher is the course's teacher. `ScheduleClassSession` and `DecidePrivateSessionRequest` refuse a profile whose user is not the course's `teacher_user_id` (the owner is exempt as actor, never as calendar). A read-only audit query before batch A counts the existing rows that break this. They are reported, not rewritten.
+
+**Host fast path**: when the session's course is loaded and `course.teacher_user_id === user`, the answer needs no query. A new host-heartbeat query budget is pinned beside the student one in `QueryBudgetTest`.
 
 ## R6 — One private conversation per (student, teacher)
 
 **Decision**:
-- Add `conversations.teacher_user_id` (nullable; set only for `kind = private`).
-- Replace `unique(workspace_id, student_user_id)` with `unique(workspace_id, student_user_id, teacher_user_id)`.
-- **Backfill**: the student's only teacher by active enrolment, else the academy owner.
-- `POST /conversations` takes `teacher` (uuid). `contact-options` returns the student's teachers.
-- The staff side of a private thread is the teacher, their linked assistants, and the owner (`PostMessage::staffSideOf()`).
-- Prospect threads already target a listed teacher: that teacher becomes `teacher_user_id`.
+- `conversations.teacher_user_id`, nullable at the schema level, with NO foreign-key delete action (users are never deleted).
+- Unique `(workspace_id, student_user_id, teacher_user_id)`, named by hand: `conversations_ws_student_teacher_unique`. The default name is 65 characters.
+- `POST /conversations` takes `teacher`. `contact-options` returns the student's teachers.
 
-**Rationale**:
-- Owner decision 1-أ.
-- MySQL treats NULLs as distinct in a unique index, so public rooms (student null) are unaffected. The same reasoning is already written at `create_conversations_table.php:51`.
-- The epoch, prospect cap and `UPDATE conversations SET id = id` gate are per THREAD, so they carry over per teacher.
+⟲ **The NULL hole**: a nullable column in a unique index does not bite (`docs/gotchas/database.md`). A private row with a NULL teacher would let two first messages create two threads. There were three routes to such a row, and each is closed:
+1. **Not fillable**: `Conversation::$fillable` does not list the column (`Conversation.php:35-42`). `StartConversation` writes it with `forceFill`.
+2. **Deploy window**: `deploy.sh:200` migrates before the containers swap, so the old code writes NULL-teacher rows after the backfill. The same idempotent backfill runs again in a second migration shipped in the FOLLOWING release. A guard test asserts no private conversation has a NULL teacher.
+3. **Delete action**: there is no `nullOnDelete`.
 
-**Gotcha to respect**: dropping a unique index on MySQL must happen in its own statement before the new one (`docs/gotchas/database.md` — «Dropping a column drops its index FIRST»).
+⟲ **Index swap order (MySQL DDL cannot roll back)**:
+1. add the column;
+2. backfill;
+3. ADD the new unique;
+4. DROP the old one.
+
+Each step is guarded by `hasIndex` / `hasColumn`, so a failed run can re-run. The new key is weaker than the old, so both can coexist. (R6 used to cite the drop-column gotcha, which is about columns, not indexes.)
+
+⟲ **Every lookup takes the teacher**: `StartConversation::find()` (`:131-139`) and `ReadContactOptions.php:97`.
+
+⟲ **The staff side of a private thread is one predicate**: the thread's `teacher_user_id` is the reader, OR an assistant linked to that teacher, OR `actsForWholeAcademy`. It is asked in four places, and none of them uses `mayActOnStudent` for private threads any more:
+- `ConversationPolicy::teacherSide()` (`:662`);
+- the `ListConversations` query;
+- `PostMessage::staffSideOf()`, read directly from `assistant_assignments WHERE teacher_user_id = ?` plus the owner;
+- both broadcast channels (`routes/channels.php:53,92`, through Gate `view`).
+
+**Backfill**: the student's single teacher among their active enrolments, else the owner.
+
+**Prospect cap**: see open decision Q1 in plan.md. `ProspectAllowance::isProspect()` (`:57`) and the epoch (`:67`) ask about the WHOLE workspace today.
 
 ## R7 — An assistant is linked to one teacher
 
 **Decision**:
-- Add `assistant_assignments.teacher_user_id` (nullable; null = paused when the academy has more than one teacher).
-- The invite carries `teacher`. A new `PUT /manage/assistants/{assignment}/teacher` moves the assistant and deletes their scope rows.
-- **Backfill (decision 2-ب)**: an academy with one teacher-or-owner who teaches links the assistant to that person. Otherwise, the teacher who owns EVERY course in the assistant's scope rows. Otherwise null.
-- `AssistantAppointments` (role change / removal) keeps `teacher_user_id` when it revives an assignment.
+- `assistant_assignments.teacher_user_id` (nullable; null = paused).
+- The invite carries `teacher`.
+- `PUT /manage/assistants/{assignment}/teacher` moves the assistant, deletes their scope rows and calls `forgetWorkspace`.
 
-**Rationale**: `invited_by_user_id` is always the owner (only the owner invites), so it cannot be used to infer the teacher.
+**Backfill (decision 2-ب)** ⟲ makes three things precise:
+- **«One teaching user»** is the distinct `courses.teacher_user_id` values in the workspace, so it is the people who teach. An owner who teaches nothing does not count.
+- **Revoked assignments** are backfilled too, because a revived assignment keeps the column.
+- **Order**: the migration is named after the courses one, because it reads `courses.teacher_user_id`.
 
-## R8 — Course transfer is an owner-only Action that refuses upcoming sessions
+**Revival**: `AssistantAppointments` re-checks that the kept teacher still teaches here. If they do not, the assignment is paused.
 
-**Decision**: `TransferCourse` (Courses module) is owner-only (`actsForWholeAcademy`). It:
-- refuses while any non-cancelled session of the course has `starts_at > now` (FR-018), and names them in the refusal;
-- sets `teacher_user_id` and realigns `teacher_profile_id`;
-- deletes `assistant_scopes` rows for the course whose assignment belongs to another teacher;
-- emits `CourseTeacherChanged`.
+## R8 — Course transfer: owner-only, claimed first, refuses live work
 
-Exams and assignments follow by `course_id` with no write.
+**Decision**: `TransferCourse` ⟲ runs inside one transaction whose first statement is the claim:
 
-## R9 — Departure and demotion hand courses to the owner
+`UPDATE courses SET teacher_user_id = ? WHERE id = ? AND teacher_user_id <=> ?`
 
-**Decision**: listeners on `WorkspaceMemberRemoved` and `WorkspaceMemberRoleChanged` (Tenancy events, already used by `AssistantAppointments`) set `teacher_user_id = owner` on the leaver's courses, inside the same transaction. Settlement is untouched: units hang off `class_sessions.teacher_profile_id`.
+Zero rows means a concurrent change, answered as 409. The transaction also bumps the from-profile's `schedule_version`, which serialises it against `SessionClash`. Only then does it count what blocks the transfer:
+- sessions with `ends_at > now` that are not cancelled or completed. A lesson in progress counts, so the check is not `starts_at > now`.
+- ⟲ pending private-session requests and reschedule requests on the course. They carry the OLD profile (`RequestPrivateSession.php:141,243`), so after a transfer the old teacher could still accept one. They are listed in the refusal like sessions.
+
+After that it realigns `teacher_profile_id`, deletes assistant scope rows of other teachers' assistants for the course, calls `forgetWorkspace` and emits `CourseTeacherChanged`.
+
+## R9 — Departure and demotion
+
+**Decision**: the listeners on `WorkspaceMemberRemoved` / `WorkspaceMemberRoleChanged` run inside the transaction ⟲ and do the following:
+- Take the `workspace_members` row lock first (`UPDATE … SET id = id`). `CreateCourse` takes the same lock and re-reads the creator's role, so a course created during a demotion cannot end up owned by the demoted person.
+- Set the leaver's courses to NULL, deleted rows included, using `DB::table`. NULL means «بلا مدرس», which only the owner acts on (data-model). Future sessions stay on the leaver's calendar and appear in the owner's unassigned list; the owner cancels them or transfers after.
+- ⟲ Leave the leaver's private conversations where they are. Moving them to the owner would collide with the unique index wherever the student already has an owner thread, and roll back the whole role change. The owner reads them through `actsForWholeAcademy`. The «departed teacher's chat closes for writing» rule already covers the student side.
+- Pause the leaver's assistants (`teacher_user_id` → null).
+- Call `forgetWorkspace`.
 
 ## R10 — The frontend reads one flag
 
-**Decision**: `/auth/me` gains `acts_for_whole_academy` (bool) per current workspace. Its two uses:
-- Nav entries for owner-only pages carry `owner: true` and are hidden when it is false.
-- `is_confined_assistant`'s use on `exams/new` («كل طلابي») becomes `!acts_for_whole_academy`.
+- `/auth/me` gains `acts_for_whole_academy`, read from `actsForWholeAcademy`.
+- ⟲ `is_confined_assistant` is redefined as `isAssistantIn() && scopedCourseIdsFor() !== null`. Otherwise it turns true for every teacher. Its only reader is `exams/new/page.tsx:27`.
+- `panel-nav.tsx` gains `owner: true`, next to the existing `officer:` flag.
+- ⟲ Realistic count, 12–15 screens:
+  - nav;
+  - members;
+  - messages (`ContactTeacherButton.tsx`, `lib/conversations.ts`, `enrollments/page.tsx`);
+  - `exams/new`;
+  - assistants (invite and move);
+  - courses (filter, transfer, unassigned);
+  - the owner summary;
+  - the course-less create option in `manage/announcements`, `manage/assignments`, `manage/plans`, `manage/store/shipments` and `AnnouncementForm.tsx`.
 
-`is_confined_assistant` stays for the financial screens that read it.
+## R11 — Guards that fail on a build with no isolation
 
-## R11 — The guard that fails when a new door forgets
+⟲ The first design was green against a build with no ownership code. Two reasons:
+- **The file would never run.** `tests/Architecture/` is in no testsuite (`phpunit.xml:9,12` lists Unit and Feature). Architecture tests live in `tests/Feature/Architecture/`.
+- **A refusal-only dataset proves nothing.** The factory defaults make rows that both teachers are refused for other reasons:
+  - `CourseFactory` sets `created_by` to the owner;
+  - `ClassSessionFactory` uses a stranger's profile and no course;
+  - exams, assignments and questions default to no course;
+  - students default to enrolled nowhere;
+  - several factories hard-code `workspace_id => 1`.
 
-**Decision**, two tests:
-1. **`ColleagueTeacherIsolationTest`**: a dataset of every course-owned and student-owned model factory × every policy ability. Teacher B is refused on teacher A's row. It mirrors `WorkspaceIsolationTest`.
-2. **`PolicyScopeCoverageTest`**: reads every `*Policy.php` with comments stripped (`docs/gotchas/testing.md`). Every public ability method must call the staff scope directory or `actsForCalendar`, or be listed in an allowlist with a one-line reason. A new policy method that forgets fails the build (SC-002).
+**Guards**:
+1. **`tests/Feature/Tenancy/ColleagueTeacherIsolationTest.php`**. Every row is a positive and negative control together:
+   - the owner is allowed;
+   - A is allowed;
+   - B is refused with **404**;
+   - B is allowed on B's mirror row, which proves the refusal is not a permission gap;
+   - `row->workspace_id` equals the fixture workspace.
 
-**List coverage**: one test per list endpoint, asserting the page count equals what the reader may open (SC-005).
+   A and B are non-owner `teacher` members, not super admins, and both hold the permission. Assistant rows use non-financial abilities only, because the financial wall would refuse them anyway. One case covers «B also holds a seat in A's course»: B gets student powers only.
+2. **`tests/Feature/Architecture/PolicyScopeCoverageTest.php`**. It strips comments and checks each policy method.
+   - A method that takes a model must call the directory, `actsForCalendar` or `actsForWholeAcademy`, directly or through one `$this->helper(` / trait hop inside the class.
+   - A row-less method (`viewAny`, `create`) must name its list test.
+   - Everything else goes in an allowlist with a reason, and the allowlist's COUNT is pinned.
+
+   It proves that the call is present, not that it decides. That half is guard 1's job.
+3. **`tests/Feature/Tenancy/ColleagueRouteWalkTest.php`**. Every authenticated `GET` route outside `/student`, `/public` and `/auth` is walked with a two-teacher fixture. It asserts no uuid of A's appears in B's response. A route missing from the walk's list fails the test.
+4. **Lists**: seed more than `per_page` rows for A, plus one each for B, the owner, a course-less row and a shared student. Assert the literal uuids, `meta.total` and `last_page`.
+5. **Fan-outs**: `ColleagueNotificationFanOutTest`. A student writes to A. A, A's assistant and the owner are notified; B, who HOLDS `chat.reply`, is not. It also covers the broken-link report, a submitted assignment and a reschedule request. The broadcast channels are tested over HTTP (`/api/broadcasting/auth`).
+6. **Backfills** are invokable classes tested with fixtures, because `RefreshDatabase` migrates an empty DB and would never exercise them. Cases:
+   - a co-teacher course stamped with the owner's profile → C;
+   - a departed creator → today's answer;
+   - the 2-ب cases;
+   - the conversation backfill;
+   - a re-run is idempotent;
+   - the conversation unique, which runs on the nightly MySQL job.
+7. **Empty scope**: for a teacher with zero courses:
+   - `scopedCourseIdsFor() === []`;
+   - `mayActOnCourse(null)` is false;
+   - `scopedStudentIdsFor() === []`;
+   - no students in the members list;
+   - `whoMayActOnStudent` excludes them.
+
+   The same holds for a paused assistant and for a custom role that holds the permissions.
+8. **Query budgets**, each with a teacher who has 20 courses: the host heartbeat, a teacher posting in chat, the members list, the Filament subscriptions table.
+
+**Factories** ⟲: `CourseFactory` gets a `teacher_user_id` closure after `created_by`. `WithWorkspace::addTeacher()` returns a teacher plus one course they own. About 59 test files act as a non-owner teacher on factory courses. Each one is fixed by giving the teacher the course, **never** by switching the actor to the owner. Every actor swap in the batch A diff is reviewed.
+
+**Mutation proofs** required before batch A merges. Each must turn a named test red:
+1. restore `[] → null` for teachers;
+2. `scope || can` in `QuestionPolicy::update`;
+3. drop one list's course filter;
+4. `staffSideOf()` returns every `chat.reply` holder;
+5. `actsForCalendar` accepts any teacher;
+6. delete `TransferCourse`'s live-work refusal;
+7. default the factory's `teacher_user_id` to null (the positive controls go red);
+8. add a throwaway unscoped policy method.
 
 ## R12 — Delivery in batches, each one safe on today's production
 
-Every production academy has one teacher (2026-12-21), so each batch changes nothing visible there. That is still not a reason to merge half a wall.
+Every production academy has one teacher, and production has no assistants (2026-12-21).
 
-| Batch | Content | Why this order |
-|---|---|---|
-| A | rename the directory (mechanical) · `courses.teacher_user_id` + backfill + read path · widened scope semantics · `actsForCalendar` on the directory | most doors close at once; everything else builds on the column |
-| B | Pattern-B doors · owner-only things · `/auth/me` flag + nav · members list | finishes the wall for teachers |
-| C | assistant link (column, backfill, invite, move) | assistants pause only when B already narrows them correctly |
-| D | per-teacher conversations | largest data change, isolated module |
-| E | course transfer · departure/demotion listeners · owner's «بلا مدرس» list and post-update summary | owner tooling over a finished model |
+| Batch | Content |
+|---|---|
+| **0** ⟲ | Purely mechanical rename `AssistantScopeDirectory` → `StaffScopeDirectory`: 78 app files, 3 tests, 8 docs files, CLAUDE.md. No behaviour change, so the behaviour diff of A is reviewable on its own. |
+| **A** | courses column + backfill + factory + `addTeacher()` · one resolver with positive null · `actsForWholeAcademy` · `mayActOnSession` + invariant · 403→404 for scope refusals · guards 1, 2, 7, 8 · constitution amendment |
+| **B** | Pattern-B doors · orders · reference checks · owner-only things · `/auth/me` flag + nav · members list · per-course student lists · guards 3, 4 |
+| **C** | Assistant link (column, backfill, invite, move, revival re-check) |
+| **D** | Per-teacher conversations: two migrations across two releases · guard 5 |
+| **E** | Readers switched to the column · `TransferCourse` · R9 listeners · owner's unassigned list and summary · notification listeners follow the course's teacher (FR-009) |
+
+⟲ **Assistants between A and C**: an assistant with no teacher link keeps today's answer (scope rows, or the whole workspace's courses when it has none). They never get `actsForWholeAcademy`. No production assistant exists, so nothing visible changes. Batch C narrows them.
+
+⟲ **403 → 404**: only 6 of 73 policies use `denyAsNotFound`. The scope refusals `Response::deny('…خارج نطاق عملك')` (about 15 sites) become one shared `StaffScope::refusal()` that returns `denyAsNotFound`. About 107 `assertForbidden` assertions in the scope tests become `assertNotFound`. That flip is reviewed as its own commit inside A.

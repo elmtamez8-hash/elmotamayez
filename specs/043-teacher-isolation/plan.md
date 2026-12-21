@@ -38,7 +38,12 @@ Owner-only becomes the meaning of «unrestricted scope» (R2, R4).
 - No change to student, guardian, public or settlement behaviour (FR-023–026).
 - Production academies each hold one teacher today, so every batch must be invisible there.
 
-**Scale/Scope**: about 13 Pattern-B policies plus about 25 list endpoints (research R2/R4), 3 migrations, about 6 frontend screens (nav, members, messages, exams/new, assistants, courses).
+**Scale/Scope**:
+- 16 Pattern-B policies plus orders and reference fields, and about 27 list endpoints (research R3/R4).
+- 4 migrations, plus a second conversation backfill in the next release.
+- A mechanical rename across 78 app files.
+- About 59 test files that need a teacher who owns their course, and about 107 `assertForbidden` → `assertNotFound` flips.
+- 12–15 frontend screens (R10).
 
 ## Constitution Check
 
@@ -49,7 +54,7 @@ Owner-only becomes the meaning of «unrestricted scope» (R2, R4).
 | III. Modules via events | Pass. `CourseTeacherChanged` crosses Courses → Community/Notifications. The directory stays a Shared contract, implemented in Community. |
 | IV. Green gates | Pass. Pint, PHPStan level 8 and the batch's module suites run locally. GitHub runs the full suite. |
 | V. Policy-based authorization | Pass. It is strengthened by `PolicyScopeCoverageTest`. |
-| VI. Deliberate public contracts | Pass. contracts/api.md lists every change. Refusal stays 404. |
+| VI. Deliberate public contracts | Pass. contracts/api.md lists every change. Scope refusals move from 403 to 404, which is a deliberate change. |
 
 Re-check after design: no violation. Nothing goes in Complexity Tracking.
 
@@ -77,7 +82,8 @@ backend/app/Modules/Courses/
 ├── Database/Migrations/…_add_teacher_user_id_to_courses.php  # + backfill
 ├── Models/Course.php                                         # teacherUser() reads the column
 ├── Actions/TransferCourse.php
-└── Events/CourseTeacherChanged.php
+├── Events/CourseTeacherChanged.php
+└── Support/BackfillCourseTeachers.php                        # invokable, tested with fixtures
 backend/app/Modules/Community/
 ├── Database/Migrations/…_add_teacher_user_id_to_assistant_assignments.php
 ├── Database/Migrations/…_split_private_conversations_by_teacher.php
@@ -86,7 +92,11 @@ backend/app/Modules/Community/
 backend/app/Modules/LiveSessions/Support/SchedulableTeachers.php   # reads the directory
 backend/app/Modules/*/Policies/*.php                          # Pattern-B doors (R4)
 backend/tests/Feature/Tenancy/ColleagueTeacherIsolationTest.php
-backend/tests/Architecture/PolicyScopeCoverageTest.php
+backend/tests/Feature/Architecture/PolicyScopeCoverageTest.php
+backend/tests/Feature/Tenancy/ColleagueRouteWalkTest.php
+backend/tests/Feature/Community/ColleagueNotificationFanOutTest.php
+backend/database/factories/Modules/Courses/CourseFactory.php     # teacher_user_id default
+backend/tests/Support/WithWorkspace.php                         # addTeacher()
 frontend/src/lib/nav*.ts · app/(app)/(shell)/manage/… · messages/ · workspaces/members
 ```
 
@@ -94,22 +104,36 @@ frontend/src/lib/nav*.ts · app/(app)/(shell)/manage/… · messages/ · workspa
 
 ## Delivery
 
-Five batches (research R12). Each one is its own PR, green on the full GitHub suite, and invisible on today's one-teacher production:
+Six batches (research R12). Each one is its own PR, green on the full GitHub suite, and invisible on today's production (one teacher per academy, no assistants):
 
 | Batch | Content |
 |---|---|
-| **A** | Directory rename · `courses.teacher_user_id` + backfill · widened scope · calendar rule on the directory · constitution amendment |
-| **B** | Pattern-B doors · owner-only things · `acts_for_whole_academy` + nav · members list |
-| **C** | Assistant ↔ teacher link: column, backfill, invite, move screen |
-| **D** | Per-teacher private conversations |
-| **E** | Course transfer · departure/demotion hand-over · owner's unassigned list and summary |
+| **0** | Mechanical rename to `StaffScopeDirectory`. No behaviour change. |
+| **A** | `courses.teacher_user_id` + backfill + factory + `addTeacher()` · one resolver, `null` granted positively · `actsForWholeAcademy` · `mayActOnSession` + course/calendar invariant · scope refusals → 404 · isolation dataset, coverage test, empty-scope and query-budget tests · constitution amendment |
+| **B** | Pattern-B doors · orders · reference checks · owner-only things · `/auth/me` flag + nav · members list · per-course student lists · route walk · list tests |
+| **C** | Assistant ↔ teacher link |
+| **D** | Per-teacher private conversations, with the second backfill in the following release · fan-out test |
+| **E** | Readers switched to the column · course transfer · departure/demotion · owner's unassigned/ownerless lists and summary · notification listeners follow the course's teacher |
+
+## Open owner decisions (asked before batch B/D tasks are final)
+
+- **Q1 — prospect cap per teacher.** Today a «prospect» means enrolled nowhere in the academy, and the cap is counted per thread.
+  - Recommended: a prospect *toward a teacher* is a student with no active enrolment in any of THAT teacher's courses.
+  - Otherwise, a student enrolled with A writes to B with no cap.
+- **Q2 — a question with no lesson and no exam.** It has no owner column.
+  - Recommended: a teacher's new question must sit under a lesson of their own course, and the existing orphans go to the owner. Bank authoring keeps working with a lesson picked.
+  - Alternative: add `questions.teacher_user_id`, so the question belongs to whoever wrote it.
 
 ## Risks
 
-- **The empty-means-unrestricted line** (`EloquentAssistantScopeDirectory.php:127`): if it is moved wrong, a teacher with no course sees everything. It needs a dedicated test: a teacher with zero courses sees zero.
-- **Student-path fall-through**: several policies refuse the staff branch and then fall through to an enrolment branch (`ExamPolicy::view`, `AssignmentPolicy::view`). A teacher who is also enrolled as a student elsewhere keeps student powers only. This is unchanged, but must be kept.
-- **Queued work**: the directory is request-scoped. A job that asks it must run inside `forWorkspace()`, and must never reuse a memo from another job.
-- **Backfill on MySQL**: a unique-index drop gets its own statement, identifiers stay ≤ 64 chars, and loops use `chunkById`.
+- **The empty-means-unrestricted line exists twice** (`EloquentAssistantScopeDirectory.php:127` and `primeScopes` `:244`), and `whoMayActOnStudent` allows on `?? null`. One resolver replaces all three (R2), and mutation proof 1 pins it.
+- **Fixtures that hide the wall**: the factory defaults make rows nobody may touch. Every dataset row is a positive control too (R11). A failing old test is fixed by giving the teacher the course, never by switching the actor to the owner.
+- **Two answers to «whose course»** until batch E, when the readers move to the column. The backfill makes them identical until the first transfer, and transfer ships in E.
+- **Conversation unique with a NULL teacher**: closed three ways, including a second backfill in the following release (R6).
+- **Transfer races**: claimed by a conditional UPDATE, serialised with `SessionClash`, and refused while sessions or requests are live (R8).
+- **Student-path fall-through**: a teacher enrolled as a student elsewhere keeps student powers only. The dataset has an explicit case for it.
+- **Queued work**: the directory is request-scoped. A job asks it inside `forWorkspace()`, and every writer of a `teacher_user_id` column calls `forgetWorkspace`.
+- **MySQL**: index names ≤ 64 characters, ADD-before-DROP with `hasIndex` guards, `chunkById`, `DB::table` for the soft-deleted rows.
 
 ## Complexity Tracking
 
