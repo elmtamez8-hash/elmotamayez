@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Courses\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Modules\Courses\Actions\ChangeCourseStatus;
 use App\Modules\Courses\Actions\CreateCourse;
 use App\Modules\Courses\Actions\PublishCourse;
@@ -66,17 +67,18 @@ class CourseController extends Controller
         */
         $perPage = min(max($request->integer('per_page', 15), 1), self::PAGE_CEILING);
 
-        [$publishedOnly, $scoped] = $this->readerLimits($request, $assistants);
+        [$publishedOnly, $scoped, $teacher] = $this->readerLimits($request, $assistants);
 
         /*
-        | ⚠️ A CONFINED READER NEVER SEARCHES THROUGH SCOUT. `id` is not one of
+        | ⚠️ A CONFINED READER NEVER SEARCHES THROUGH SCOUT — nor does the owner's
+        | «by teacher» filter (spec 043), for the same reason: the database answers. `id` is not one of
         | the Course index's `filterableAttributes` (config/scout.php), so a
         | `whereIn('id', …)` on the engine is a Meilisearch 400 in production and
         | green on the suite's null driver; and filtering in `->query()` runs
         | after the engine paginated, so the counts would lie. A scope is a
         | handful of courses — the database answers it directly.
         */
-        if ($searchTerm !== '' && $scoped === null) {
+        if ($searchTerm !== '' && $scoped === null && $teacher === null) {
             // Scout queries the search engine directly, outside the WorkspaceScope
             // global scope — constrain it or the page is filled with other tenants'
             // hits that then get filtered out during hydration.
@@ -113,7 +115,7 @@ class CourseController extends Controller
                 ->query(fn ($query) => $query->with('subject')->withExists('classSessions'))
                 ->paginate($perPage);
         } else {
-            $courses = $this->listQuery($publishedOnly, $scoped, $searchTerm)
+            $courses = $this->listQuery($publishedOnly, $scoped, $searchTerm, $teacher)
                 ->with('subject')
                 // بُولِيّ واحد، لا فصلٌ دراسيٌّ من الحصصِ يُحمَّلُ ليُعَدَّ لا شيء.
                 ->withExists('classSessions')
@@ -132,7 +134,7 @@ class CourseController extends Controller
 
         // Who teaches each row, for an owner with co-teachers: two loads and
         // `primeCreatorTeaches()`'s two reads for the page, never one per row.
-        (new EloquentCollection($items))->load(['creator', 'teacherProfile.user']);
+        (new EloquentCollection($items))->load(['creator', 'teacherProfile.user', 'teacher']);
         Course::primeCreatorTeaches($items);
 
         $byCourse = $cohorts->teacherCohortsFor(
@@ -198,7 +200,7 @@ class CourseController extends Controller
      * Who may see which rows of the course list — shared by `index()` and
      * `options()`, so the two can never disagree.
      *
-     * @return array{0: bool, 1: list<int>|null}
+     * @return array{0: bool, 1: list<int>|null, 2: string|null}
      */
     private function readerLimits(Request $request, AssistantScopeDirectory $assistants): array
     {
@@ -223,7 +225,14 @@ class CourseController extends Controller
             ? null
             : $assistants->scopedCourseIdsFor($user, $contextId);
 
-        return [$publishedOnly, $scoped];
+        // Spec 043: the owner (or a co-owner) filters by teacher — a user uuid,
+        // or `none` for «بلا مدرس». Everybody else's list is already theirs.
+        $teacher = $request->string('teacher')->toString();
+        $teacher = $teacher !== '' && $contextId !== null && $assistants->actsForWholeAcademy($user, $contextId)
+            ? $teacher
+            : null;
+
+        return [$publishedOnly, $scoped, $teacher];
     }
 
     /**
@@ -233,9 +242,14 @@ class CourseController extends Controller
      * @param  list<int>|null  $scoped
      * @return Builder<Course>
      */
-    private function listQuery(bool $publishedOnly, ?array $scoped, string $searchTerm): Builder
+    private function listQuery(bool $publishedOnly, ?array $scoped, string $searchTerm, ?string $teacher = null): Builder
     {
         return Course::query()
+            ->when($teacher === 'none', fn ($query) => $query->whereNull('teacher_user_id'))
+            ->when($teacher !== null && $teacher !== 'none', fn ($query) => $query->whereIn(
+                'teacher_user_id',
+                User::query()->where('uuid', $teacher)->select('id'),
+            ))
             ->when($publishedOnly, fn ($query) => $query->where('status', 'published'))
             ->when($scoped !== null, fn ($query) => $query->whereIn('id', $scoped ?? []))
             ->when(

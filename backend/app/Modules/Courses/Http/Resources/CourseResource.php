@@ -249,6 +249,11 @@ class CourseResource extends JsonResource
             // Empty when nothing stamped one in — see the constructor.
             'cohorts' => $this->cohorts,
             'teacher_name' => $this->when($this->teacherName !== null, fn (): ?string => $this->teacherName),
+            // Spec 043: the STORED teacher, null = «بلا مدرس» (the owner places it).
+            'teacher' => $this->whenLoaded('teacher', fn (): ?array => $this->teacher === null ? null : [
+                'uuid' => (string) $this->teacher->uuid,
+                'name' => (string) $this->teacher->name,
+            ]),
         ];
     }
 }

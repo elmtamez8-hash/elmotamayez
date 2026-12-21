@@ -26,7 +26,11 @@ const TEACHER = ["courses.create", "courses.update", "courses.delete", "courses.
 // `RolePermissionMatrix`'s assistant: writes a course, never deletes or publishes one.
 const ASSISTANT = ["courses.create", "courses.update"];
 
-let mockUser: { permissions: string[]; current_workspace: { uuid: string; name: string } | null } = {
+let mockUser: {
+  permissions: string[];
+  current_workspace: { uuid: string; name: string } | null;
+  acts_for_whole_academy?: boolean;
+} = {
   permissions: TEACHER,
   current_workspace: { uuid: "w-1", name: "أكاديمية سامي" },
 };
@@ -158,6 +162,35 @@ describe("manage courses", () => {
 
     await waitFor(() => expect(screen.queryByText("ثانوي")).toBeNull());
     expect(screen.getByText("بلا مرحلة له")).toBeTruthy();
+  });
+
+  // Spec 043 — only the owner reads every teacher's courses, so only they filter by one.
+  it("lets the owner narrow by teacher, «بلا مدرس» included, and never offers it to a teacher", async () => {
+    const rows = [
+      course({ uuid: "a", title: "كورس أحمد", teacher: { uuid: "t-1", name: "أحمد" } }),
+      course({ uuid: "b", title: "كورس سارة", teacher: { uuid: "t-2", name: "سارة" } }),
+      course({ uuid: "c", title: "كورس يتيم", teacher: null }),
+    ];
+    answer(rows);
+
+    const teacher = render(<ManageCoursesPage />);
+    await screen.findByText("كورس يتيم");
+    expect(screen.queryByLabelText("المدرّس")).toBeNull();
+    teacher.unmount();
+
+    mockUser = { ...mockUser, acts_for_whole_academy: true };
+    render(<ManageCoursesPage />);
+    await screen.findByText("كورس يتيم");
+    expect(screen.getAllByText("بلا مدرس").length).toBeGreaterThan(0);
+
+    const filter = screen.getByLabelText("المدرّس") as HTMLSelectElement;
+    fireEvent.change(filter, { target: { value: "none" } });
+    await waitFor(() => expect(screen.queryByText("كورس أحمد")).toBeNull());
+    expect(screen.getByText("كورس يتيم")).toBeTruthy();
+
+    fireEvent.change(filter, { target: { value: "t-2" } });
+    await waitFor(() => expect(screen.queryByText("كورس يتيم")).toBeNull());
+    expect(screen.getByText("كورس سارة")).toBeTruthy();
   });
 });
 
