@@ -85,4 +85,4 @@ it('lists only the teacher\'s own courses to them', function (): void {
     $uuids = collect($this->getJson('/api/v1/courses')->assertOk()->json('data'))->pluck('uuid');
 
     expect($uuids)->toContain($this->courseB->uuid)->not->toContain($this->courseA->uuid);
-})->skip('batch B (T032) narrows the list; the row doors close in batch A');
+});

@@ -35,6 +35,8 @@ import { CourseCover } from "@/components/marketplace/CourseCover";
  */
 const PAGE_SIZE = 200;
 
+/** Spec 043 — the value standing for «بلا مدرس» in the owner's teacher filter. */
+const NO_TEACHER = "none";
 /** The value standing for «filed under no stage» — 95 of 96 courses, today. */
 const NO_STAGE = "__none";
 
@@ -53,6 +55,7 @@ export default function ManageCoursesPage() {
   const [search, setSearch] = useState("");
   const [stage, setStage] = useState("");
   const [subject, setSubject] = useState("");
+  const [teacher, setTeacher] = useState("");
   /** uuid awaiting a second click to confirm deletion. */
   const [confirming, setConfirming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -118,11 +121,28 @@ export default function ManageCoursesPage() {
     return [...byUuid].map(([value, label]) => ({ value, label }));
   }, [courses]);
 
+  const wholeAcademy = user?.acts_for_whole_academy === true;
+  const teacherOptions = useMemo(() => {
+    const byUuid = new Map<string, string>();
+    let anyLoose = false;
+
+    for (const course of courses) {
+      if (course.teacher) byUuid.set(course.teacher.uuid, course.teacher.name);
+      else if (course.teacher === null) anyLoose = true;
+    }
+
+    const options = [...byUuid].map(([value, label]) => ({ value, label }));
+
+    return anyLoose ? [...options, { value: NO_TEACHER, label: "بلا مدرس" }] : options;
+  }, [courses]);
+
   // A select offering one answer is not a filter — it is a control that can only
   // ever return everything.
   const showStage = stageOptions.length > 1;
   const showSubject = subjectOptions.length > 1;
-  const filtering = search !== "" || stage !== "" || subject !== "";
+  // Only the owner reads every teacher's courses, so only they filter by one.
+  const showTeacher = wholeAcademy && teacherOptions.length > 1;
+  const filtering = search !== "" || stage !== "" || subject !== "" || teacher !== "";
 
   const filtered = useMemo(
     () =>
@@ -130,16 +150,18 @@ export default function ManageCoursesPage() {
         if (search && !course.title.toLowerCase().includes(search.toLowerCase())) return false;
         if (stage && (course.grade_level ?? NO_STAGE) !== stage) return false;
         if (subject && course.subject?.uuid !== subject) return false;
+        if (teacher && (course.teacher?.uuid ?? NO_TEACHER) !== teacher) return false;
 
         return true;
       }),
-    [courses, search, stage, subject],
+    [courses, search, stage, subject, teacher],
   );
 
   const clearFilters = () => {
     setSearch("");
     setStage("");
     setSubject("");
+    setTeacher("");
   };
 
   const remove = async (uuid: string) => {
@@ -217,6 +239,16 @@ export default function ManageCoursesPage() {
                 onChange={setSubject}
                 placeholder="كل المواد"
                 options={subjectOptions}
+              />
+            )}
+            {showTeacher && (
+              <SelectField
+                id="filter_teacher"
+                label="المدرّس"
+                value={teacher}
+                onChange={setTeacher}
+                placeholder="كل المدرّسين"
+                options={teacherOptions}
               />
             )}
           </div>
@@ -300,8 +332,14 @@ export default function ManageCoursesPage() {
                   </p>
                   {/* Whose course, when it is not the reader's — an owner with
                       co-teachers could not tell (co-teacher journey 2026-10-22). */}
-                  {course.teacher_name && course.teacher_name !== user?.name && (
-                    <p className="mt-1 text-xs text-ink-muted">المدرّس: {course.teacher_name}</p>
+                  {course.teacher === null ? (
+                    // Spec 043: a course nobody teaches is the owner's to place.
+                    <p className="mt-1 text-xs text-ink-muted">بلا مدرس</p>
+                  ) : (
+                    course.teacher_name &&
+                    course.teacher_name !== user?.name && (
+                      <p className="mt-1 text-xs text-ink-muted">المدرّس: {course.teacher_name}</p>
+                    )
                   )}
                 </div>
               </Link>

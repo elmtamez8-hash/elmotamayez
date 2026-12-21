@@ -320,6 +320,8 @@ export interface Course {
   can_change_pricing?: boolean;
   /** Who teaches it (`Course::teacherUser()`), on the management list only. */
   teacher_name?: string;
+  /** Spec 043 — the STORED teacher on the management list; null = «بلا مدرس». */
+  teacher?: { uuid: string; name: string } | null;
   /**
    * Spec 040 — the course's «حصة تجريبية», for its teacher (`CoursePolicy::
    * chooseTrialLesson`). Sent beside the pricing answer on the author's reads
