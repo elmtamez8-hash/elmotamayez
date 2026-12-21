@@ -72,7 +72,12 @@ class AnalyticsController extends Controller
                 ->orWhereIn('id', ExamItem::query()
                     ->select('exam_items.question_id')
                     ->join('exams', 'exams.id', '=', 'exam_items.exam_id')
-                    ->whereIn('exams.course_id', $scoped))));
+                    ->whereIn('exams.course_id', $scoped))
+                // An orphan question (no lesson, no exam) is the owner's (Q2),
+                // so the owner's own assistant reads it too (2026-12-21).
+                ->when($this->doesCourselessWork($request), fn (Builder $loose) => $loose->orWhere(fn (Builder $orphan) => $orphan
+                    ->whereNull('lesson_id')
+                    ->whereNotIn('id', ExamItem::query()->select('exam_items.question_id'))))));
         }
 
         $stats = $this->ordered($query)->paginate((int) $request->integer('per_page', 25));
@@ -185,6 +190,14 @@ class AnalyticsController extends Controller
         return $workspaceId === null
             ? null
             : app(AssistantScopeDirectory::class)->scopedCourseIdsFor($this->currentUser($request), $workspaceId);
+    }
+
+    private function doesCourselessWork(Request $request): bool
+    {
+        $workspaceId = app(WorkspaceContext::class)->id();
+
+        return $workspaceId !== null
+            && app(AssistantScopeDirectory::class)->mayActOnCourse($this->currentUser($request), $workspaceId, null);
     }
 
     /**

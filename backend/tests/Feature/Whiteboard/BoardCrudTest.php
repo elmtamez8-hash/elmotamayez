@@ -69,7 +69,7 @@ it('creates a board with its first blank page, and opens it', function (): void 
 
 it('derives the course from a lesson, and refuses a lesson from another course', function (): void {
     wbActAs($this->teacher, $this->workspace);
-    $lesson = Lesson::factory()->create(['workspace_id' => $this->workspace->getKey()]);
+    $lesson = Lesson::factory()->create(['workspace_id' => $this->workspace->getKey(), 'course_id' => Course::factory()->create(['workspace_id' => $this->workspace->getKey(), 'created_by' => $this->teacher->getKey()])->getKey()]);
     $lessonCourse = Course::query()->find($lesson->course_id);
 
     $this->postJson('/api/v1/boards', ['title' => 'درس', 'lesson' => $lesson->uuid])
@@ -82,7 +82,7 @@ it('derives the course from a lesson, and refuses a lesson from another course',
 });
 
 it('refuses a confined assistant a course-less board and a course outside the scope', function (): void {
-    $inside = Course::factory()->create(['workspace_id' => $this->workspace->getKey()]);
+    $inside = Course::factory()->create(['workspace_id' => $this->workspace->getKey(), 'created_by' => $this->teacher->getKey()]);
     AssistantScope::factory()->create(['assistant_assignment_id' => $this->assignment->getKey(), 'course_id' => $inside->getKey()]);
     wbActAs($this->assistant, $this->workspace);
 
@@ -92,7 +92,7 @@ it('refuses a confined assistant a course-less board and a course outside the sc
 });
 
 it('lists to a confined assistant only their own boards and their scope\'s — and the total agrees', function (): void {
-    $inside = Course::factory()->create(['workspace_id' => $this->workspace->getKey()]);
+    $inside = Course::factory()->create(['workspace_id' => $this->workspace->getKey(), 'created_by' => $this->teacher->getKey()]);
     AssistantScope::factory()->create(['assistant_assignment_id' => $this->assignment->getKey(), 'course_id' => $inside->getKey()]);
 
     $make = fn ($creator, $course, $title) => Board::factory()->withPages(1)->create([
@@ -190,7 +190,7 @@ it('lists twenty boards in a steady number of queries, names included', function
 });
 
 it('lists each board with its course and lesson, a deleted course by name, and finds by title (US3-5)', function (): void {
-    $lesson = Lesson::factory()->create(['workspace_id' => $this->workspace->getKey()]);
+    $lesson = Lesson::factory()->create(['workspace_id' => $this->workspace->getKey(), 'course_id' => Course::factory()->create(['workspace_id' => $this->workspace->getKey(), 'created_by' => $this->teacher->getKey()])->getKey()]);
     $gone = Course::factory()->create(['workspace_id' => $this->workspace->getKey(), 'created_by' => $this->teacher->getKey(), 'title' => 'كورس محذوف']);
     foreach ([['الكسور', $this->course, null], ['الدرس', null, $lesson], ['القديم', $gone, null]] as [$title, $course, $onLesson]) {
         Board::factory()->withPages(1)->create([
@@ -210,7 +210,7 @@ it('lists each board with its course and lesson, a deleted course by name, and f
 });
 
 it('lists to an assistant no course board they can no longer open, even one they created', function (): void {
-    $inside = Course::factory()->create(['workspace_id' => $this->workspace->getKey()]);
+    $inside = Course::factory()->create(['workspace_id' => $this->workspace->getKey(), 'created_by' => $this->teacher->getKey()]);
     $scope = AssistantScope::factory()->create(['assistant_assignment_id' => $this->assignment->getKey(), 'course_id' => $inside->getKey()]);
     Board::factory()->withPages(1)->create([
         'workspace_id' => $this->workspace->getKey(), 'owner_user_id' => $this->assistant->getKey(),

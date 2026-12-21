@@ -98,7 +98,12 @@ trait WithWorkspace
         // Spec 043: joining as an assistant appoints them in the product
         // (`AssistantAppointments`); a test that needs another link builds its
         // own assignment, which replaces this one.
-        if ($role === Roles::ASSISTANT_TEACHER) {
+        // A re-invited assistant keeps their old (revoked) row: the product
+        // revives it (`AssistantAppointments`), so the helper must not replace it.
+        if ($role === Roles::ASSISTANT_TEACHER && ! AssistantAssignment::query()->withoutWorkspaceScope()
+            ->where('workspace_id', $workspace->getKey())
+            ->where('assistant_user_id', $user->getKey())
+            ->exists()) {
             AssistantAssignment::factory()->create([
                 'assistant_user_id' => $user->getKey(),
                 'invited_by_user_id' => $workspace->owner_user_id ?? $user->getKey(),

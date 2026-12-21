@@ -37,7 +37,8 @@ beforeEach(function (): void {
 
     $this->assistant = $this->addWorkspaceMember($this->workspace, Roles::ASSISTANT_TEACHER);
 
-    $this->assignment = AssistantAssignment::factory()->create([
+    // Spec 043: the owner's assistant (near and far are the owner's courses).
+    $this->assignment = AssistantAssignment::factory()->forTeacher($this->owner)->create([
         'assistant_user_id' => $this->assistant->getKey(),
         'invited_by_user_id' => $this->owner->getKey(),
     ]);

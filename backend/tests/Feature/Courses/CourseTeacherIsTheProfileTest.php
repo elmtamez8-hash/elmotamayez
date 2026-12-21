@@ -364,14 +364,15 @@ it('still answers with the creator for a course that has no profile recorded —
         ->and($course->fresh()?->teacherUserId())->toBe($this->owner->getKey());
 });
 
-it('answers no teacher id for a course whose creator id points at no account', function (): void {
-    // `created_by` has no foreign key; the id twin must not invent a teacher.
+it('answers the owner for a course whose creator id points at no account', function (): void {
+    // `created_by` has no foreign key; the course is stored teacherless, and a
+    // teacherless course is the OWNER's to answer for (spec 043, FR-019).
     $course = Course::factory()->create([
         'workspace_id' => $this->workspace->getKey(),
         'created_by' => 999999,
         'teacher_profile_id' => null,
     ]);
 
-    expect($course->fresh()?->teacherUser())->toBeNull()
-        ->and($course->fresh()?->teacherUserId())->toBeNull();
+    expect($course->fresh()?->teacher_user_id)->toBeNull()
+        ->and($course->fresh()?->teacherUserId())->toBe($this->owner->getKey());
 });

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Models\Lesson;
 use App\Modules\Media\Actions\IssuePlaybackGrant;
 use Tests\Support\ScopedTreeFixture;
@@ -49,6 +50,8 @@ it('refuses it in the bulk form too, and allows the shared items in the same cal
 */
 it('opens it for a student who is in the group it was narrowed to', function (): void {
     $insider = $this->addWorkspaceMember($this->tree['workspace'], 'teacher');
+    // Spec 043: the author teaches THIS course.
+    Course::withoutGlobalScopes()->whereKey($this->tree['lessons']['scoped_away']->course_id)->update(['teacher_user_id' => $insider->getKey()]);
 
     /** @var Lesson $lesson */
     $lesson = $this->tree['lessons']['scoped_away'];

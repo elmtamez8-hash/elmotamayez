@@ -84,6 +84,7 @@ it('lets the manager who is not the board\'s teacher see, export and delete — 
 });
 
 it('lets a manager who teaches the course edit its board — D1, a one-teacher academy', function (): void {
+    // The OWNER's own course (the factory's default creator).
     $ownCourse = Course::factory()->create(['workspace_id' => $this->workspace->getKey()]);
     $board = wbBoard($this->assistant, $ownCourse);
 
@@ -101,7 +102,7 @@ it('gives a board an assistant prepared to the course\'s teacher, not to the ass
 });
 
 it('refuses a confined assistant a board whose course is outside the scope, and allows the one inside', function (): void {
-    $elsewhere = Course::factory()->create(['workspace_id' => $this->workspace->getKey()]);
+    $elsewhere = Course::factory()->create(['workspace_id' => $this->workspace->getKey(), 'created_by' => $this->teacher->getKey()]);
     wbConfine($this->assignment, $elsewhere);
 
     $outside = wbBoard($this->teacher, $this->course);

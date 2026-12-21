@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Courses\Enums\ContentStatus;
+use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Models\Lesson;
 use App\Modules\Learning\Models\Enrollment;
 use App\Modules\Media\Actions\IssuePlaybackGrant;
@@ -118,6 +119,8 @@ it('refuses the lesson page to a member with that role and no enrolment', functi
 
 it('still opens both doors for a member who really does teach there', function (): void {
     $teacher = $this->addWorkspaceMember($this->tree['workspace'], 'teacher');
+    // Spec 043: they teach THIS course.
+    Course::withoutGlobalScopes()->whereKey($this->draft->course_id)->update(['teacher_user_id' => $teacher->getKey()]);
 
     expect($this->grants->mayWatch($this->draft->fresh(), $teacher))->toBeTrue();
 

@@ -142,11 +142,11 @@ it('refuses a confined assistant every cohort door of a course outside their sco
     Sanctum::actingAs($this->assistant);
 
     foreach (cohortDoors($this->far, $this->farA, $request, $this->student) as $door => [$method, $url, $body]) {
-        expect($this->json($method, $url, $body)->status())->toBe(403, "far door {$door}");
+        expect($this->json($method, $url, $body)->status())->toBe(404, "far door {$door}");
     }
 
     $approve = pendingTransfer($this->farA, $this->farB, User::factory()->create());
-    $this->postJson("/api/v1/manage/transfer-requests/{$approve->uuid}/approve")->assertForbidden();
+    $this->postJson("/api/v1/manage/transfer-requests/{$approve->uuid}/approve")->assertNotFound();
 
     // Nothing moved.
     expect($this->farA->refresh()->archived_at)->toBeNull()

@@ -81,7 +81,12 @@ class CourseFactory extends Factory
             // Spec 043: the course's ONE teacher is its creator unless a test says
             // otherwise (`addTeacher()`, or an explicit `teacher_user_id`). Below
             // `created_by` for the same `expandAttributes()` ordering reason.
-            'teacher_user_id' => static fn (array $attributes): int => (int) $attributes['created_by'],
+            // A test that names a creator who is no user (or none) gets a
+            // teacherless course: the column carries a real foreign key.
+            'teacher_user_id' => static fn (array $attributes): ?int => $attributes['created_by'] !== null
+                && DB::table('users')->where('id', $attributes['created_by'])->exists()
+                    ? (int) $attributes['created_by']
+                    : null,
             'course_type' => Course::TYPE_RECORDED,
             /*
             | ⚠️ EVERY COURSE CARRIES A SUBJECT, INCLUDING EVERY FIXTURE. It is

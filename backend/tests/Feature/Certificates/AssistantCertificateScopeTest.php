@@ -90,8 +90,8 @@ it('refuses a confined assistant a far certificate and its regeneration', functi
     confineCertificateReaderTo($this->near);
     Sanctum::actingAs($this->assistant);
 
-    $this->getJson("/api/v1/certificates/{$this->farCert->uuid}")->assertForbidden();
-    $this->postJson("/api/v1/certificates/{$this->farCert->uuid}/regenerate")->assertForbidden();
+    $this->getJson("/api/v1/certificates/{$this->farCert->uuid}")->assertNotFound();
+    $this->postJson("/api/v1/certificates/{$this->farCert->uuid}/regenerate")->assertNotFound();
 
     $this->getJson("/api/v1/certificates/{$this->nearCert->uuid}")->assertOk();
     $this->postJson("/api/v1/certificates/{$this->nearCert->uuid}/regenerate")->assertOk();

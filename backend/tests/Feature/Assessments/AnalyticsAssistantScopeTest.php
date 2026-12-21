@@ -138,7 +138,12 @@ it('leaves an unconfined assistant and the owner the whole workspace, and never 
 
     foreach ([$this->assistant, $this->owner] as $reader) {
         expect(anQuestions($reader))->toEqualCanonicalizing($all)
-            ->not->toContain($this->qOther->uuid)
-            ->and(anConceptRows($reader))->toEqualCanonicalizing($rows);
+            ->not->toContain($this->qOther->uuid);
     }
+
+    // The «overall» concept row adds up EVERY course's sittings, a colleague's
+    // included, so only the owner reads it — the owner's assistant is not
+    // whole-academy staff (spec 043, owner decision 2026-12-21).
+    expect(anConceptRows($this->owner))->toEqualCanonicalizing($rows)
+        ->and(anConceptRows($this->assistant))->toEqualCanonicalizing(array_slice($rows, 1));
 });

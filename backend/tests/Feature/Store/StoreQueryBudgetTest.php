@@ -58,7 +58,10 @@ it('lists the teacher products at a flat cost, with the course name present', fu
         'course_id' => $this->course->getKey(),
     ]);
 
-    Sanctum::actingAs(storeReader(Permissions::STORE_ITEMS_MANAGE));
+    $reader = storeReader(Permissions::STORE_ITEMS_MANAGE);
+    // Spec 043: a teacher lists the goods of their own courses.
+    $this->course->forceFill(['teacher_user_id' => $reader->getKey()])->save();
+    Sanctum::actingAs($reader);
 
     // `countingQueries()` answers [count, whatever the closure returned].
     [$queries, $response] = countingQueries(fn () => $this->getJson('/api/v1/store/items')->assertOk());
