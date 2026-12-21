@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\Community\Policies;
 
 use App\Models\User;
+use App\Modules\Community\Models\AssistantAssignment;
+use App\Modules\Community\Models\AssistantScope;
 use App\Modules\Community\Support\BanReader;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use App\Shared\Support\WorkspacePermission;
 use Illuminate\Auth\Access\Response;
 
@@ -98,9 +101,13 @@ class ModerationActionPolicy
             return Response::deny(self::STAFF_REFUSAL);
         }
 
-        return $this->assistants->mayActOnStudent($user, $workspaceId, $subjectUserId)
+        // Spec 043, Q4: the workspace ban stays academy-wide — a teacher may ban
+        // a prospect who wrote to them, who is enrolled in nothing. Only an
+        // assistant is held to their own students.
+        return ! $this->assistants->isAssistantIn($user, $workspaceId)
+            || $this->assistants->mayActOnStudent($user, $workspaceId, $subjectUserId)
             ? Response::allow()
-            : Response::deny('هذا الطالب خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
     }
 
     public const STAFF_REFUSAL = 'الإيقاف عن الكتابة للطلاب وحدهم، لا لفريق التدريس.';
@@ -125,7 +132,10 @@ class ModerationActionPolicy
             return $moderate;
         }
 
-        if ($this->assistants->scopedCourseIdsFor($user, $workspaceId) === null) {
+        // Spec 043, Q4: workspace bans stay academy-wide, so a TEACHER, the owner
+        // and an assistant with no scope rows (unconfined within their teacher)
+        // still lift any of them; a CONFINED assistant only their own.
+        if (! $this->assistants->isAssistantIn($user, $workspaceId) || ! $this->hasScopeRows($user, $workspaceId)) {
             return Response::allow();
         }
 
@@ -138,5 +148,18 @@ class ModerationActionPolicy
         return $placedBy === (int) $user->getKey()
             ? Response::allow()
             : Response::deny('لا يرفع هذا المنع إلا من وضعه أو المعلّم.');
+    }
+
+    /** Whether a live assignment here carries scope rows (a CONFINED assistant). */
+    private function hasScopeRows(User $user, int $workspaceId): bool
+    {
+        return AssistantScope::query()
+            ->whereIn('assistant_assignment_id', AssistantAssignment::query()
+                ->withoutWorkspaceScope()
+                ->where('workspace_id', $workspaceId)
+                ->where('assistant_user_id', $user->getKey())
+                ->active()
+                ->select('id'))
+            ->exists();
     }
 }

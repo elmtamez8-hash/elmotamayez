@@ -56,10 +56,10 @@ class SessionRescheduleRequestPolicy extends BasePolicy
 
         // ⛔ Spec 010 · FR-005: a confined assistant moves the sessions of their
         // own courses only — the same answer `ClassSessionPolicy::update()` gives.
-        return $this->withinAssistantScope(
+        return $this->withinSessionScope(
             $user,
             (int) $request->workspace_id,
-            $this->courseOfSession((int) $request->class_session_id),
+            (int) $request->class_session_id,
         );
     }
 }

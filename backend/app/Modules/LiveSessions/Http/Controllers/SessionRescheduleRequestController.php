@@ -109,7 +109,12 @@ class SessionRescheduleRequestController extends Controller
         $requests = SessionRescheduleRequest::query()
             ->when($scoped !== null, fn ($query) => $query->whereIn(
                 'class_session_id',
-                ClassSession::query()->withoutWorkspaceScope()->select('id')->whereIn('course_id', $scoped ?? []),
+                ClassSession::query()->withoutWorkspaceScope()->select('id')
+                    ->where(fn ($inScope) => $inScope->whereIn('course_id', $scoped ?? [])
+                        ->orWhere(fn ($courseless) => $courseless->whereNull('course_id')->whereHas(
+                            'teacherProfile',
+                            fn ($profile) => $profile->withoutGlobalScopes()->whereIn('user_id', $assistants->courselessCalendarsFor($this->currentUser($request), (int) $workspaceId) ?? []),
+                        ))),
             ))
             /*
             | ⚠️ THE WORKSPACE IS NAMED, NOT LEFT TO THE SCOPE, and never taken

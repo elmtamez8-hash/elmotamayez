@@ -33,7 +33,7 @@ const { default: NewExamPage } = await import("./page");
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockUser = {};
+  mockUser = { acts_for_whole_academy: true };
   post.mockResolvedValue({ uuid: "e-1" });
   get.mockImplementation((path: string) =>
     Promise.resolve(
@@ -89,8 +89,8 @@ describe("the new exam form's course", () => {
     expect(post).toHaveBeenCalledWith("/exams", expect.objectContaining({ course: "c-near" }));
   });
 
-  it("requires a course from a confined assistant and never offers «كل طلابي»", async () => {
-    mockUser = { is_confined_assistant: true };
+  it("requires a course from anyone but the owner and never offers them «كل طلابي»", async () => {
+    mockUser = { acts_for_whole_academy: false };
     await openPage();
 
     expect(screen.queryByRole("option", { name: "كل طلاب مكان العمل" })).toBeNull();

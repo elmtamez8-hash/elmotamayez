@@ -7,6 +7,7 @@ namespace App\Modules\Payments\Http\Controllers\Manage;
 use App\Http\Controllers\Controller;
 use App\Modules\Payments\Actions\RequestPlanChange;
 use App\Modules\Payments\Actions\SavePlan;
+use App\Modules\Payments\Enums\PlanCoverage;
 use App\Modules\Payments\Exceptions\PlanWouldHideCohorts;
 use App\Modules\Payments\Http\Requests\RequestPlanChangeRequest;
 use App\Modules\Payments\Http\Requests\SavePlanRequest;
@@ -134,7 +135,17 @@ class PlanController extends Controller
 
         $query = Plan::query();
 
-        return $scoped === null ? $query : app(PlanCourses::class)->within($query, $scoped, (int) $workspaceId);
+        if ($scoped === null) {
+            return $query;
+        }
+
+        // The owner's own unconfined assistant reads the workspace-wide plans
+        // too (owner decision 2026-12-21).
+        $workspaceWide = app(AssistantScopeDirectory::class)->mayActOnCourse($this->currentUser($request), (int) $workspaceId, null);
+
+        return $query->where(fn (Builder $visible) => app(PlanCourses::class)
+            ->within($visible, $scoped, (int) $workspaceId)
+            ->when($workspaceWide, fn (Builder $all) => $all->orWhere('coverage_type', PlanCoverage::Workspace->value)));
     }
 
     private function save(SavePlanRequest $request, SavePlan $action, ?Plan $plan, int $status): JsonResponse

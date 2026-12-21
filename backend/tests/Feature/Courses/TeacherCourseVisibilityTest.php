@@ -135,8 +135,9 @@ it('lets an assistant keep editing content — including echoing the current vis
 
 it('lets a teacher member (not only the owner) switch it', function (): void {
     [$workspace] = $this->createWorkspaceWithOwner();
-    $course = Course::factory()->published()->create(['workspace_id' => $workspace->getKey()]);
     $teacher = $this->addWorkspaceMember($workspace, Roles::TEACHER);
+    // Spec 043: their OWN course.
+    $course = Course::factory()->published()->create(['workspace_id' => $workspace->getKey(), 'created_by' => $teacher->getKey()]);
 
     Sanctum::actingAs($teacher);
 

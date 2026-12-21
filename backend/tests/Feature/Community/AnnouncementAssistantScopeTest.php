@@ -143,7 +143,7 @@ it('lets a confined assistant address their own course, session and group, and n
     anmConfine();
 
     expect(anmCreate($this->assistant, anmTargets('near')))->toBe(['course' => 201, 'session' => 201, 'cohort' => 201])
-        ->and(anmCreate($this->assistant, anmTargets('far')))->toBe(['all' => 403, 'course' => 403, 'session' => 403, 'cohort' => 403]);
+        ->and(anmCreate($this->assistant, anmTargets('far')))->toBe(['all' => 422, 'course' => 422, 'session' => 422, 'cohort' => 422]);
 
     // Nothing was written for a refused target.
     expect(Announcement::query()->where('author_user_id', $this->assistant->getKey())->count())->toBe(3);
@@ -158,7 +158,7 @@ it('lists and opens for a confined assistant only the announcements they could h
     expect(anmListed($this->assistant))->toEqualCanonicalizing($near->pluck('uuid')->all());
 
     foreach ($far as $row) {
-        expect(anmDoors($this->assistant, $row))->toBe(['update' => 403, 'publish' => 403, 'destroy' => 403]);
+        expect(anmDoors($this->assistant, $row))->toBe(['update' => 404, 'publish' => 404, 'destroy' => 404]);
     }
 
     foreach ($near as $row) {
@@ -166,10 +166,11 @@ it('lists and opens for a confined assistant only the announcements they could h
     }
 });
 
-it('leaves an unconfined assistant and the owner every target and every announcement', function (): void {
+it('leaves the owner\'s unconfined assistant and the owner every target and every announcement', function (): void {
     $rows = collect([...array_values(anmTargets('near')), ...array_values(anmTargets('far'))])
         ->map(fn (array $target): Announcement => anmRow($target));
 
+    // Owner decision 2026-12-21: the owner's assistant does the owner's work.
     foreach ([$this->assistant, $this->owner] as $actor) {
         expect(anmListed($actor))->toEqualCanonicalizing($rows->pluck('uuid')->all());
     }

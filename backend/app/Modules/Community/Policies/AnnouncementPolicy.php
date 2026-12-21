@@ -9,6 +9,7 @@ use App\Modules\Community\Models\Announcement;
 use App\Modules\Community\Support\AnnouncementCourses;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -58,6 +59,6 @@ class AnnouncementPolicy
             app(AnnouncementCourses::class)->ofAnnouncement($announcement),
         )
             ? Response::allow()
-            : Response::deny('هذا الإعلان خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
     }
 }

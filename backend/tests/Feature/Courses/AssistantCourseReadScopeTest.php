@@ -79,7 +79,7 @@ it('opens a draft inside the scope and refuses the one outside it', function ():
     Sanctum::actingAs($this->assistant);
 
     $this->getJson("/api/v1/courses/{$this->near->uuid}")->assertOk();
-    $this->getJson("/api/v1/courses/{$this->far->uuid}")->assertForbidden();
+    $this->getJson("/api/v1/courses/{$this->far->uuid}")->assertNotFound();
 });
 
 it('still opens a published course outside the scope — published is public', function (): void {

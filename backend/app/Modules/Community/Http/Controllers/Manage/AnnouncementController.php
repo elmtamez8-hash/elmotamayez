@@ -78,7 +78,13 @@ class AnnouncementController extends Controller
             : $this->assistants->scopedCourseIdsFor($this->currentUser($request), $workspaceId);
 
         $page = Announcement::query()
-            ->when($scoped !== null, fn ($query) => $this->courses->within($query, $scoped ?? [], (int) $workspaceId))
+            ->when($scoped !== null, fn ($query) => $query->where(fn ($visible) => $this->courses
+                ->within($visible, $scoped ?? [], (int) $workspaceId)
+                // The owner's own unconfined assistant reads «all» too (2026-12-21).
+                ->when(
+                    $this->assistants->mayActOnCourse($this->currentUser($request), (int) $workspaceId, null),
+                    fn ($all) => $all->orWhere('scope', Announcement::SCOPE_ALL),
+                )))
             ->with('author:id,first_name,last_name')
             ->orderByDesc('created_at')
             ->orderByDesc('id')

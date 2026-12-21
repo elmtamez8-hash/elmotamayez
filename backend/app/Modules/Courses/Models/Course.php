@@ -387,50 +387,69 @@ class Course extends BaseModel
     }
 
     /**
-     * «Who is this course's teacher?» — the ONE answer (2026-09-30).
+     * «Who is this course's teacher?» — the ONE answer, STORED since spec 043
+     * (`teacher_user_id`, written by `CreateCourse`, `HandOverLeaversCourses`,
+     * the backfill and later `TransferCourse` — never mass-assigned).
      *
-     * ⛔ THE CREATOR, UNLESS THE CREATOR DOES NOT TEACH HERE. `created_by` is
-     * whoever pressed «أنشئ الكورس». When that is the owner or a co-teacher
-     * (pivot role `tenant-owner`/`teacher`, no live assistant assignment) they
-     * ARE the teacher. When it was an ASSISTANT — or someone who has since left
-     * the workspace — the assistant became the teacher everywhere: private
-     * requests, the certificate, the public card. Then the course's
-     * `teacher_profile_id` person answers, and `creator` is the last fallback.
+     * Before 043 this was DERIVED on every read from current membership (the
+     * creator when they teach here, else the `teacher_profile_id` person). That
+     * rule is now the BACKFILL's (`BackfillCourseTeachers`), applied once.
      *
-     * ⚠️ NEVER `teacher_profile_id` FIRST. `CourseTeacherProfile::resolve()`
-     * falls through to the OWNER's profile whenever the creator has none of
-     * their own in the workspace — the ordinary co-teacher — and that fallback
-     * is for PRICING and settlement only. Reading it first named the owner as
-     * the teacher of every co-teacher's course (review of #302).
+     * ⚠️ NEVER `teacher_profile_id`. `CourseTeacherProfile::resolve()` falls
+     * through to the OWNER's profile for pricing, and reading it named the owner
+     * as every co-teacher's teacher (review of #302).
      *
-     * Reads `creator` and `teacherProfile.user`; a list primes
-     * {@see primeCreatorTeaches()} or pays one query per row.
+     * A NULL column answers the owner. Reuses an eager-loaded `teacher`,
+     * `creator` or `teacherProfile.user` row when it is the same person.
      */
     public function teacherUser(): ?User
     {
-        if ($this->creatorTeaches()) {
-            return $this->creator;
+        $id = $this->teacherUserId();
+
+        if ($id === null) {
+            return null;
         }
 
-        return $this->teacherProfile->user ?? $this->creator;
+        // Reuse what a list already eager-loaded before asking for a row.
+        foreach (['teacher', 'creator'] as $relation) {
+            $loaded = $this->relationLoaded($relation) ? $this->getRelation($relation) : null;
+
+            if ($loaded instanceof User && (int) $loaded->getKey() === $id) {
+                return $loaded;
+            }
+        }
+
+        $profileUser = $this->relationLoaded('teacherProfile') ? $this->teacherProfile?->user : null;
+
+        if ($profileUser instanceof User && (int) $profileUser->getKey() === $id) {
+            return $profileUser;
+        }
+
+        return $this->teacher_user_id !== null ? $this->teacher : User::query()->find($id);
     }
 
     /**
-     * {@see teacherUser()}'s id, without loading the creator's users row when
-     * the creator teaches here: that branch rests on a `workspace_members` row
-     * for `created_by`, and that pivot cascades on the user's delete, so the
-     * account exists. The other branch keeps `teacherUser()` whole —
-     * `created_by` has no foreign key there, and a dangling id must stay null.
+     * Spec 043 — the stored teacher (`teacher_user_id`). NULL is «بلا مدرس»
+     * (FR-019): the OWNER answers for it until they place it, so a notification
+     * or a byline still reaches a person.
      */
     public function teacherUserId(): ?int
     {
-        if ($this->creatorTeaches()) {
-            return (int) $this->created_by;
+        if ($this->teacher_user_id !== null) {
+            return (int) $this->teacher_user_id;
         }
 
-        $teacher = $this->teacherUser();
+        $owner = $this->relationLoaded('workspace')
+            ? $this->workspace?->owner_user_id
+            : DB::table('workspaces')->where('id', $this->workspace_id)->value('owner_user_id');
 
-        return $teacher === null ? null : (int) $teacher->getKey();
+        return $owner === null ? null : (int) $owner;
+    }
+
+    /** @return BelongsTo<User, $this> the stored teacher; null on an unassigned course */
+    public function teacher(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'teacher_user_id');
     }
 
     /**

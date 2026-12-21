@@ -10,6 +10,7 @@ use App\Modules\Tenancy\Support\Permissions;
 use App\Modules\Tenancy\Support\Roles;
 use App\Policies\BasePolicy;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use App\Shared\Support\WorkspaceContext;
 use Illuminate\Auth\Access\Response;
 
@@ -295,6 +296,6 @@ class CoursePolicy extends BasePolicy
             (int) $course->getKey(),
         )
             ? Response::allow()
-            : Response::deny('هذا الكورس خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
     }
 }

@@ -9,14 +9,16 @@ use App\Modules\Courses\Enums\LessonType;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Rules\AcceptedEmbedUrl;
 use App\Shared\Support\WorkspaceRules;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class StoreLessonRequest extends FormRequest
 {
-    public function authorize(): bool
+    public function authorize(): bool|Response
     {
-        return $this->user()?->can('manageLessons', $this->route('course')) ?? false;
+        return Gate::inspect('manageLessons', $this->route('course'));
     }
 
     /**

@@ -105,6 +105,16 @@ class MediaAssetPolicy
             $courseId = $courseId === null ? null : (int) $courseId;
         } elseif ($sessions->isSessionOwner($ownerType)) {
             $courseId = $sessions->courseIdForSession((int) $asset->owner_id);
+
+            // Spec 043, R5: a course-less session's recording is its calendar's.
+            if ($courseId === null) {
+                return app(AssistantScopeDirectory::class)->mayActOnSession(
+                    $user,
+                    (int) $asset->workspace_id,
+                    null,
+                    $sessions->calendarUserIdForSession((int) $asset->owner_id),
+                );
+            }
         } else {
             /*
             | ⛔ ANY OTHER OWNER HAS ITS OWN DOORS, AND THESE ARE NOT THEM. A chat

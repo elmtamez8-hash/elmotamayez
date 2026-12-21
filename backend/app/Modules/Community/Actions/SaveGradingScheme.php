@@ -10,8 +10,8 @@ use App\Modules\Community\Models\GradingScheme;
 use App\Modules\Courses\Models\Course;
 use App\Shared\Actions\Action;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use App\Shared\Support\WorkspaceContext;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -94,7 +94,7 @@ class SaveGradingScheme extends Action
             $workspaceId,
             $courseId === GradingScheme::ALL_COURSES ? null : $courseId,
         )) {
-            throw new AuthorizationException('هذا الكورس خارج نطاق عملك.');
+            StaffScope::pickYourCourse();
         }
 
         $scheme = GradingScheme::firstOrNew([

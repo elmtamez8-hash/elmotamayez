@@ -9,6 +9,7 @@ use App\Modules\Assessments\Models\Answer;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -84,6 +85,6 @@ class GradingPolicy extends BasePolicy
             $courseId === null ? null : (int) $courseId,
         )
             ? Response::allow()
-            : Response::deny('هذه الورقة خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
     }
 }

@@ -21,6 +21,7 @@ use App\Modules\Assessments\Models\Question;
 use App\Modules\Assessments\Support\GradingSettings;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use App\Shared\Support\WorkspaceContext;
 use App\Shared\Traits\LogsActivity;
 use DomainException;
@@ -129,7 +130,12 @@ class GradingController extends Controller
             : $assistants->scopedCourseIdsFor($this->currentUser($request), $workspaceId);
 
         if ($scoped !== null) {
-            $query->whereIn('exam_id', Exam::query()->select('id')->whereIn('course_id', $scoped));
+            $query->whereIn('exam_id', StaffScope::whereCourseIn(
+                Exam::query()->select('id'),
+                'course_id',
+                $scoped,
+                $assistants->mayActOnCourse($this->currentUser($request), (int) $workspaceId, null),
+            ));
         }
 
         $examUuid = $request->string('exam')->toString();

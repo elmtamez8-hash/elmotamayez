@@ -6,13 +6,15 @@ namespace App\Modules\Courses\Http\Requests;
 
 use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Support\StructureVersion;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 
 class ReorderRequest extends FormRequest
 {
-    public function authorize(): bool
+    public function authorize(): bool|Response
     {
-        return $this->user()?->can('manageLessons', $this->route('course')) ?? false;
+        return Gate::inspect('manageLessons', $this->route('course'));
     }
 
     /** @return array<string, mixed> */

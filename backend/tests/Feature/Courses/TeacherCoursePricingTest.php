@@ -81,6 +81,8 @@ it('lets the owner and a teacher member price the course and make it free', func
     [$workspace, $owner] = $this->createWorkspaceWithOwner();
     $course = Course::factory()->create(['workspace_id' => $workspace->getKey(), 'is_free_enrollment' => false]);
     $actor = $who === 'owner' ? $owner : $this->addWorkspaceMember($workspace, Roles::TEACHER);
+    // Spec 043: a teacher prices their OWN course.
+    $course->forceFill(['teacher_user_id' => $actor->getKey()])->save();
 
     Sanctum::actingAs($actor);
 

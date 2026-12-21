@@ -13,6 +13,7 @@ use App\Policies\BasePolicy;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\CohortDirectory;
 use App\Shared\Contracts\EnrollmentDirectory;
+use App\Shared\Support\StaffScope;
 use App\Shared\Support\WorkspaceContext;
 use App\Shared\Support\WorkspacePermission;
 use Illuminate\Auth\Access\Response;
@@ -175,13 +176,18 @@ class ClassSessionPolicy extends BasePolicy
             return Response::allow();
         }
 
-        return app(AssistantScopeDirectory::class)->mayActOnCourse(
-            $user,
-            $workspaceId,
-            $course === null ? null : (int) $course->getKey(),
-        )
+        $scope = app(AssistantScopeDirectory::class);
+
+        // Spec 043: a course-less session lands on the actor's OWN calendar
+        // (`SchedulableTeachers::assert()` in the Action), so only an assistant —
+        // who has no calendar of their own — is refused here.
+        $allowed = $course === null
+            ? ! $scope->isAssistantIn($user, $workspaceId)
+            : $scope->mayActOnCourse($user, $workspaceId, (int) $course->getKey());
+
+        return $allowed
             ? Response::allow()
-            : Response::deny('هذا الكورس خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
     }
 
     public function update(User $user, ClassSession $session): Response
@@ -253,12 +259,14 @@ class ClassSessionPolicy extends BasePolicy
     {
         $courseId = $session->course_id;
 
-        return app(AssistantScopeDirectory::class)->mayActOnCourse(
+        return app(AssistantScopeDirectory::class)->mayActOnSession(
             $user,
             (int) $session->workspace_id,
             $courseId === null ? null : (int) $courseId,
+            // Read only for a course-less session: the heartbeat asks `host()`.
+            $courseId !== null || $session->teacherProfile?->user_id === null ? null : (int) $session->teacherProfile->user_id,
         )
             ? Response::allow()
-            : Response::deny('هذه الحصّة خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
     }
 }

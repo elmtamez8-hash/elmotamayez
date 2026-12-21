@@ -7,9 +7,8 @@ namespace App\Modules\LiveSessions\Support;
 use App\Models\User;
 use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Modules\Tenancy\Models\Workspace;
-use App\Modules\Tenancy\Support\Roles;
+use App\Shared\Contracts\AssistantScopeDirectory;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Whose calendar a person may write to.
@@ -42,11 +41,7 @@ use Illuminate\Support\Facades\DB;
  */
 class SchedulableTeachers
 {
-    /**
-     * The roles that act on EVERY teacher's calendar: answer its private
-     * requests, host its room, and — hosting alone — deliver its lesson.
-     */
-    public const CALENDAR_STAFF_ROLES = [Roles::TENANT_OWNER, Roles::ASSISTANT_TEACHER];
+    public function __construct(private readonly AssistantScopeDirectory $scope) {}
 
     /**
      * Who acts on this teacher's calendar — answers a private-hour request
@@ -66,36 +61,42 @@ class SchedulableTeachers
      */
     public function actsForCalendar(User $actor, TeacherProfile $profile): bool
     {
-        return $this->mayScheduleFor($actor, $profile)
-            || $this->actsForEveryCalendar($actor, (int) $profile->workspace_id);
+        $workspaceId = (int) $profile->workspace_id;
+
+        // Spec 043: the calendar's teacher, the whole-academy staff (owner,
+        // co-owner, super admin), or the assistant LINKED to that teacher —
+        // never «any assistant», and never a colleague teacher.
+        return (int) $profile->user_id === (int) $actor->getKey()
+            || $this->scope->actsForWholeAcademy($actor, $workspaceId)
+            || ($this->scope->isAssistantIn($actor, $workspaceId)
+                && $this->scope->linkedTeacherOf($actor, $workspaceId) === (int) $profile->user_id);
     }
 
     /**
-     * `actsForCalendar()` for a whole queue: `null` is «every row» (the owner or
-     * an assistant — an assistant's queue is already narrowed to
-     * their courses), otherwise the actor's own profile ids.
+     * `actsForCalendar()` for a whole queue: `null` is «every row» (whole-academy
+     * staff), otherwise the profile ids of the actor — or, for an assistant, of
+     * their linked teacher (`[]` when paused).
      *
      * @return list<int>|null
      */
     public function decidableProfileIdsFor(User $actor, int $workspaceId): ?array
     {
-        return $this->actsForEveryCalendar($actor, $workspaceId)
-            ? null
-            : $this->profileIdsFor($actor, $workspaceId);
-    }
+        if ($this->scope->actsForWholeAcademy($actor, $workspaceId)) {
+            return null;
+        }
 
-    /**
-     * ⚠️ AN ALLOWLIST, FAILING CLOSED: a role added later, or no membership at
-     * all, acts on its own calendar only until it is named here.
-     */
-    private function actsForEveryCalendar(User $actor, int $workspaceId): bool
-    {
-        $role = DB::table('workspace_members')
-            ->where('workspace_id', $workspaceId)
-            ->where('user_id', $actor->getKey())
-            ->value('role');
+        $owner = $this->scope->isAssistantIn($actor, $workspaceId)
+            ? $this->scope->linkedTeacherOf($actor, $workspaceId)
+            : (int) $actor->getKey();
 
-        return in_array($role, self::CALENDAR_STAFF_ROLES, true);
+        return $owner === null ? [] : array_values(array_map(
+            static fn ($id): int => (int) $id,
+            TeacherProfile::query()->withoutGlobalScopes()
+                ->where('workspace_id', $workspaceId)
+                ->where('user_id', $owner)
+                ->pluck('id')
+                ->all(),
+        ));
     }
 
     /**

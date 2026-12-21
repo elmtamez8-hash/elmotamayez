@@ -108,7 +108,7 @@ it('leaves an exam set for no course out of a confined queue and in an unconfine
     Sanctum::actingAs($this->assistant->refresh());
     expect(gradingQueueRead())->toBe(['uuids' => [$this->nearPaper->uuid], 'total' => 1]);
 
-    $this->getJson("/api/v1/manage/grading/attempts/{$this->farPaper->uuid}")->assertForbidden();
+    $this->getJson("/api/v1/manage/grading/attempts/{$this->farPaper->uuid}")->assertNotFound();
 });
 
 it('opens and marks a paper inside the scope and refuses both outside it', function (): void {
@@ -116,14 +116,14 @@ it('opens and marks a paper inside the scope and refuses both outside it', funct
     Sanctum::actingAs($this->assistant);
 
     $this->getJson("/api/v1/manage/grading/attempts/{$this->nearPaper->uuid}")->assertOk();
-    $this->getJson("/api/v1/manage/grading/attempts/{$this->farPaper->uuid}")->assertForbidden();
+    $this->getJson("/api/v1/manage/grading/attempts/{$this->farPaper->uuid}")->assertNotFound();
 
     // The student-facing read of the same paper is the same policy.
-    $this->getJson("/api/v1/attempts/{$this->farPaper->uuid}")->assertForbidden();
+    $this->getJson("/api/v1/attempts/{$this->farPaper->uuid}")->assertNotFound();
 
     $this->postJson('/api/v1/manage/grading/answers/'.essayAnswerOf($this->farPaper)->uuid, [
         'marks' => [['points' => 5]],
-    ])->assertForbidden();
+    ])->assertNotFound();
 
     $this->postJson('/api/v1/manage/grading/answers/'.essayAnswerOf($this->nearPaper)->uuid, [
         'marks' => [['points' => 5]],

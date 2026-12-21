@@ -93,7 +93,7 @@ it('lists, grants and revokes for a confined assistant\'s own students and for n
         ->and(acGrant($this->near))->toBe(201)
         // The same 404 an unknown uuid gets — no probe.
         ->and(acGrant($this->far))->toBe(404)
-        ->and($this->deleteJson("/api/v1/manage/accommodations/{$farRow->uuid}")->getStatusCode())->toBe(403)
+        ->and($this->deleteJson("/api/v1/manage/accommodations/{$farRow->uuid}")->getStatusCode())->toBe(404)
         ->and($this->deleteJson("/api/v1/manage/accommodations/{$nearRow->uuid}")->getStatusCode())->toBe(200);
 
     expect($farRow->fresh()?->revoked_at)->toBeNull();

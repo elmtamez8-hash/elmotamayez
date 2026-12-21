@@ -10,6 +10,7 @@ use App\Modules\Learning\Models\Enrollment;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 class AttemptPolicy extends BasePolicy
@@ -90,7 +91,7 @@ class AttemptPolicy extends BasePolicy
             $courseId === null ? null : (int) $courseId,
         )
             ? Response::allow()
-            : Response::deny('هذه الورقة خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
     }
 
     /** Does this workspace still teach that student — `completed` keeps full access, so it counts. */

@@ -27,4 +27,7 @@ interface SessionCourseDirectory
 
     /** The session's course id, or null when it has none or no longer exists. */
     public function courseIdForSession(int $classSessionId): ?int;
+
+    /** Spec 043 — the user whose calendar the session is on, or null. */
+    public function calendarUserIdForSession(int $classSessionId): ?int;
 }

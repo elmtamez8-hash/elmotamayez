@@ -9,6 +9,7 @@ use App\Modules\Store\Models\StoreItem;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -58,7 +59,7 @@ class StoreItemPolicy extends BasePolicy
             $item->course_id === null ? null : (int) $item->course_id,
         )
             ? Response::allow()
-            : Response::deny('هذا المنتج خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
     }
 
     public function create(User $user): Response

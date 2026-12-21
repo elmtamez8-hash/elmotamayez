@@ -78,6 +78,10 @@ class CourseFactory extends Factory
                     ? (int) User::factory()->create()->getKey()
                     : (int) $owner;
             },
+            // Spec 043: the course's ONE teacher is its creator unless a test says
+            // otherwise (`addTeacher()`, or an explicit `teacher_user_id`). Below
+            // `created_by` for the same `expandAttributes()` ordering reason.
+            'teacher_user_id' => static fn (array $attributes): int => (int) $attributes['created_by'],
             'course_type' => Course::TYPE_RECORDED,
             /*
             | ⚠️ EVERY COURSE CARRIES A SUBJECT, INCLUDING EVERY FIXTURE. It is

@@ -29,10 +29,10 @@ class SessionBookingPolicy extends BasePolicy
             return Response::deny();
         }
 
-        return $this->withinAssistantScope(
+        return $this->withinSessionScope(
             $user,
             (int) $booking->workspace_id,
-            $this->courseOfSession((int) $booking->class_session_id),
+            (int) $booking->class_session_id,
         );
     }
 
@@ -59,10 +59,10 @@ class SessionBookingPolicy extends BasePolicy
 
         // ⛔ Spec 010 · FR-005: a confined assistant releases the seats of their
         // own courses' sessions only.
-        return $this->withinAssistantScope(
+        return $this->withinSessionScope(
             $user,
             (int) $booking->workspace_id,
-            $this->courseOfSession((int) $booking->class_session_id),
+            (int) $booking->class_session_id,
         );
     }
 }

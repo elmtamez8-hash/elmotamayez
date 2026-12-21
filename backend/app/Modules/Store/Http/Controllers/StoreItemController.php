@@ -11,6 +11,7 @@ use App\Modules\Store\Http\Requests\SaveStoreItemRequest;
 use App\Modules\Store\Http\Resources\ManageStoreItemResource;
 use App\Modules\Store\Models\StoreItem;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use App\Shared\Support\WorkspaceContext;
 use DomainException;
 use Illuminate\Http\JsonResponse;
@@ -43,7 +44,7 @@ class StoreItemController extends Controller
             : app(AssistantScopeDirectory::class)->scopedCourseIdsFor($this->currentUser($request), $workspaceId);
 
         $items = StoreItem::query()
-            ->when($scoped !== null, fn ($query) => $query->whereIn('course_id', $scoped ?? []))
+            ->when($scoped !== null, fn ($query) => StaffScope::whereCourseIn($query, 'course_id', $scoped ?? [], app(AssistantScopeDirectory::class)->mayActOnCourse($this->currentUser($request), (int) $workspaceId, null)))
             // ⚠️ EAGER LOADED, AND THE FIELD IS ASSERTED AS WELL AS THE COST.
             // Dropping this makes the page one query CHEAPER and the course name
             // absent, so a budget test measuring queries alone reads the

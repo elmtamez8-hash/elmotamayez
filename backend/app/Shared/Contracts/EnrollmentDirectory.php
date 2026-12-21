@@ -205,4 +205,25 @@ interface EnrollmentDirectory
      * @return list<int> user ids, ascending
      */
     public function activeStudentIdsFor(int $workspaceId, ?int $courseId = null, int $afterUserId = 0, ?int $limit = null): array;
+
+    /**
+     * Spec 043 — the list form of {@see activeStudentIdsFor()} for MANY courses
+     * in one read: the students actively enrolled in any of them. A teacher's
+     * scope is every course they own, so the per-course loop the confined
+     * assistant could afford is a query per course here.
+     *
+     * @param  list<int>  $courseIds
+     * @return list<int> user ids, ascending
+     */
+    public function activeStudentIdsForCourses(int $workspaceId, array $courseIds): array;
+
+    /**
+     * Spec 043 — {@see activeCourseIdsFor()} for many students in ONE read,
+     * bounded to one workspace: student id → their actively enrolled course ids.
+     * A student with none is absent from the map.
+     *
+     * @param  list<int>  $studentIds
+     * @return array<int, list<int>>
+     */
+    public function activeCourseIdsForStudents(int $workspaceId, array $studentIds): array;
 }

@@ -10,6 +10,7 @@ use App\Modules\Payments\Support\PlanCourses;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -102,7 +103,7 @@ class PlanPolicy extends BasePolicy
             app(PlanCourses::class)->ofPlan($plan),
         )
             ? Response::allow()
-            : Response::deny('هذه الباقة خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
     }
 
     /** The platform's half, and no tenant role holds it. */

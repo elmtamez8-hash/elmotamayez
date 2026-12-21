@@ -9,6 +9,7 @@ use App\Modules\Assessments\Models\Accommodation;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -46,6 +47,6 @@ class AccommodationPolicy extends BasePolicy
             (int) $accommodation->student_user_id,
         )
             ? Response::allow()
-            : Response::deny('هذا الطالب خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
     }
 }

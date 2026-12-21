@@ -99,7 +99,7 @@ it('puts a confined assistant\'s new course into their scope, editable on the ne
         ->and($listed)->not->toContain($this->far->uuid);
 
     // The confinement itself is untouched.
-    $this->putJson("/api/v1/courses/{$this->far->uuid}", ['title' => 'x'])->assertForbidden();
+    $this->putJson("/api/v1/courses/{$this->far->uuid}", ['title' => 'x'])->assertNotFound();
 });
 
 it('never gives an unconfined assistant a scope row', function (): void {

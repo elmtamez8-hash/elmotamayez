@@ -10,6 +10,7 @@ use App\Modules\Learning\Models\CohortTransferRequest;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -68,6 +69,6 @@ class CohortTransferRequestPolicy extends BasePolicy
     {
         return app(AssistantScopeDirectory::class)->mayActOnCourse($user, $workspaceId, $courseId)
             ? Response::allow()
-            : Response::deny('هذا الكورس خارج نطاق عملك.');
+            : StaffScope::rowRefusal();
     }
 }

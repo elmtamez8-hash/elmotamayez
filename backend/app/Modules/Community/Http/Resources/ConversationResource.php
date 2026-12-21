@@ -278,8 +278,8 @@ class ConversationResource extends JsonResource
             return $this->readerInStaffScope;
         }
 
-        // Not confined here: the permission is the whole answer, as it was.
-        if (app(AssistantScopeDirectory::class)->scopedCourseIdsFor($reader, (int) $this->workspace_id) === null) {
+        // Whole-academy staff: the permission is the whole answer (spec 043).
+        if (app(AssistantScopeDirectory::class)->actsForWholeAcademy($reader, (int) $this->workspace_id)) {
             return true;
         }
 

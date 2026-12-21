@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Support;
 
 use App\Models\User;
+use App\Modules\Community\Models\AssistantAssignment;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Identity\Support\PlatformRole;
 use App\Modules\Learning\Actions\EnrollStudent;
@@ -94,6 +95,16 @@ trait WithWorkspace
         app(WorkspaceContext::class)->set($workspace);
         $user->assignRole($role);
 
+        // Spec 043: joining as an assistant appoints them in the product
+        // (`AssistantAppointments`); a test that needs another link builds its
+        // own assignment, which replaces this one.
+        if ($role === Roles::ASSISTANT_TEACHER) {
+            AssistantAssignment::factory()->create([
+                'assistant_user_id' => $user->getKey(),
+                'invited_by_user_id' => $workspace->owner_user_id ?? $user->getKey(),
+            ]);
+        }
+
         return $user->refresh();
     }
 
@@ -105,6 +116,42 @@ trait WithWorkspace
      * the first id() call, so a test that sets up tenant data and then exercises a
      * public route would otherwise carry that resolution into the "guest" request.
      */
+    /**
+     * Spec 043 — the assignment joining gives an assistant in the product
+     * (`AssistantAppointments`), which `addWorkspaceMember()` skips. Without it
+     * the person holds an assistant ROLE and no scope at all — refused
+     * everywhere (FR-006). Linked to `$teacher`, else the academy's one teacher.
+     */
+    protected function appointAssistant(User $assistant, ?User $teacher = null): AssistantAssignment
+    {
+        $factory = AssistantAssignment::factory();
+
+        return ($teacher === null ? $factory : $factory->forTeacher($teacher))
+            ->create(['assistant_user_id' => $assistant->getKey()]);
+    }
+
+    /**
+     * Spec 043 — a non-owner `teacher` member and a course that is THEIRS
+     * (created by them, `teacher_user_id` = them). A teacher acting on a course
+     * they do not own is refused now, so a test about a teacher's powers starts
+     * here — never by switching the actor to the owner.
+     *
+     * @param  array<string, mixed>  $courseAttrs
+     * @return array{0: User, 1: Course}
+     */
+    protected function addTeacher(Workspace $workspace, array $courseAttrs = []): array
+    {
+        $teacher = $this->addWorkspaceMember($workspace, Roles::TEACHER);
+
+        $course = Course::factory()->create(array_merge([
+            'workspace_id' => $workspace->getKey(),
+            'created_by' => $teacher->getKey(),
+            'teacher_user_id' => $teacher->getKey(),
+        ], $courseAttrs));
+
+        return [$teacher, $course];
+    }
+
     protected function asGuest(): void
     {
         app()->forgetInstance(WorkspaceContext::class);

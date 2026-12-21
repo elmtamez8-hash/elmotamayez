@@ -110,8 +110,8 @@ it('lets a confined assistant exempt on their own course\'s session and refuses 
     Sanctum::actingAs($this->assistant);
 
     expect(unlockExemptionStatuses($this->nearSession, $this->student->uuid))->toBe(['list' => 200, 'exempt' => 201]);
-    expect(unlockExemptionStatuses($this->farSession, $this->student->uuid))->toBe(['list' => 403, 'exempt' => 403]);
-    expect(unlockExemptionStatuses($this->courseless, $this->student->uuid))->toBe(['list' => 403, 'exempt' => 403]);
+    expect(unlockExemptionStatuses($this->farSession, $this->student->uuid))->toBe(['list' => 404, 'exempt' => 404]);
+    expect(unlockExemptionStatuses($this->courseless, $this->student->uuid))->toBe(['list' => 404, 'exempt' => 404]);
 
     // Nothing was written through a refused door.
     expect(UnlockExemption::query()->pluck('class_session_id')->all())->toBe([$this->nearSession->getKey()]);
@@ -149,8 +149,10 @@ it('lets a confined assistant set their own course\'s rule and refuses the far c
     Sanctum::actingAs($this->assistant);
 
     $this->postJson('/api/v1/manage/unlock-rules', unlockRulePayload($this->near->uuid))->assertCreated();
-    $this->postJson('/api/v1/manage/unlock-rules', unlockRulePayload($this->far->uuid))->assertForbidden();
-    $this->postJson('/api/v1/manage/unlock-rules', unlockRulePayload(null))->assertForbidden();
+    // Spec 043: a course named in the form that is not theirs — or the
+    // academy default — is a field to correct.
+    $this->postJson('/api/v1/manage/unlock-rules', unlockRulePayload($this->far->uuid))->assertUnprocessable();
+    $this->postJson('/api/v1/manage/unlock-rules', unlockRulePayload(null))->assertUnprocessable();
 
     $score = fn (int $courseId): float => (float) UnlockRule::query()->where('course_id', $courseId)->value('min_score_pct');
 

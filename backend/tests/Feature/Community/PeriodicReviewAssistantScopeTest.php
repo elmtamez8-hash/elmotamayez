@@ -97,7 +97,7 @@ it('lets a confined assistant read, write and publish for their own students and
     Sanctum::actingAs($this->assistant);
 
     $this->getJson("/api/v1/manage/students/{$this->near->uuid}/reviews")->assertOk();
-    $this->getJson("/api/v1/manage/students/{$this->far->uuid}/reviews")->assertForbidden();
+    $this->getJson("/api/v1/manage/students/{$this->far->uuid}/reviews")->assertNotFound();
 
     $this->postJson('/api/v1/manage/periodic-reviews', prPayload($this->far))->assertUnprocessable();
     expect(PeriodicReview::query()->where('student_user_id', $this->far->getKey())->count())->toBe(1);
@@ -105,7 +105,7 @@ it('lets a confined assistant read, write and publish for their own students and
     $own = prDraft($this->assistant, $this->near);
 
     expect(prPublish($this->assistant, $own))->toBe(200)
-        ->and(prPublish($this->assistant, $farDraft))->toBe(403);
+        ->and(prPublish($this->assistant, $farDraft))->toBe(404);
 });
 
 it('lets an assistant publish and revise only the drafts they wrote, confined or not', function (): void {

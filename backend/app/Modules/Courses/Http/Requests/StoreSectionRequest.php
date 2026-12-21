@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Modules\Courses\Http\Requests;
 
+use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 
 class StoreSectionRequest extends FormRequest
 {
-    public function authorize(): bool
+    public function authorize(): bool|Response
     {
-        return $this->user()?->can('manageLessons', $this->route('course')) ?? false;
+        return Gate::inspect('manageLessons', $this->route('course'));
     }
 
     /**

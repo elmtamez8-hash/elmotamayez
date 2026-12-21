@@ -65,6 +65,7 @@ beforeEach(function (): void {
     // An assistant who may answer in the room — and may NOT moderate chat.
     $this->newAssistant = function (array $permissions): User {
         $assistant = $this->addWorkspaceMember($this->workspace, Roles::ASSISTANT_TEACHER);
+        $this->appointAssistant($assistant);
         $assistant->givePermissionTo($permissions);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $assistant->unsetRelation('permissions');

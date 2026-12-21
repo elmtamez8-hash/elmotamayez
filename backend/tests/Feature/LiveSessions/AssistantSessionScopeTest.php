@@ -136,12 +136,13 @@ it('lets a confined assistant host and manage their own course\'s session and re
     foreach ([$this->farSession, $this->courseless] as $session) {
         // Not a host there, and holding no seat — the door's uniform refusal.
         $this->postJson("/api/v1/class-sessions/{$session->uuid}/join")->assertForbidden();
+        // Spec 043: past the room door, a row outside the scope is not there (404).
         $this->postJson("/api/v1/class-sessions/{$session->uuid}/host/mute", ['target_uuid' => $this->owner->uuid])
-            ->assertForbidden();
-        $this->getJson("/api/v1/class-sessions/{$session->uuid}")->assertForbidden();
-        $this->getJson("/api/v1/class-sessions/{$session->uuid}/attendance")->assertForbidden();
-        $this->putJson("/api/v1/class-sessions/{$session->uuid}", ['title' => 'x'])->assertForbidden();
-        $this->postJson("/api/v1/class-sessions/{$session->uuid}/cancel")->assertForbidden();
+            ->assertNotFound();
+        $this->getJson("/api/v1/class-sessions/{$session->uuid}")->assertNotFound();
+        $this->getJson("/api/v1/class-sessions/{$session->uuid}/attendance")->assertNotFound();
+        $this->putJson("/api/v1/class-sessions/{$session->uuid}", ['title' => 'x'])->assertNotFound();
+        $this->postJson("/api/v1/class-sessions/{$session->uuid}/cancel")->assertNotFound();
     }
 
     $this->getJson("/api/v1/class-sessions/{$this->nearSession->uuid}")->assertOk();
@@ -166,11 +167,11 @@ it('schedules in a confined assistant\'s own courses only', function (): void {
     Sanctum::actingAs($this->assistant);
 
     $this->getJson("/api/v1/manage/courses/{$this->near->uuid}/unassigned-sessions")->assertOk();
-    $this->getJson("/api/v1/manage/courses/{$this->far->uuid}/unassigned-sessions")->assertForbidden();
+    $this->getJson("/api/v1/manage/courses/{$this->far->uuid}/unassigned-sessions")->assertNotFound();
     $this->postJson("/api/v1/manage/courses/{$this->far->uuid}/assign-sessions", [
         'cohort_uuid' => 'x',
         'session_uuids' => [$this->farSession->uuid],
-    ])->assertForbidden();
+    ])->assertNotFound();
     $this->postJson('/api/v1/class-sessions', [
         'course_uuid' => $this->far->uuid,
         'title' => 'حصة',
@@ -178,7 +179,7 @@ it('schedules in a confined assistant\'s own courses only', function (): void {
         'starts_at' => CarbonImmutable::now()->addDays(3)->toIso8601String(),
         'duration_minutes' => 60,
         'seats_total' => 1,
-    ])->assertForbidden();
+    ])->assertUnprocessable()->assertJsonValidationErrors('course_uuid');
 });
 
 it('lists a confined assistant\'s own courses\' sessions and everyone else\'s whole calendar', function (): void {
@@ -264,10 +265,10 @@ it('confines the rows that hang off a session: a seat, a private-hour request, a
         ->toBe([$nearMove->uuid]);
 
     $this->postJson("/api/v1/manage/private-session-requests/{$farAsk->uuid}/decide", ['accept' => false, 'decision_reason' => 'لا'])
-        ->assertForbidden();
+        ->assertNotFound();
     $this->postJson("/api/v1/manage/session-reschedule-requests/{$farMove->uuid}/decide", ['approve' => false, 'decision_reason' => 'لا'])
-        ->assertForbidden();
-    $this->deleteJson("/api/v1/bookings/{$farSeat->uuid}")->assertForbidden();
+        ->assertNotFound();
+    $this->deleteJson("/api/v1/bookings/{$farSeat->uuid}")->assertNotFound();
 
     // The owner still answers every one of them.
     Sanctum::actingAs($this->owner);
@@ -278,12 +279,13 @@ it('confines the rows that hang off a session: a seat, a private-hour request, a
         ->and(Gate::forUser($this->owner)->allows('delete', $farSeat))->toBeTrue();
 });
 
-it('refuses a confined assistant the freeze, which reaches every course, and leaves it to everyone else', function (): void {
+it('refuses a confined assistant the freeze, which reaches every course, and leaves it to the owner\'s own assistant', function (): void {
     $period = FreezePeriod::factory()->create([
         'workspace_id' => $this->workspace->getKey(),
         'created_by' => $this->owner->getKey(),
     ]);
 
+    // Owner decision 2026-12-21: the owner's unconfined assistant does the owner's work.
     expect(Gate::forUser($this->assistant)->allows('create', FreezePeriod::class))->toBeTrue()
         ->and(Gate::forUser($this->assistant)->allows('delete', $period))->toBeTrue();
 

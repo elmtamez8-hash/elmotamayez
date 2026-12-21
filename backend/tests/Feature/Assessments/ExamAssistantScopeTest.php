@@ -120,7 +120,7 @@ function exAllowed(): array
 /** @return array<string, int> */
 function exRefused(): array
 {
-    return ['show' => 403, 'update' => 403, 'items' => 403, 'sync' => 403, 'publish' => 403, 'delete' => 403];
+    return ['show' => 404, 'update' => 404, 'items' => 404, 'sync' => 404, 'publish' => 404, 'delete' => 404];
 }
 
 /** @return list<string> */
@@ -170,9 +170,9 @@ it('refuses a confined assistant the far course\'s PUBLISHED exam too, which the
 
     Sanctum::actingAs($this->assistant);
 
-    $this->getJson("/api/v1/exams/{$far->uuid}")->assertForbidden();
-    $this->getJson("/api/v1/exams/{$loose->uuid}")->assertForbidden();
-    $this->postJson("/api/v1/exams/{$far->uuid}/attempts")->assertForbidden();
+    $this->getJson("/api/v1/exams/{$far->uuid}")->assertNotFound();
+    $this->getJson("/api/v1/exams/{$loose->uuid}")->assertNotFound();
+    $this->postJson("/api/v1/exams/{$far->uuid}/attempts")->assertNotFound();
 });
 
 it('opens every door, near, far and course-less, to an unconfined assistant and to the owner', function (): void {
@@ -223,11 +223,11 @@ it('lets a confined assistant create an exam only for a course inside the scope'
     $before = Exam::query()->count();
 
     $this->postJson('/api/v1/exams', ['title' => 'بعيد', 'course_id' => $this->farCourse->getKey()])
-        ->assertForbidden();
+        ->assertUnprocessable();
     $this->postJson('/api/v1/exams', ['title' => 'لكل الطلاب'])
-        ->assertForbidden();
+        ->assertUnprocessable();
     $this->postJson('/api/v1/exams', ['title' => 'لكل الطلاب', 'course_id' => null])
-        ->assertForbidden();
+        ->assertUnprocessable();
 
     expect(Exam::query()->count())->toBe($before);
 
@@ -253,9 +253,9 @@ it('refuses a confined assistant moving their own exam out of the scope, and lea
     Sanctum::actingAs($this->assistant);
 
     $this->putJson("/api/v1/exams/{$near->uuid}", ['title' => 'منقول', 'course_id' => $this->farCourse->getKey()])
-        ->assertForbidden();
+        ->assertUnprocessable();
     $this->putJson("/api/v1/exams/{$near->uuid}", ['title' => 'منقول', 'course_id' => null])
-        ->assertForbidden();
+        ->assertUnprocessable();
 
     expect(Exam::query()->whereKey($near->getKey())->value('course_id'))->toBe($this->nearCourse->getKey());
 
@@ -340,8 +340,8 @@ it('lets a confined assistant enrolled in the far course sit its exam, and nothi
     expect($staff)->toBe($refused);
 
     // A draft in the far course is not a student's to read, nor is the course-less paper.
-    $this->getJson("/api/v1/exams/{$farDraft->uuid}")->assertForbidden();
-    $this->getJson("/api/v1/exams/{$loose->uuid}")->assertForbidden();
+    $this->getJson("/api/v1/exams/{$farDraft->uuid}")->assertNotFound();
+    $this->getJson("/api/v1/exams/{$loose->uuid}")->assertNotFound();
 });
 
 /*
@@ -358,9 +358,9 @@ it('lets a confined assistant create an exam for their own course named by uuid,
     $before = Exam::query()->count();
 
     $this->postJson('/api/v1/exams', ['title' => 'بعيد', 'course' => (string) $this->farCourse->uuid])
-        ->assertForbidden();
+        ->assertUnprocessable();
     $this->postJson('/api/v1/exams', ['title' => 'لكل الطلاب', 'course' => null])
-        ->assertForbidden();
+        ->assertUnprocessable();
 
     expect(Exam::query()->count())->toBe($before);
 
@@ -407,18 +407,20 @@ it('refuses a confined assistant moving their exam to a far course by uuid', fun
     Sanctum::actingAs($this->assistant);
 
     $this->putJson("/api/v1/exams/{$near->uuid}", ['course' => (string) $this->farCourse->uuid])
-        ->assertForbidden();
+        ->assertUnprocessable();
 
     expect(Exam::query()->whereKey($near->getKey())->value('course_id'))->toBe($this->nearCourse->getKey());
 });
 
-it('tells «اختبار جديد» whether the reader is confined', function (): void {
+it('tells «اختبار جديد» whether the reader acts for the whole academy', function (): void {
+    // The owner's own unconfined assistant may set a course-less exam (2026-12-21) …
     Sanctum::actingAs($this->assistant);
-    $this->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('is_confined_assistant', false);
+    $this->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('acts_for_whole_academy', true);
 
+    // … a confined one may not.
     exConfineTo($this->nearCourse);
-    $this->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('is_confined_assistant', true);
+    $this->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('acts_for_whole_academy', false);
 
     Sanctum::actingAs($this->owner);
-    $this->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('is_confined_assistant', false);
+    $this->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('acts_for_whole_academy', true);
 });

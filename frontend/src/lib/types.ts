@@ -159,10 +159,11 @@ export interface User {
    */
   can_choose_course_pricing?: boolean;
   /**
-   * An assistant CONFINED to some courses: they may set nothing «for all my
-   * students», so «اختبار جديد» requires a course of theirs (2026-09-30).
+   * The owner, a co-owner or a super admin — staff who act on the WHOLE
+   * academy (spec 043). Everyone else works on their own courses only, so
+   * «اختبار جديد» requires a course of theirs.
    */
-  is_confined_assistant?: boolean;
+  acts_for_whole_academy?: boolean;
   /**
    * أماكن العمل التي ينتمي إليها هذا الشخص — يملكها أو يساعد فيها (مواصفة ٠٢٥).
    *

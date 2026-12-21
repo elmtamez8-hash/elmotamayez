@@ -16,6 +16,7 @@ use App\Modules\Store\Models\StoreItem;
 use App\Shared\Actions\Action;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Scopes\WorkspaceScope;
+use App\Shared\Support\StaffScope;
 use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
 
@@ -50,7 +51,7 @@ class SaveStoreItem extends Action
         // ⛔ Spec 010 · FR-005 — the course the item will HAVE; the one it had
         // is `StoreItemPolicy::update()`'s question, asked before this runs.
         if ($actor !== null && ! app(AssistantScopeDirectory::class)->mayActOnCourse($actor, $workspaceId, $courseId)) {
-            throw new AuthorizationException('هذا المنتج خارج نطاق عملك.');
+            StaffScope::pickYourCourse();
         }
 
         /*
