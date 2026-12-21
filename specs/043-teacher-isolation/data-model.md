@@ -1,66 +1,61 @@
 # Data model — 043
 
-Classification (constitution I): every change below is to a **workspace-owned** table. No new platform-owned entity. **Revision 2** follows the review (research.md header).
+Classification (constitution I): every change below is to a **workspace-owned** table. No new platform-owned entity. Revision 3 — see research.md.
 
-## courses (Courses)
-
-| Column | Change | Notes |
-|---|---|---|
-| `teacher_user_id` | **new**, `unsignedBigInteger` nullable, FK → `users.id` with no delete action. Index `(teacher_user_id, workspace_id)`. | Who owns the course. NULL means «بلا مدرس»: only the owner acts on it, and `teacherUser()` answers the owner. |
-| `teacher_profile_id` | unchanged | Pricing/listing key; realigned to the owner's profile in this workspace when one exists. |
-
-**Index order**: MySQL backs a foreign key with an index whose FIRST column is the FK column. An index starting with `workspace_id` would therefore come with a second, silent one. The single index `(teacher_user_id, workspace_id)` serves:
-- the FK;
-- the scope read (`IN (…) AND workspace_id = ?`);
-- R9's reassignment;
-- the unassigned list.
-
-**Not in `$fillable`** (research R1). It is written with `forceFill` by `CreateCourse`, `TransferCourse`, the R9 listeners and the backfill.
-
-**Backfill (FR-020)** reproduces today's `Course::teacherUser()` (`Course.php:409-416`) exactly. It is an invokable class, tested with fixtures, and it:
-- reads through `DB::table('courses')`, deleted rows included, using `chunkById` over `whereNull('teacher_user_id')`;
-- uses `created_by` when the creator teaches in the workspace (owner or co-teacher pivot, no live assistant assignment);
-- otherwise uses the user behind `teacher_profile_id`;
-- otherwise, or when `created_by` is NULL, uses the workspace owner.
-
-**Unassigned** (owner's list, FR-021/022): `teacher_user_id` is NULL, or it names someone who is no longer a `teacher` or `tenant-owner` member here.
-
-**Changed owner** (summary count): `teacher_user_id <> created_by`. It is derived, so no marker column is stored.
-
-**Pre-migration audit (read-only)**: count the sessions whose `teacher_profile_id` user differs from their course's backfilled teacher (research R5). The count is reported and nothing is rewritten.
-
-## assistant_assignments (Community)
+## courses (Courses) — batch A
 
 | Column | Change | Notes |
 |---|---|---|
-| `teacher_user_id` | **new**, nullable. No FK: the table declares none (`create_assistant_assignments_table.php:45`). Index `(teacher_user_id, workspace_id)`. | NULL means PAUSED from batch C on; before C, research R12 applies. |
+| `teacher_user_id` | **new**, `unsignedBigInteger` nullable, FK → `users.id` with no delete action, index `(teacher_user_id, workspace_id)` named by hand | NULL = «بلا مدرس»: only the owner acts on it, and `teacherUser()` answers the owner. |
+| `teacher_profile_id` | unchanged | Pricing/listing key, realigned on transfer. |
 
-Unique `(workspace_id, assistant_user_id)` stays: one teacher per assistant for now.
+**Index order**: the FK column comes first, so one index serves the FK, the scope read, R9 and `IS NULL AND workspace_id = ?`.
 
-**Backfill (2-ب)** covers live AND revoked rows. Its migration is named after the courses migration. It sets the teacher as follows:
-- If the workspace has exactly one distinct `courses.teacher_user_id`, use that user.
-- Otherwise, if the assistant's scope course ids are non-empty and all share one teacher, use that teacher.
-- Otherwise leave NULL.
+**Not in `$fillable`**. It is written with `forceFill` by `CreateCourse`, `TransferCourse`, the R9 listener and the backfill.
+
+**Backfill (FR-020)**: an invokable class tested with fixtures. It reads `DB::table`, deleted rows included, with `chunkById` over `whereNull`. For each course:
+1. The creator, if they currently teach here: a `teacher` or `tenant-owner` pivot with no live assistant assignment.
+2. Else the user behind `teacher_profile_id`, if that user is a current non-owner `teacher` here. A profile that came from the owner fallback is never used.
+3. Else NULL.
+
+**Re-run in batch B**, for courses created by the old code during A's deploy window: only rule 1, applied to rows that are still NULL. Rows that rule 1 does not match stay NULL.
+
+**Unassigned** (the owner's list, FR-021): `teacher_user_id IS NULL`.
+
+## assistant_assignments (Community) — batch A
+
+| Column | Change | Notes |
+|---|---|---|
+| `teacher_user_id` | **new**, nullable, no FK (the table declares none), index `(teacher_user_id, workspace_id)` | NULL = paused (`scopedCourseIdsFor = []`). |
+
+The unique key `(workspace_id, assistant_user_id)` stays.
+
+**Backfill (2-ب)** covers live and revoked rows, and its migration is named after the courses migration:
+1. If the workspace has exactly one distinct non-NULL `courses.teacher_user_id`, use that user.
+2. Else, if every scope course has the same teacher, use that teacher.
+3. Else NULL.
 
 ## assistant_scopes
 
-Unchanged. Rows are read as «within the linked teacher's courses». A row whose course belongs to another teacher is ignored by the read, and is deleted by `TransferCourse` and by the move.
+Unchanged. Its rows are read inside the linked teacher's courses only, and are deleted by `TransferCourse` and the move.
 
-## conversations (Community)
+## conversations (Community) — batch C
 
 | Column / index | Change | Notes |
 |---|---|---|
-| `teacher_user_id` | **new**, nullable, no FK delete action, **not fillable** | Set for `kind = private` only, with `forceFill` in `StartConversation`. |
-| unique `conversations_ws_student_teacher_unique (workspace_id, student_user_id, teacher_user_id)` | **new**, named by hand (the default is 65 chars) | ADDED before the old one is dropped. |
+| `teacher_user_id` | **new**, nullable, no FK delete action, **not fillable** | Private threads only. The owner's thread carries the owner's id, never NULL. |
+| unique `conversations_ws_student_teacher_unique (workspace_id, student_user_id, teacher_user_id)` | **new**, named by hand (the default name is 65 chars) | ADDED first. |
 | unique `(workspace_id, student_user_id)` | **dropped** after the new one exists | Every step is guarded by `hasIndex`. |
 
-**Backfill**: the student's single teacher among active enrolments, else the owner. It runs twice: in the migration, and again in a migration shipped in the following release, to catch rows the old code wrote during the deploy window. A guard test asserts no private conversation has a NULL teacher.
+**Backfill**: the student's single teacher among their active enrolments, else the owner.
+
+**Re-run in batch D**: for rows written with a NULL teacher during the deploy window. If (S, T) already has a thread, the row goes to the owner. If (S, owner) is taken too, its messages move into the existing thread and the row is hidden.
 
 ## Derived, not stored
 
-- **Staff scope of a reader**: research R2.
-- **A teacher's student**: an active enrolment in a course within the reader's scope.
+- The staff scope of a reader (research R2).
+- A teacher's student: an active enrolment in a scoped course.
 
 ## Events
 
-`CourseTeacherChanged(course, fromUserId, toUserId)` is new, in Courses. Its listener in Community drops stale assistant scope rows. FR-009 routes later notifications to the course's teacher through the existing listeners. No «you received a course» notification is sent, because the spec does not ask for one.
+`CourseTeacherChanged(course, fromUserId, toUserId)` (Courses, batch D). The Community listener drops stale scope rows.

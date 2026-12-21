@@ -19,12 +19,12 @@ Use the seeded academy, which holds several teacher profiles. Pick two teachers,
 5. **Assistant (US4)**: link the assistant to A. They see only A's things and cannot answer B's private requests or host B's room. Move them to B: access flips at once, and their scope rows are gone.
 6. **Ownership repair (US5)**: a course created by teacher C that was stamped with the owner's profile now shows C as its teacher. Transfer one of A's courses to B: it is refused while an upcoming session exists, and accepted after it is cancelled.
 7. **Owner-only (US6)**: as A, creating an exam with no course is refused. Rewards, the shop and the academy freeze are absent from A's menu and return 404 by URL.
-8. **Owner**: sees everything, can filter courses by teacher, and sees the post-update summary.
+8. **Owner**: sees everything, can filter courses by teacher, filters courses by «بلا مدرس», and lists the course-less exams, assignments and questions.
 
 ## Automated
 
 ```bash
-php vendor/bin/pest tests/Feature/Tenancy/ColleagueTeacherIsolationTest.php tests/Feature/Architecture/PolicyScopeCoverageTest.php tests/Feature/Tenancy/ColleagueRouteWalkTest.php
+php vendor/bin/pest tests/Feature/Tenancy/ColleagueTeacherIsolationTest.php tests/Feature/Architecture/PolicyScopeCoverageTest.php tests/Feature/Tenancy/ColleagueListWalkTest.php
 php vendor/bin/pest tests/Feature/<module touched>   # once per batch, then GitHub runs the whole suite
 cd ../frontend && npx tsc --noEmit && npm test
 ```
