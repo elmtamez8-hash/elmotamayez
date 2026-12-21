@@ -7,8 +7,9 @@ namespace App\Modules\LiveSessions\Support;
 use App\Models\User;
 use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Modules\Tenancy\Models\Workspace;
-use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Modules\Tenancy\Support\Roles;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Whose calendar a person may write to.
@@ -41,38 +42,60 @@ use Illuminate\Auth\Access\AuthorizationException;
  */
 class SchedulableTeachers
 {
-    public function __construct(private readonly AssistantScopeDirectory $assistants) {}
+    /**
+     * The roles that act on EVERY teacher's calendar: answer its private
+     * requests, host its room, and — hosting alone — deliver its lesson.
+     */
+    public const CALENDAR_STAFF_ROLES = [Roles::TENANT_OWNER, Roles::ASSISTANT_TEACHER];
 
     /**
-     * Who answers a student's private-hour request on this calendar: the
-     * calendar's teacher, the academy's owner, or one of the academy's
-     * assistants — never a COLLEAGUE teacher (owner decision 2026-12-21).
+     * Who acts on this teacher's calendar — answers a private-hour request
+     * (accept AND reject) and runs its live room: the calendar's teacher, the
+     * academy's owner, or an assistant holding the permission — never a
+     * COLLEAGUE TEACHER (owner decision 2026-12-21).
      *
-     * ⚠️ ONE RULE FOR «قبول» AND «رفض». Until 2026-12-21 the accept asked
-     * `assert()` and the reject asked nothing past `sessions.manage`, which the
-     * teacher role holds — so any teacher in a shared academy could refuse a
-     * colleague's student, and the assistant who holds the permission could
-     * refuse but never accept. The assistant's course scope is not asked here:
-     * `PrivateSessionRequestPolicy::decide()` asks it, beside the permission.
+     * ⚠️ THE COLLEAGUE IS NAMED BY THE PIVOT ROLE, NOT BY A PROFILE OR AN
+     * ASSIGNMENT. The teacher who hosted another teacher's hour in the journey
+     * run had no teacher profile at all, and assistants exist with the role and
+     * no `assistant_assignments` row — a rule written on either missed one side.
+     * `sessions.host` / `sessions.manage` sit on the teacher role, which is the
+     * whole defect: until then any teacher could refuse a colleague's student
+     * and teach a colleague's lesson, and that lesson then closed undelivered
+     * (`CloseClassSession::wasDelivered()` reads the calendar teacher). The
+     * assistant's course scope is asked by the policies, beside the permission.
      */
-    public function mayDecideRequestOn(User $actor, TeacherProfile $profile): bool
+    public function actsForCalendar(User $actor, TeacherProfile $profile): bool
     {
         return $this->mayScheduleFor($actor, $profile)
-            || $this->assistants->isAssistantIn($actor, (int) $profile->workspace_id);
+            || $this->actsForEveryCalendar($actor, (int) $profile->workspace_id);
     }
 
     /**
-     * `mayDecideRequestOn()` for a whole queue: `null` is «every row» (the owner,
-     * or an assistant — whose queue is already narrowed to their courses),
-     * otherwise the actor's own profile ids.
+     * `actsForCalendar()` for a whole queue: `null` is «every row» (the owner or
+     * an assistant — an assistant's queue is already narrowed to
+     * their courses), otherwise the actor's own profile ids.
      *
      * @return list<int>|null
      */
     public function decidableProfileIdsFor(User $actor, int $workspaceId): ?array
     {
-        return $this->assistants->isAssistantIn($actor, $workspaceId)
+        return $this->actsForEveryCalendar($actor, $workspaceId)
             ? null
             : $this->profileIdsFor($actor, $workspaceId);
+    }
+
+    /**
+     * ⚠️ AN ALLOWLIST, FAILING CLOSED: a role added later, or no membership at
+     * all, acts on its own calendar only until it is named here.
+     */
+    private function actsForEveryCalendar(User $actor, int $workspaceId): bool
+    {
+        $role = DB::table('workspace_members')
+            ->where('workspace_id', $workspaceId)
+            ->where('user_id', $actor->getKey())
+            ->value('role');
+
+        return in_array($role, self::CALENDAR_STAFF_ROLES, true);
     }
 
     /**

@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Models\User;
 use App\Modules\Community\Models\AssistantAssignment;
 use App\Modules\Community\Models\AssistantScope;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Models\Lesson;
 use App\Modules\LiveSessions\Models\ClassSession;
+use App\Modules\Marketplace\Models\TeacherProfile;
+use App\Modules\Tenancy\Models\Workspace;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Modules\Tenancy\Support\Roles;
 use App\Modules\Whiteboard\Models\Board;
@@ -221,8 +224,10 @@ it('lists to an assistant no course board they can no longer open, even one they
 });
 
 it('links a board to the live class it is opened from, and lists that class\'s boards (story 7)', function (): void {
+    // On the acting teacher's OWN calendar: a colleague's class is not theirs to host.
     $session = ClassSession::factory()->create([
         'workspace_id' => $this->workspace->getKey(), 'course_id' => $this->course->getKey(),
+        'teacher_profile_id' => wbTeacherProfile($this->teacher, $this->workspace)->getKey(),
     ]);
     $other = Board::factory()->withPages(1)->create(['workspace_id' => $this->workspace->getKey(), 'owner_user_id' => $this->teacher->getKey()]);
     wbActAs($this->teacher, $this->workspace);
@@ -246,7 +251,11 @@ it('links a board to the live class it is opened from, and lists that class\'s b
 it('refuses a live class from another workspace, and one the caller may not host', function (): void {
     [$elsewhere] = $this->createWorkspaceWithOwner(['name' => 'Elsewhere']);
     $foreign = app(WorkspaceContext::class)->forWorkspace($elsewhere, fn () => ClassSession::factory()->create(['workspace_id' => $elsewhere->getKey()]));
-    $session = ClassSession::factory()->create(['workspace_id' => $this->workspace->getKey(), 'course_id' => $this->course->getKey()]);
+    // Their own class, so the refusal below is the permission's and nothing else's.
+    $session = ClassSession::factory()->create([
+        'workspace_id' => $this->workspace->getKey(), 'course_id' => $this->course->getKey(),
+        'teacher_profile_id' => wbTeacherProfile($this->teacher, $this->workspace)->getKey(),
+    ]);
     wbActAs($this->teacher, $this->workspace);
 
     $this->postJson('/api/v1/boards', ['title' => 'x', 'class_session' => $foreign->uuid])
@@ -291,3 +300,8 @@ it('refuses a manager a board on a teacher\'s course or lesson, which would be b
         ->assertJsonPath('lesson.uuid', (string) $lesson->uuid)
         ->assertJsonPath('can.edit', true);
 });
+
+function wbTeacherProfile(User $teacher, Workspace $workspace): TeacherProfile
+{
+    return TeacherProfile::factory()->create(['user_id' => $teacher->getKey(), 'workspace_id' => $workspace->getKey()]);
+}

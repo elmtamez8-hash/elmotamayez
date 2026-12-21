@@ -153,7 +153,7 @@ class PrivateSessionRequestController extends Controller
             ->paginate(20);
 
         /*
-        | Which rows THIS reader may answer — `SchedulableTeachers::mayDecideRequestOn()`, the
+        | Which rows THIS reader may answer — `SchedulableTeachers::actsForCalendar()`, the
         | rule both answers run, asked once for the page. A colleague's request in a
         | shared academy offered «قبول» and answered «لا تملك صلاحية» (journey
         | audit 2026-10-21).

@@ -7,6 +7,7 @@ namespace App\Modules\LiveSessions\Policies;
 use App\Models\User;
 use App\Modules\Courses\Models\Course;
 use App\Modules\LiveSessions\Models\ClassSession;
+use App\Modules\LiveSessions\Support\SchedulableTeachers;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
 use App\Shared\Contracts\AssistantScopeDirectory;
@@ -222,6 +223,22 @@ class ClassSessionPolicy extends BasePolicy
         */
         if (! $user->can(Permissions::SESSIONS_HOST)) {
             return Response::deny();
+        }
+
+        /*
+        | ⛔ ONLY THE CALENDAR'S TEACHER, THE OWNER OR AN ASSISTANT RUNS THE ROOM
+        | (owner decision 2026-12-21). `sessions.host` sits on the teacher role, so
+        | a COLLEAGUE teacher opened another teacher's room and taught it — and
+        | the hour then counted as undelivered (`CloseClassSession::wasDelivered()`
+        | reads the calendar teacher's own attendance), so the student was never
+        | charged and the lesson opened no content. The same rule answers that
+        | teacher's private-hour requests. The teacher's own beat stops at the
+        | first comparison, before any query.
+        */
+        $profile = $session->teacherProfile;
+
+        if ($profile === null || ! app(SchedulableTeachers::class)->actsForCalendar($user, $profile)) {
+            return Response::deny('هذه الحصة على تقويم مدرّس آخر.');
         }
 
         return $this->withinAssistantScope($user, $session);
