@@ -115,14 +115,14 @@ Six batches (research R12). Each one is its own PR, green on the full GitHub sui
 | **D** | Per-teacher private conversations, with the second backfill in the following release · fan-out test |
 | **E** | Readers switched to the column · course transfer · departure/demotion · owner's unassigned/ownerless lists and summary · notification listeners follow the course's teacher |
 
-## Open owner decisions (asked before batch B/D tasks are final)
+## Owner decisions (2026-12-21, both recommended answers accepted)
 
 - **Q1 — prospect cap per teacher.** Today a «prospect» means enrolled nowhere in the academy, and the cap is counted per thread.
-  - Recommended: a prospect *toward a teacher* is a student with no active enrolment in any of THAT teacher's courses.
+  - **Decided**: a prospect *toward a teacher* is a student with no active enrolment in any of THAT teacher's courses.
   - Otherwise, a student enrolled with A writes to B with no cap.
 - **Q2 — a question with no lesson and no exam.** It has no owner column.
-  - Recommended: a teacher's new question must sit under a lesson of their own course, and the existing orphans go to the owner. Bank authoring keeps working with a lesson picked.
-  - Alternative: add `questions.teacher_user_id`, so the question belongs to whoever wrote it.
+  - **Decided**: a teacher's new question must sit under a lesson of their own course, and the existing orphans go to the owner. Bank authoring keeps working with a lesson picked.
+  - Rejected: add `questions.teacher_user_id`, so the question belongs to whoever wrote it.
 
 ## Risks
 

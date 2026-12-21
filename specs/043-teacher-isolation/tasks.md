@@ -10,7 +10,7 @@ description: "Task list for 043 — teacher isolation inside one academy"
 
 **Batches**: each phase names its delivery batch (plan.md «Delivery»). Every batch is one PR, green on the full GitHub suite. Locally, run only pint, phpstan and the touched modules' pest suites, once at the end of the batch and never two suites at once.
 
-**Open owner decisions**: tasks marked ⚑Q1 / ⚑Q2 follow the RECOMMENDED answer in plan.md. If the owner chooses the other answer, only those tasks change.
+**Owner decisions**: ⚑Q1 / ⚑Q2 were decided on 2026-12-21; the owner accepted the recommended answers in plan.md.
 
 ## Format: `[ID] [P?] [Story] Description`
 
