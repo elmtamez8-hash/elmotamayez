@@ -17,6 +17,7 @@ use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\LiveSessions\Models\SessionRescheduleRequest;
 use App\Modules\LiveSessions\Support\AttendanceLadder;
+use App\Modules\LiveSessions\Support\SchedulableTeachers;
 use App\Modules\LiveSessions\Support\SessionSettings;
 use App\Shared\Actions\Action;
 use App\Shared\Contracts\SessionCreditHolds;
@@ -106,7 +107,7 @@ class CloseClassSession extends Action
             | `SessionDelivered` never fired, and the content gate opened an hour
             | that did not happen to a student who paid nothing for it.
             |
-            | Safe to reorder: `wasDelivered()` reads the HOST's attendance row,
+            | Safe to reorder: `wasDelivered()` reads the HOSTS' attendance rows,
             | which the heartbeat wrote and `completeRegister()` never touches —
             | that loop walks seat holders, and the teacher holds no booking.
             */
@@ -460,15 +461,32 @@ class CloseClassSession extends Action
             return false;
         }
 
-        $teacherAttendance = $session->attendances()
-            ->where('student_user_id', $teacherUserId)
-            ->first();
+        /*
+        | ⛔ THE LESSON IS DELIVERED BY ITS TEACHER, THE OWNER OR AN ASSISTANT
+        | (owner decision 2026-12-21) — the same people `ClassSessionPolicy::host()`
+        | lets run the room. Until then only the calendar teacher's own row
+        | counted, so an assistant who taught the whole hour for a sick teacher
+        | closed it undelivered: the student was never charged, the recording
+        | opened no lesson and the teacher's unit was never paid. The unit still
+        | goes to the calendar teacher — the assistant works for them.
+        |
+        | ponytail: each host's stay is judged alone, so a teacher who left at
+        | 20 minutes and an assistant who took the last 25 do not add up; sum the
+        | rows if that hand-over ever happens in earnest.
+        */
+        $hostIds = DB::table('workspace_members')
+            ->where('workspace_id', $session->workspace_id)
+            ->whereIn('role', SchedulableTeachers::CALENDAR_STAFF_ROLES)
+            ->pluck('user_id')
+            ->push($teacherUserId)
+            ->all();
 
-        if ($teacherAttendance === null || $teacherAttendance->first_joined_at === null) {
-            return false;
-        }
+        $longestStay = $session->attendances()
+            ->whereIn('student_user_id', $hostIds)
+            ->whereNotNull('first_joined_at')
+            ->max('stay_seconds');
 
-        return $this->ladder->teacherStayed($session, $teacherAttendance->stay_seconds);
+        return $longestStay !== null && $this->ladder->teacherStayed($session, (int) $longestStay);
     }
 
     /**

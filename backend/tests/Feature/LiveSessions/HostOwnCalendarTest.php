@@ -3,7 +3,11 @@
 declare(strict_types=1);
 
 use App\Modules\Courses\Models\Course;
+use App\Modules\LiveSessions\Actions\CloseClassSession;
+use App\Modules\LiveSessions\Actions\OpenBroadcastRoom;
+use App\Modules\LiveSessions\Actions\RecordPresencePing;
 use App\Modules\LiveSessions\Contracts\BroadcastProviderInterface;
+use App\Modules\LiveSessions\Models\Attendance;
 use App\Modules\Tenancy\Support\Roles;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
@@ -47,4 +51,38 @@ it('keeps a colleague teacher out of the room door', function (): void {
 
     $this->postJson("/api/v1/class-sessions/{$this->session->uuid}/join")->assertForbidden();
     $this->postJson("/api/v1/class-sessions/{$this->session->uuid}/host/mute-all")->assertForbidden();
+});
+
+/** Puts one person in the room for the whole hour, the teacher nowhere. */
+function taughtAlone(object $test, $host): void
+{
+    app(OpenBroadcastRoom::class)->handle($test->session->refresh());
+    app(RecordPresencePing::class)->handle($test->session->refresh(), $host);
+
+    Attendance::query()
+        ->where('class_session_id', $test->session->getKey())
+        ->where('student_user_id', $host->getKey())
+        ->update(['stay_seconds' => 3600]);
+
+    app(CloseClassSession::class)->handle($test->session->refresh());
+}
+
+it('counts the hour delivered when an assistant teaches it alone', function (): void {
+    $assistant = $this->addWorkspaceMember($this->workspace, Roles::ASSISTANT_TEACHER);
+
+    taughtAlone($this, $assistant);
+
+    expect($this->session->refresh()->delivered_at)->not->toBeNull();
+});
+
+it('counts the hour delivered when the owner teaches it alone', function (): void {
+    taughtAlone($this, $this->owner);
+
+    expect($this->session->refresh()->delivered_at)->not->toBeNull();
+});
+
+it('never counts a colleague teacher\'s stay as delivering the hour', function (): void {
+    taughtAlone($this, $this->colleague);
+
+    expect($this->session->refresh()->delivered_at)->toBeNull();
 });

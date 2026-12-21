@@ -43,6 +43,12 @@ use Illuminate\Support\Facades\DB;
 class SchedulableTeachers
 {
     /**
+     * The roles that act on EVERY teacher's calendar: answer its private
+     * requests, host its room, and — hosting alone — deliver its lesson.
+     */
+    public const CALENDAR_STAFF_ROLES = [Roles::TENANT_OWNER, Roles::ASSISTANT_TEACHER];
+
+    /**
      * Who acts on this teacher's calendar — answers a private-hour request
      * (accept AND reject) and runs its live room: the calendar's teacher, the
      * academy's owner, or an assistant holding the permission — never a
@@ -89,7 +95,7 @@ class SchedulableTeachers
             ->where('user_id', $actor->getKey())
             ->value('role');
 
-        return in_array($role, [Roles::TENANT_OWNER, Roles::ASSISTANT_TEACHER], true);
+        return in_array($role, self::CALENDAR_STAFF_ROLES, true);
     }
 
     /**
