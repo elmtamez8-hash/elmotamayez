@@ -109,7 +109,11 @@ jobs:
           OFFSET='${{ github.event.inputs.offset || '+400d' }}'
           echo "الآن حقيقةً: $(date -u)"
           echo "الآن محاكاةً: $(faketime -f "$OFFSET" date -u)"
-          faketime -f "$OFFSET" php vendor/bin/pest
+          # ⚠️ `NO_FAKE_STAT=1`: libfaketime يُزيحُ أيضاً تواريخَ الملفّاتِ التي يُرجِعُها
+          # `stat()`، لكنّه لا يُزيحُ ما يكتبُه `touch()`. فملفٌّ عُمِّرَ بـ`time() - 7200`
+          # يُقرأُ بعدَ إزاحتَين، أي في المستقبل، فلا يراه `PruneOrphanSchoolBookFiles` قديماً
+          # (سقطَ في 2026-12-21 بـ0 بدلَ 1). بلا إزاحةِ `stat` يُقرأُ التاريخُ كما كُتِب.
+          NO_FAKE_STAT=1 faketime -f "$OFFSET" php vendor/bin/pest
 
       - name: كيف تُقرأُ الحُمرة
         if: failure()
