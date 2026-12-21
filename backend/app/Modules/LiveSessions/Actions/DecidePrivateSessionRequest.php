@@ -60,7 +60,7 @@ class DecidePrivateSessionRequest extends Action
         // door a colleague teacher walked through (2026-12-21).
         $profile = TeacherProfile::query()->withoutGlobalScopes()->find($request->teacher_profile_id);
 
-        if (! $profile instanceof TeacherProfile || ! $this->teachers->mayDecideRequestOn($decider, $profile)) {
+        if (! $profile instanceof TeacherProfile || ! $this->teachers->actsForCalendar($decider, $profile)) {
             throw new AuthorizationException('هذا الطلب على تقويم مدرّس آخر، والردّ عليه لصاحب التقويم أو للإدارة.');
         }
 
