@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Modules\Community\Models\AssistantAssignment;
+use App\Modules\Community\Models\AssistantScope;
 use App\Modules\Courses\Models\Course;
 use App\Modules\LiveSessions\Actions\CloseClassSession;
 use App\Modules\LiveSessions\Actions\OpenBroadcastRoom;
@@ -83,6 +85,20 @@ it('counts the hour delivered when the owner teaches it alone', function (): voi
 
 it('never counts a colleague teacher\'s stay as delivering the hour', function (): void {
     taughtAlone($this, $this->colleague);
+
+    expect($this->session->refresh()->delivered_at)->toBeNull();
+});
+
+it('never counts an assistant confined to other courses as delivering the hour', function (): void {
+    $assistant = $this->addWorkspaceMember($this->workspace, Roles::ASSISTANT_TEACHER);
+    $other = Course::factory()->published()->create(['workspace_id' => $this->workspace->getKey()]);
+    $assignment = AssistantAssignment::factory()->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'assistant_user_id' => $assistant->getKey(),
+    ]);
+    AssistantScope::query()->create(['assistant_assignment_id' => $assignment->getKey(), 'course_id' => $other->getKey()]);
+
+    taughtAlone($this, $assistant);
 
     expect($this->session->refresh()->delivered_at)->toBeNull();
 });

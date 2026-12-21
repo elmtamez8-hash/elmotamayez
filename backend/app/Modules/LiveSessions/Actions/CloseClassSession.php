@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\LiveSessions\Actions;
 
+use App\Models\User;
 use App\Modules\LiveSessions\Enums\AttendanceSource;
 use App\Modules\LiveSessions\Enums\AttendanceStatus;
 use App\Modules\LiveSessions\Enums\BookingStatus;
@@ -20,6 +21,7 @@ use App\Modules\LiveSessions\Support\AttendanceLadder;
 use App\Modules\LiveSessions\Support\SchedulableTeachers;
 use App\Modules\LiveSessions\Support\SessionSettings;
 use App\Shared\Actions\Action;
+use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\SessionCreditHolds;
 use App\Shared\Contracts\SubscriptionDirectory;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +57,7 @@ class CloseClassSession extends Action
         private readonly SessionSettings $settings,
         private readonly SubscriptionDirectory $subscriptions,
         private readonly SessionCreditHolds $holds,
+        private readonly AssistantScopeDirectory $assistants,
     ) {}
 
     public function handle(ClassSession $session): ClassSession
@@ -478,11 +481,29 @@ class CloseClassSession extends Action
             ->where('workspace_id', $session->workspace_id)
             ->whereIn('role', SchedulableTeachers::CALENDAR_STAFF_ROLES)
             ->pluck('user_id')
+            // The host gate's scope half: a confined assistant whose courses do
+            // not include this one never ran its room, so their row is not a
+            // delivery. The permission half is not re-asked — this runs in a
+            // job with no team id, and the role list already is that permission.
+            ->filter(fn (int $userId): bool => ($user = User::query()->find($userId)) !== null
+                && $this->assistants->mayActOnCourse(
+                    $user,
+                    (int) $session->workspace_id,
+                    $session->course_id === null ? null : (int) $session->course_id,
+                ))
             ->push($teacherUserId)
+            ->all();
+
+        // A seat holder is a STUDENT of this lesson whatever their staff role —
+        // the line `Attendance::scopeExcludingHost()` draws.
+        $seatHolderIds = $session->bookings()
+            ->where('student_user_id', '!=', $teacherUserId)
+            ->pluck('student_user_id')
             ->all();
 
         $longestStay = $session->attendances()
             ->whereIn('student_user_id', $hostIds)
+            ->whereNotIn('student_user_id', $seatHolderIds)
             ->whereNotNull('first_joined_at')
             ->max('stay_seconds');
 
