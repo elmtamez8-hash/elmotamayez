@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\Community\Models\AssistantAssignment;
 use App\Modules\Learning\Models\Cohort;
 use App\Modules\Learning\Models\CohortMembership;
 use App\Modules\LiveSessions\Enums\BookingStatus;
@@ -13,6 +14,7 @@ use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\PrivateSessionRequest;
 use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\Notifications\Support\NotificationType;
+use App\Modules\Tenancy\Support\Permissions;
 use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
@@ -346,4 +348,70 @@ it('stamps each queue row with whether this reader may accept it', function (): 
     expect($owner['can_decide'])->toBeTrue()
         ->and($theirs['can_decide'])->toBeFalse()
         ->and($theirs['teacher_name'])->not->toBeEmpty();
+});
+
+/*
+| ONE RULE FOR BOTH ANSWERS (owner decision 2026-12-21): the calendar's teacher,
+| the owner, or an assistant — never a colleague teacher. The refusal used to ask
+| nothing past `sessions.manage`, which the teacher role holds, so a colleague
+| refused another teacher's student; and the assistant could refuse but never
+| accept, because the accept wrote to a calendar that was not theirs.
+*/
+function askedPrivateHour(array $fx): PrivateSessionRequest
+{
+    Sanctum::actingAs($fx['student']);
+    test()->postJson("/api/v1/courses/{$fx['course']->uuid}/private-session-requests", [
+        'starts_at' => $fx['startsAt']->toIso8601String(),
+    ])->assertCreated();
+
+    return PrivateSessionRequest::query()->withoutWorkspaceScope()->pending()->sole();
+}
+
+it('refuses a colleague teacher both answers on another teacher\'s request', function (): void {
+    fakeSessionTimeline();
+
+    $fx = privateSessionFixture();
+    $request = askedPrivateHour($fx);
+
+    $colleague = test()->addWorkspaceMember($fx['workspace'], Roles::TEACHER);
+    test()->setCurrentWorkspace($fx['workspace'], $colleague);
+    Sanctum::actingAs($colleague);
+
+    test()->postJson("/api/v1/manage/private-session-requests/{$request->uuid}/decide", [
+        'accept' => false,
+        'decision_reason' => 'لا',
+    ])->assertForbidden();
+    test()->postJson("/api/v1/manage/private-session-requests/{$request->uuid}/decide", [
+        'accept' => true,
+    ])->assertForbidden();
+
+    expect($request->refresh()->isPending())->toBeTrue()
+        ->and(ClassSession::query()->withoutWorkspaceScope()->count())->toBe(0);
+});
+
+it('lets an assistant accept, on the calendar teacher\'s calendar, and says so in the queue', function (): void {
+    fakeSessionTimeline();
+
+    $fx = privateSessionFixture();
+    $request = askedPrivateHour($fx);
+
+    $assistant = test()->addWorkspaceMember($fx['workspace'], Roles::ASSISTANT_TEACHER);
+    test()->setCurrentWorkspace($fx['workspace'], $assistant);
+    AssistantAssignment::factory()->create([
+        'assistant_user_id' => $assistant->getKey(),
+        'invited_by_user_id' => $fx['owner']->getKey(),
+    ]);
+    $assistant->givePermissionTo(Permissions::SESSIONS_MANAGE);
+    Sanctum::actingAs($assistant);
+
+    expect(test()->getJson('/api/v1/manage/private-session-requests')->assertOk()->json('data.0.can_decide'))->toBeTrue();
+
+    test()->postJson("/api/v1/manage/private-session-requests/{$request->uuid}/decide", ['accept' => true])
+        ->assertOk();
+
+    $session = ClassSession::query()->withoutWorkspaceScope()->findOrFail($request->refresh()->class_session_id);
+
+    expect($request->status)->toBe(PrivateSessionRequest::ACCEPTED)
+        ->and((int) $request->decided_by)->toBe((int) $assistant->getKey())
+        ->and((int) $session->teacher_profile_id)->toBe((int) $fx['profile']->getKey());
 });

@@ -151,19 +151,21 @@ export default function PrivateSessionQueuePage() {
                     صلاحية» (journey audit 2026-10-21). */}
                 {request.can_decide === false ? (
                   <p className="text-sm text-ink-muted">
-                    على تقويم {request.teacher_name ?? "مدرّس آخر"}، والقبول لصاحب التقويم أو لمالك الأكاديمية.
+                    على تقويم {request.teacher_name ?? "مدرّس آخر"}، والردّ عليه لصاحب التقويم أو للإدارة.
                   </p>
                 ) : (
-                  <Button
-                    disabled={pending === request.uuid}
-                    onClick={() => decide(request.uuid, true)}
-                  >
-                    قبول
-                  </Button>
+                  <>
+                    <Button
+                      disabled={pending === request.uuid}
+                      onClick={() => decide(request.uuid, true)}
+                    >
+                      قبول
+                    </Button>
+                    <Button variant="ghost" onClick={() => setRejecting(request.uuid)}>
+                      رفض
+                    </Button>
+                  </>
                 )}
-                <Button variant="ghost" onClick={() => setRejecting(request.uuid)}>
-                  رفض
-                </Button>
               </div>
             )}
           </div>

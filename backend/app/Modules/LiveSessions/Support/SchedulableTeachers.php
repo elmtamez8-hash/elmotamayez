@@ -7,6 +7,7 @@ namespace App\Modules\LiveSessions\Support;
 use App\Models\User;
 use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Modules\Tenancy\Models\Workspace;
+use App\Shared\Contracts\AssistantScopeDirectory;
 use Illuminate\Auth\Access\AuthorizationException;
 
 /**
@@ -40,6 +41,40 @@ use Illuminate\Auth\Access\AuthorizationException;
  */
 class SchedulableTeachers
 {
+    public function __construct(private readonly AssistantScopeDirectory $assistants) {}
+
+    /**
+     * Who answers a student's private-hour request on this calendar: the
+     * calendar's teacher, the academy's owner, or one of the academy's
+     * assistants — never a COLLEAGUE teacher (owner decision 2026-12-21).
+     *
+     * ⚠️ ONE RULE FOR «قبول» AND «رفض». Until 2026-12-21 the accept asked
+     * `assert()` and the reject asked nothing past `sessions.manage`, which the
+     * teacher role holds — so any teacher in a shared academy could refuse a
+     * colleague's student, and the assistant who holds the permission could
+     * refuse but never accept. The assistant's course scope is not asked here:
+     * `PrivateSessionRequestPolicy::decide()` asks it, beside the permission.
+     */
+    public function mayDecideRequestOn(User $actor, TeacherProfile $profile): bool
+    {
+        return $this->mayScheduleFor($actor, $profile)
+            || $this->assistants->isAssistantIn($actor, (int) $profile->workspace_id);
+    }
+
+    /**
+     * `mayDecideRequestOn()` for a whole queue: `null` is «every row» (the owner,
+     * or an assistant — whose queue is already narrowed to their courses),
+     * otherwise the actor's own profile ids.
+     *
+     * @return list<int>|null
+     */
+    public function decidableProfileIdsFor(User $actor, int $workspaceId): ?array
+    {
+        return $this->assistants->isAssistantIn($actor, $workspaceId)
+            ? null
+            : $this->profileIdsFor($actor, $workspaceId);
+    }
+
     /**
      * The profile a scheduler is writing to unless they say otherwise.
      *
