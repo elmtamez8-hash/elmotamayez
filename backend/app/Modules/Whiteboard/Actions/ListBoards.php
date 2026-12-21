@@ -62,7 +62,9 @@ final class ListBoards extends Action
                 $q->where(fn (Builder $own) => $own->where('owner_user_id', $readerId)->whereNull('course_id'));
 
                 if ($scoped !== null) {
-                    $q->orWhereIn('course_id', Course::query()->whereIn('id', $scoped)->select('id'));
+                    $q->orWhereIn('course_id', Course::query()->whereIn('id', $scoped)->select('id'))
+                        // A board whose course was deleted stays its teacher's alone.
+                        ->orWhereIn('course_id', Course::query()->onlyTrashed()->where('teacher_user_id', $readerId)->select('id'));
 
                     return;
                 }
