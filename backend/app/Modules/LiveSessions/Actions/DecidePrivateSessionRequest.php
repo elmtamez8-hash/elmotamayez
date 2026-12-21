@@ -11,10 +11,13 @@ use App\Modules\LiveSessions\Enums\ClassSessionType;
 use App\Modules\LiveSessions\Events\PrivateSessionDecided;
 use App\Modules\LiveSessions\Models\PrivateSessionRequest;
 use App\Modules\LiveSessions\Support\PendingPrivateRequest;
+use App\Modules\LiveSessions\Support\SchedulableTeachers;
+use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Shared\Actions\Action;
 use App\Shared\Contracts\CohortDirectory;
 use Carbon\CarbonImmutable;
 use DomainException;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -40,6 +43,7 @@ class DecidePrivateSessionRequest extends Action
         private readonly ScheduleClassSession $schedule,
         private readonly BookSeat $seats,
         private readonly CohortDirectory $cohorts,
+        private readonly SchedulableTeachers $teachers,
     ) {}
 
     public function handle(
@@ -52,8 +56,16 @@ class DecidePrivateSessionRequest extends Action
             throw new DomainException('تم البتّ في هذا الطلب بالفعل.');
         }
 
+        // Asked for BOTH answers, before either writes: a refusal was the
+        // door a colleague teacher walked through (2026-12-21).
+        $profile = TeacherProfile::query()->withoutGlobalScopes()->find($request->teacher_profile_id);
+
+        if (! $profile instanceof TeacherProfile || ! $this->teachers->mayDecideRequestOn($decider, $profile)) {
+            throw new AuthorizationException('هذا الطلب على تقويم مدرّس آخر، والردّ عليه لصاحب التقويم أو للإدارة.');
+        }
+
         return $accept
-            ? $this->accept($request, $decider)
+            ? $this->accept($request, $decider, $profile)
             : $this->reject($request, $decider, $reason);
     }
 
@@ -81,7 +93,7 @@ class DecidePrivateSessionRequest extends Action
         return $request;
     }
 
-    private function accept(PrivateSessionRequest $request, User $decider): PrivateSessionRequest
+    private function accept(PrivateSessionRequest $request, User $decider, TeacherProfile $profile): PrivateSessionRequest
     {
         /*
         | ⚠️ AN HOUR THAT HAS GONE CANNOT BE GRANTED. The request is valid when
@@ -105,7 +117,17 @@ class DecidePrivateSessionRequest extends Action
             throw new DomainException('بيانات الطلب لم تعد مكتملة.');
         }
 
-        DB::transaction(function () use ($request, $course, $student, $decider): void {
+        // An assistant answers for the teacher but may not write to a calendar
+        // (`ScheduleClassSession` asks `assert()`), so the hour is scheduled in
+        // the calendar teacher's name; the request row still records the
+        // assistant as its decider.
+        $scheduler = $this->teachers->mayScheduleFor($decider, $profile) ? $decider : $profile->user;
+
+        if (! $scheduler instanceof User) {
+            throw new DomainException('بيانات الطلب لم تعد مكتملة.');
+        }
+
+        DB::transaction(function () use ($request, $course, $student, $decider, $scheduler): void {
             /*
             | The student's own one-seat group, created once and reused for every
             | private hour afterwards (FR-019ج · FR-019د).
@@ -134,7 +156,7 @@ class DecidePrivateSessionRequest extends Action
                 seatsTotal: 1,
                 courseId: (int) $course->getKey(),
                 cohortId: $cohortId,
-            ), $decider);
+            ), $scheduler);
 
             /*
             | ⚠️ `claimGrantedSeat`, NOT `handle`. The teacher has decided; the

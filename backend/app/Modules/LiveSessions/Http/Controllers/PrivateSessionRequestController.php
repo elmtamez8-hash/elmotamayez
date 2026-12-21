@@ -153,12 +153,12 @@ class PrivateSessionRequestController extends Controller
             ->paginate(20);
 
         /*
-        | Which rows THIS reader may answer — `SchedulableTeachers::assert()`, the
-        | rule the accept runs, asked once for the page. A colleague's request in a
+        | Which rows THIS reader may answer — `SchedulableTeachers::mayDecideRequestOn()`, the
+        | rule both answers run, asked once for the page. A colleague's request in a
         | shared academy offered «قبول» and answered «لا تملك صلاحية» (journey
         | audit 2026-10-21).
         */
-        $own = $workspaceId === null ? [] : $teachers->profileIdsFor($this->currentUser($request), $workspaceId);
+        $own = $workspaceId === null ? [] : $teachers->decidableProfileIdsFor($this->currentUser($request), $workspaceId);
 
         foreach ($requests as $row) {
             $row->setAttribute('can_decide', $own === null || in_array((int) $row->teacher_profile_id, $own, true));
