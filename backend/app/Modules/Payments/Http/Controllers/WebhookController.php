@@ -37,6 +37,9 @@ use Illuminate\Http\Request;
  */
 class WebhookController extends Controller
 {
+    /** A payment notification is a few kilobytes; nothing larger is one. */
+    public const MAX_BODY_BYTES = 64 * 1024;
+
     public function __construct(private readonly CallbackRecorder $recorder) {}
 
     public function __invoke(Request $request, string $provider, PaymentProviderRegistry $registry): JsonResponse
@@ -46,12 +49,19 @@ class WebhookController extends Controller
         // resolves it, and its verifySignature() refuses everything.
         $implementation = $registry->get($provider);
 
+        // The declared length first, so an oversized body is refused unread; then the
+        // real one, because a header is only a claim. Says nothing about the
+        // signature, so a distinct status is no oracle.
+        abort_if((int) $request->header('Content-Length') > self::MAX_BODY_BYTES, 413);
+
         $rawBody = $request->getContent();
+
+        abort_if(strlen($rawBody) > self::MAX_BODY_BYTES, 413);
 
         $valid = $implementation->verifySignature($rawBody, $this->headerMap($request));
 
         if (! $valid) {
-            $this->record($provider, null, false, $this->rawForStorage($rawBody), CallbackResult::RejectedSignature);
+            $this->record($provider, null, false, $this->refusalEvidence($rawBody), CallbackResult::RejectedSignature);
 
             return response()->json(['status' => 'accepted'], 202);
         }
@@ -102,19 +112,16 @@ class WebhookController extends Controller
     }
 
     /**
-     * A refused body is the attacker's bytes, so it is scrubbed by the
-     * provider-agnostic sanitizer before it is stored — the provider's own
-     * parser never saw it.
+     * ⛔ A FIXED-SIZE DESCRIPTION, NEVER THE BODY. These rows are written for anybody
+     * on the internet, so whatever is copied out of the body is storage a stranger
+     * chooses the size of (security scan 2026-12-22, F1). The length and the hash
+     * are enough to recognise a resend or match a body the provider can show us.
      *
-     * @return array<array-key, mixed>
+     * @return array{bytes: int, sha256: string}
      */
-    private function rawForStorage(string $rawBody): array
+    private function refusalEvidence(string $rawBody): array
     {
-        $decoded = json_decode($rawBody, true);
-
-        return CallbackPayloadSanitizer::scrub(
-            is_array($decoded) ? $decoded : ['_raw' => $rawBody],
-        );
+        return ['bytes' => strlen($rawBody), 'sha256' => hash('sha256', $rawBody)];
     }
 
     /** @return array<string, string> */

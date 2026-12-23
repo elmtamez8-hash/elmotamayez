@@ -481,3 +481,31 @@ it('refuses a code that was already accepted', function (): void {
     expect($codes->verify($secret, $code))->toBeTrue()
         ->and($codes->verify($secret, $code))->toBeFalse();
 });
+
+/*
+| ⛔ Security scan 2026-12-22, F3 — THE FAILURE COUNTER WAS READABLE AS A CHALLENGE.
+|
+| It lived under `<challenge prefix><uuid>:failures`, so a caller who sent
+| `challenge = "<uuid>:failures"` made `userId()` read the COUNT as an account id:
+| after one wrong answer the challenge "belonged" to user 1, after two to user 2.
+*/
+it('never reads the failure counter as somebody\'s challenge', function (): void {
+    $victim = teacherAccount();
+    enrolTwoFactor($victim);
+    app('auth')->forgetGuards();
+
+    $challenge = TwoFactorChallenges::issue($victim);
+
+    foreach (range(1, (int) $victim->getKey()) as $_) {
+        TwoFactorChallenges::recordFailure($challenge);
+    }
+
+    expect(TwoFactorChallenges::userId($challenge.':failures'))->toBeNull()
+        ->and(TwoFactorChallenges::userId($challenge))->toBe($victim->getKey());
+
+    // The victim's own valid code, so nothing but the challenge can refuse it.
+    $this->postJson('/api/v1/auth/2fa/challenge', [
+        'challenge' => $challenge.':failures',
+        'code' => currentCode($victim),
+    ])->assertStatus(422)->assertJsonMissingPath('token');
+});
