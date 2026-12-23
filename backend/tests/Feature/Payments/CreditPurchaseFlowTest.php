@@ -7,6 +7,7 @@ use App\Modules\Courses\Models\Course;
 use App\Modules\Learning\Models\Enrollment;
 use App\Modules\LiveSessions\Enums\ClassSessionType;
 use App\Modules\Payments\Data\CreditMovement;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Enums\OrderKind;
 use App\Modules\Payments\Models\CreditPackage;
@@ -172,7 +173,7 @@ it('creates a pending order and a snapshot, and not one credit', function (): vo
         ->toBe($purchase->total_minor);
 
     // FR-018 — nothing before approval.
-    expect(billingBalance($this->workspace, $this->student, $this->course)->remaining_credits)->toBe(0);
+    expect(billingBalance($this->workspace, $this->student, $this->course, CreditSessionType::Individual)->remaining_credits)->toBe(0);
 });
 
 it('keeps the snapshot when the teacher rate is approved anew', function (): void {

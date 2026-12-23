@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\LiveSessions\Enums\ClassSessionType;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Models\CreditPackage;
 use App\Modules\Payments\Models\CreditPurchase;
 use App\Modules\Payments\Models\CreditTransaction;
@@ -96,7 +97,7 @@ it('collects a whole purchase with no payment provider anywhere in it', function
     $this->postJson("/api/v1/orders/{$order->uuid}/approve")->assertOk();
 
     expect($order->refresh()->status)->toBe('approved')
-        ->and(billingBalance($this->workspace, $this->student, $this->course)->refresh()->remaining_credits)
+        ->and(billingBalance($this->workspace, $this->student, $this->course, CreditSessionType::Individual)->refresh()->remaining_credits)
         ->toBe(4)
         // The transaction records HOW, which is the half of FR-018 an operator
         // reconciling a bank statement is actually reading for.
@@ -123,7 +124,7 @@ it('adds no credits for any receipt nobody approved', function (): void {
     // reading "under review" is exactly the state a student would most like to
     // be treated as payment.
     expect(CreditTransaction::query()->withoutWorkspaceScope()->count())->toBe(0)
-        ->and(billingBalance($this->workspace, $this->student, $this->course)->refresh()->remaining_credits)
+        ->and(billingBalance($this->workspace, $this->student, $this->course, CreditSessionType::Individual)->refresh()->remaining_credits)
         ->toBe(0);
 });
 
@@ -157,6 +158,6 @@ it('does not reprice a purchase when the operating fee moves under it', function
     expect($purchase->total_minor)->toBe(22_000)
         ->and($purchase->operating_fee_minor)->toBe(2_000)
         ->and($order->refresh()->amount_minor)->toBe(22_000)
-        ->and(billingBalance($this->workspace, $this->student, $this->course)->refresh()->remaining_credits)
+        ->and(billingBalance($this->workspace, $this->student, $this->course, CreditSessionType::Individual)->refresh()->remaining_credits)
         ->toBe(4);
 });

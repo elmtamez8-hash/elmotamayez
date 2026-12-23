@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\LiveSessions\Enums\BookingStatus;
+use App\Modules\LiveSessions\Enums\ClassSessionType;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\SessionBooking;
+use App\Modules\LiveSessions\Support\BookingEligibility;
+use App\Modules\Payments\Actions\ApproveOrder;
 use App\Modules\Payments\Actions\ChargeSessionSeats;
 use App\Modules\Payments\Actions\CountWithheldStudents;
 use App\Modules\Payments\Actions\SetCreditLimit;
@@ -17,11 +20,14 @@ use App\Modules\Payments\Events\BalanceThresholdCrossed;
 use App\Modules\Payments\Exceptions\InsufficientCreditsException;
 use App\Modules\Payments\Jobs\ReconcileCreditBalancesJob;
 use App\Modules\Payments\Models\CreditBalance;
+use App\Modules\Payments\Models\CreditPackage;
 use App\Modules\Payments\Models\CreditReconciliationRun;
 use App\Modules\Payments\Models\CreditTransaction;
+use App\Modules\Payments\Models\Order;
 use App\Modules\Payments\Models\TermsConsent;
 use App\Modules\Payments\Support\BillingSettings;
 use App\Modules\Payments\Support\CreditAccounts;
+use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Contracts\AccountStanding;
 use App\Shared\Contracts\SessionCreditHolds;
 use App\Shared\Support\WorkspaceContext;
@@ -124,8 +130,37 @@ it('books a one-to-one lesson only with credit that pays for one', function (): 
     expect(freezeSeat(typedSession('group')))->toBeTrue()
         ->and(freezeSeat(typedSession('individual')))->toBeFalse()
         ->and(app(AccountStanding::class)->refusalFor($this->student, (int) $this->course->getKey(), 'individual'))
-        ->toBe(['withheld' => true, 'credits_needed' => 1])
+        ->toBe(['withheld' => true, 'credits_needed' => 1, 'other_type' => true])
         ->and(app(AccountStanding::class)->isWithheld($this->student, (int) $this->course->getKey()))->toBeFalse();
+});
+
+it('tells a student with the other kind of credit which kind the lesson needs', function (): void {
+    typedCredits('group', 8);
+
+    expect(app(BookingEligibility::class)->refusalReason(typedSession('individual'), $this->student))
+        ->toContain('للحصص الجماعية')
+        ->toContain('من رصيد الحصص الفردية')
+        ->toContain('صفحة الأرصدة');
+});
+
+it('credits an approved package to the kind of lesson it was sold for', function (): void {
+    $this->course = courseWithRate((int) $this->workspace->getKey());
+    $this->createEnrollment($this->workspace, $this->course, $this->student);
+    $package = CreditPackage::factory()->create(['credits' => 4, 'session_type' => ClassSessionType::Individual]);
+
+    Sanctum::actingAs($this->student);
+    $order = $this->postJson('/api/v1/billing/purchases', ['course' => $this->course->uuid, 'package' => $package->uuid])
+        ->assertCreated()
+        ->json('order');
+
+    app(ApproveOrder::class)->handle(
+        receiptUploaded(Order::query()->withoutWorkspaceScope()->where('uuid', $order)->firstOrFail()),
+        makePlatformStaff(Roles::FINANCE_ADMIN),
+    );
+
+    expect(remainingByType())->toBe(['individual' => 4])
+        ->and(freezeSeat(typedSession('group')))->toBeFalse()
+        ->and(freezeSeat(typedSession('individual')))->toBeTrue();
 });
 
 it('spends the lesson type first and the old credit after it', function (): void {

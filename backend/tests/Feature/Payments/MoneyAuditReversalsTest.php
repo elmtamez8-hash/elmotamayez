@@ -341,7 +341,7 @@ it('releases the future seats a reversed package funds, and leaves no debt', fun
 
     foreach ([1, 2, 3] as $i) {
         $session = billableSession($this->workspace, $this->teacher, $this->course, seatsTotal: 5);
-        $session->forceFill(['starts_at' => now()->addDays($i), 'ends_at' => now()->addDays($i)->addHour()])->save();
+        $session->forceFill(['type' => ClassSessionType::Individual, 'starts_at' => now()->addDays($i), 'ends_at' => now()->addDays($i)->addHour()])->save();
 
         $bookings[] = SessionBooking::factory()->create([
             'workspace_id' => $this->workspace->getKey(),

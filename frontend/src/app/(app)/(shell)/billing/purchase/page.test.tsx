@@ -125,6 +125,22 @@ describe("الطالب لنفسه", () => {
   });
 });
 
+describe("نوع الحصة على الحزمة", () => {
+  it.each([
+    ["group", "للحصص الجماعية فقط"],
+    ["individual", "للحصص الفردية فقط"],
+  ])("says which lessons a %s package pays for", async (session_type, line) => {
+    mockParams = new URLSearchParams({ course: "c-1" });
+    get.mockResolvedValue({
+      data: [{ uuid: "p-1", name: "أربع حصص", credits: 4, session_type, total_minor: 20000, currency: "QAR", validity_days: null }],
+    });
+
+    render(<PurchaseCreditsPage />);
+
+    expect(await screen.findByText(line)).toBeTruthy();
+  });
+});
+
 describe("وليّ الأمر", () => {
   it("asks who is paying first, from the server list and not from /family/relations", async () => {
     asGuardian();

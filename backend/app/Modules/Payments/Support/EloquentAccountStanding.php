@@ -101,7 +101,7 @@ class EloquentAccountStanding implements AccountStanding
      * when the verdict is false. A claim of the form «nothing does X» is worth
      * a grep before it is written down.
      *
-     * @return array{withheld: bool, credits_needed: int}
+     * @return array{withheld: bool, credits_needed: int, other_type?: true}
      */
     public function refusalFor(User $student, int $courseId, ?string $sessionType = null, ?DateTimeInterface $moment = null): array
     {
@@ -148,10 +148,14 @@ class EloquentAccountStanding implements AccountStanding
             $sessionType === null ? null : CreditSessionType::forSession($sessionType),
         )->first();
 
-        return [
+        $verdict = [
             'withheld' => (bool) $stamped?->getAttribute('is_withheld'),
             'credits_needed' => (int) ($stamped?->getAttribute('credits_needed') ?? 0),
         ];
+
+        return $verdict['withheld'] && $sessionType !== null && $own->availableFor(null) >= 1
+            ? [...$verdict, 'other_type' => true]
+            : $verdict;
     }
 
     /**

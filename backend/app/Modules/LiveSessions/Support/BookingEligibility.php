@@ -6,6 +6,7 @@ namespace App\Modules\LiveSessions\Support;
 
 use App\Models\User;
 use App\Modules\LiveSessions\Enums\BookingStatus;
+use App\Modules\LiveSessions\Enums\ClassSessionType;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\FreezePeriod;
 use App\Shared\Contracts\AccountStanding;
@@ -147,6 +148,14 @@ class BookingEligibility
         }
 
         $needed = $money['credits_needed'];
+
+        // Credit that would pay for the OTHER kind of lesson (spec 044): said by
+        // name, or a student looking at eight credits reads «لا يكفي» as a fault.
+        if (isset($money['other_type'])) {
+            [$own, $other] = $session->type === ClassSessionType::Group ? ['الجماعية', 'الفردية'] : ['الفردية', 'الجماعية'];
+
+            return "رصيدك في هذا الكورس للحصص {$other}، وهذه من الحصص {$own}. تحتاج ".CountedNoun::of($needed, CountedNoun::SESSIONS_OBJECT)." على الأقل من رصيد الحصص {$own}، وتُشترى من صفحة الأرصدة.";
+        }
 
         // ⚠️ «صفحة الأرصدة» is read by `PrivateSessionRequestForm` to draw the
         // buy-credits link under this refusal — keep the phrase.
