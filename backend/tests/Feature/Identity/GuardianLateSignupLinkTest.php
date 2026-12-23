@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Modules\Identity\Actions\RevokeRelation;
 use App\Modules\Identity\Models\ParentStudentRelation;
 use App\Modules\Identity\Models\StudentProfile;
 use App\Modules\Identity\Support\GuardianContactResolver;
@@ -231,4 +232,37 @@ it('finds a parent whose email is already confirmed when the child signs up, and
     expect($resolver->resolve('DAD@example.test')?->getKey())->toBe($confirmed->getKey())
         ->and($resolver->resolve('stranger@example.test'))->toBeNull()
         ->and($resolver->resolve('teacher@example.test'))->toBeNull();
+});
+
+/*
+| ⛔ Security scan 2026-12-22 (F27). A removed parent changed their address away
+| and back, confirmed it again, and the platform re-invited them as if the child
+| had asked. A second account on the same address must not get round it either.
+*/
+it('never re-invites once the child has had a parent link ended', function (bool $sameAccount): void {
+    $child = lateSignupChild('mona@example.test');
+    $parent = User::factory()->create(['platform_role' => PlatformRole::Parent, 'email' => 'mona@example.test']);
+    event(new Verified($parent));
+    app(RevokeRelation::class)->handle(ParentStudentRelation::query()->sole());
+
+    if (! $sameAccount) {
+        $parent->forceFill(['email' => 'moved@example.test'])->save();
+        $parent = User::factory()->create(['platform_role' => PlatformRole::Parent, 'email' => 'mona@example.test']);
+    }
+
+    event(new Verified($parent));
+
+    expect(ParentStudentRelation::query()->sole()->status)->toBe(RelationStatus::Revoked->value)
+        ->and(ParentStudentRelation::hasLiveParent($child))->toBeFalse();
+})->with(['same account' => true, 'new account, same address' => false]);
+
+/*
+| ⛔ F50 · F53. MySQL's unicode collation reads «exámple.test» as «example.test»,
+| so SQL equality alone names a stranger's domain. SQLite compares bytes and can
+| never show it, hence the pure comparison is what is asserted here.
+*/
+it('tells an accented look-alike address from the one the child typed', function (): void {
+    expect(GuardianContactResolver::sameContact(' Mona@Example.test ', 'mona@example.test'))->toBeTrue()
+        ->and(GuardianContactResolver::sameContact('mona@exámple.test', 'mona@example.test'))->toBeFalse()
+        ->and(GuardianContactResolver::sameContact(null, 'mona@example.test'))->toBeFalse();
 });

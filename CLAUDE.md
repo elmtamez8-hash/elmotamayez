@@ -128,6 +128,8 @@ _Read before touching `Modules/Identity/`, auth, two-factor, devices, auth sessi
 - A `GROUP BY … HAVING` DISCOVERY QUERY IS A PREDICATE THAT SHRINKS UNDER ITS OWN WALK, AND PAGING IT BY `OFFSET` SKIPS EXACTLY THE ROWS THE LAST PAGE FIXED — the `chunk`-vs-`chunkById` rule above, reached through an aggregate instead of a column.
 - A confined assistant reads the guardians of their OWN students only — the staff branch of `ParentStudentRelationPolicy` also asks `mayActOnStudent()`.
 - A minor names their guardian's EMAIL (no WhatsApp subscription — a phone could never be proved); the guardian is found when they CONFIRM it (`Verified`), and a minor's guardian is invited with the viewing permissions.
+- An automatic guardian invitation matches the contact in PHP (`sameContact()`), never by SQL collation, and is never sent for a child who has had a parent link ended; a changed address clears `email_verified_at` by query, not by the model's dirty check.
+- A PARENT's email link confirms nothing by itself: they finish signed in on `/verify-email` (`confirmEmail()`); every other role is confirmed by the click.
 - `/admin` and `/horizon` refuse an officer with no CONFIRMED second factor (outside `local`) and send them to `/settings/security?from=admin`; never Filament's `isRequired` (it stores no `two_factor_confirmed_at`), and a test that opens `/admin` over HTTP uses `->withTwoFactor()`.
 
 ### Marketplace, taxonomy and signup catalogues → [`docs/gotchas/marketplace.md`](docs/gotchas/marketplace.md)

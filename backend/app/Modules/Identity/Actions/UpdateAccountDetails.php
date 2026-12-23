@@ -9,6 +9,7 @@ use App\Modules\Notifications\Actions\DispatchNotification;
 use App\Modules\Notifications\Data\NotificationRequest;
 use App\Modules\Notifications\Support\NotificationType;
 use App\Shared\Actions\Action;
+use Illuminate\Support\Facades\DB;
 
 /**
  * تصحيحُ بياناتِ حسابٍ من لوحةِ المنصّة — بياناتِ الإنسان، لا قراراتِ المنصّةِ عنه.
@@ -64,7 +65,17 @@ class UpdateAccountDetails extends Action
             $editable['email_verified_at'] = null;
         }
 
-        $user->forceFill($editable)->save();
+        DB::transaction(function () use ($user, $editable, $emailChanged): void {
+            // ⛔ Said to the database, not only to the model: a link for the OLD address
+            // opened after `$user` was loaded leaves the in-memory null «unchanged», and
+            // Eloquent would write the new address under the old one's proof. First, so
+            // the row stays locked until the address is written.
+            if ($emailChanged) {
+                User::query()->whereKey($user->getKey())->update(['email_verified_at' => null]);
+            }
+
+            $user->forceFill($editable)->save();
+        });
 
         if ($emailChanged) {
             $this->notify->handle(new NotificationRequest(
