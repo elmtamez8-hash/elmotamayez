@@ -20,6 +20,7 @@ use App\Modules\Learning\Events\CohortTransferDecided;
 use App\Modules\Learning\Events\CohortTransferRequestDropped;
 use App\Modules\Learning\Events\CohortTransferRequested;
 use App\Modules\Learning\Events\EnrollmentCreated;
+use App\Modules\LiveSessions\Events\DeliveryReviewRequested;
 use App\Modules\LiveSessions\Events\PrivateSessionDecided;
 use App\Modules\LiveSessions\Events\PrivateSessionExpired;
 use App\Modules\LiveSessions\Events\PrivateSessionRequested;
@@ -34,6 +35,7 @@ use App\Modules\Notifications\Channels\ChannelRegistry;
 use App\Modules\Notifications\Channels\InAppChannel;
 use App\Modules\Notifications\Channels\WebPushChannel;
 use App\Modules\Notifications\Channels\WhatsAppChannel;
+use App\Modules\Notifications\Listeners\NotifyDeliveryReviewPending;
 use App\Modules\Notifications\Listeners\NotifyImportReady;
 use App\Modules\Notifications\Listeners\NotifyOffboardingStudents;
 use App\Modules\Notifications\Listeners\NotifyOnRewardRedeemed;
@@ -133,6 +135,7 @@ class NotificationsServiceProvider extends Module
 
         Event::listen(EnrollmentCreated::class, NotifyStudentEnrolled::class);
         Event::listen(WorkspaceMemberAdded::class, NotifyOwnerMemberJoined::class);
+        Event::listen(DeliveryReviewRequested::class, NotifyDeliveryReviewPending::class);
 
         /*
         | Spec 013 · FR-033 — the students of a departing teacher, and their

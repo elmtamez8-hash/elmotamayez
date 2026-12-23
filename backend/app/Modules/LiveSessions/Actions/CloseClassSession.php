@@ -10,6 +10,7 @@ use App\Modules\LiveSessions\Enums\AttendanceStatus;
 use App\Modules\LiveSessions\Enums\BookingStatus;
 use App\Modules\LiveSessions\Enums\ClassSessionStatus;
 use App\Modules\LiveSessions\Events\AttendanceConfirmed;
+use App\Modules\LiveSessions\Events\DeliveryReviewRequested;
 use App\Modules\LiveSessions\Events\SessionCompleted;
 use App\Modules\LiveSessions\Events\SessionDelivered;
 use App\Modules\LiveSessions\Jobs\SendSessionReportsJob;
@@ -104,12 +105,19 @@ class CloseClassSession extends Action
         | must not cost a teacher their pay.
         */
         if ($this->needsDeliveryReview($session)) {
-            DB::table('class_sessions')
+            $held = DB::table('class_sessions')
                 ->where('id', $session->getKey())
                 ->whereNull('delivery_review_requested_at')
                 ->update(['delivery_review_requested_at' => now(), 'updated_at' => now()]);
 
-            return $session->refresh();
+            $session->refresh();
+
+            // The winner alone: two workers may close one lesson.
+            if ($held > 0) {
+                DeliveryReviewRequested::dispatch($session);
+            }
+
+            return $session;
         }
 
         /*
