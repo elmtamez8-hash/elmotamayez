@@ -38,7 +38,8 @@ class AttendanceController extends Controller
      * the first hands each student the class roll: names, stay durations, and
      * the reason a teacher changed someone's mark.
      *
-     * So a reader without ATTENDANCE_VIEW gets their own row and nothing else.
+     * So a reader `ClassSessionPolicy::readRegister()` refuses — no ATTENDANCE_VIEW,
+     * or staff outside this course — gets their own row and nothing else.
      * That is ownership rather than permission, which is why it is not a 403:
      * their attendance is theirs, and the register they are not entitled to is
      * simply not there.
@@ -57,7 +58,7 @@ class AttendanceController extends Controller
             ->excludingHost($session)
             ->with('student')
             ->unless(
-                $viewer->can(Permissions::ATTENDANCE_VIEW),
+                $viewer->can('readRegister', $session),
                 fn ($query) => $query->where('student_user_id', $viewer->getKey()),
             )
             ->get();

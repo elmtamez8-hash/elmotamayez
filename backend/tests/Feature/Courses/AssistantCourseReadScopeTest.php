@@ -82,9 +82,9 @@ it('opens a draft inside the scope and refuses the one outside it', function ():
     $this->getJson("/api/v1/courses/{$this->far->uuid}")->assertNotFound();
 });
 
-it('still opens a published course outside the scope — published is public', function (): void {
+it('still opens a published PUBLIC course outside the scope', function (): void {
     confineTo($this->near);
-    $this->far->forceFill(['status' => 'published'])->save();
+    $this->far->forceFill(['status' => 'published', 'visibility' => 'public'])->save();
 
     Sanctum::actingAs($this->assistant);
 

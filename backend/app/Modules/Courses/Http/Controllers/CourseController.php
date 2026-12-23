@@ -13,6 +13,7 @@ use App\Modules\Courses\Actions\ReviewCoursePromoVideo;
 use App\Modules\Courses\Actions\SetCoursePromoVideo;
 use App\Modules\Courses\DTOs\CreateCourseDTO;
 use App\Modules\Courses\Enums\CourseStatus;
+use App\Modules\Courses\Enums\CourseVisibility;
 use App\Modules\Courses\Http\Requests\CreateCourseRequest;
 use App\Modules\Courses\Http\Requests\ReviewPromoVideoRequest;
 use App\Modules\Courses\Http\Requests\UpdateCourseRequest;
@@ -21,8 +22,10 @@ use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Support\SubjectResolver;
 use App\Modules\Marketplace\Models\Subject;
 use App\Modules\Tenancy\Support\Permissions;
+use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\CohortDirectory;
+use App\Shared\Contracts\EnrollmentDirectory;
 use App\Shared\Support\WorkspaceContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -67,7 +70,7 @@ class CourseController extends Controller
         */
         $perPage = min(max($request->integer('per_page', 15), 1), self::PAGE_CEILING);
 
-        [$publishedOnly, $scoped, $teacher] = $this->readerLimits($request, $assistants);
+        [$publishedOnly, $scoped, $teacher, $enrolled] = $this->readerLimits($request, $assistants);
 
         /*
         | ⚠️ A CONFINED READER NEVER SEARCHES THROUGH SCOUT — nor does the owner's
@@ -78,7 +81,7 @@ class CourseController extends Controller
         | after the engine paginated, so the counts would lie. A scope is a
         | handful of courses — the database answers it directly.
         */
-        if ($searchTerm !== '' && $scoped === null && $teacher === null) {
+        if ($searchTerm !== '' && ! $publishedOnly && $scoped === null && $teacher === null) {
             // Scout queries the search engine directly, outside the WorkspaceScope
             // global scope — constrain it or the page is filled with other tenants'
             // hits that then get filtered out during hydration.
@@ -105,17 +108,11 @@ class CourseController extends Controller
             | لا ترى تحميلاً محذوفاً بجوارِ `whenLoaded`» المسجَّلةُ في هذا
             | المستودع. والفرعُ الآخَرُ تحتَه يُحمِّلُها منذُ البداية.
             */
-            if ($publishedOnly) {
-                // `status` is a filterable attribute (config/scout.php), so the
-                // engine drops drafts before they take a result slot.
-                $search->where('status', 'published');
-            }
-
             $courses = $search
                 ->query(fn ($query) => $query->with('subject')->withExists('classSessions'))
                 ->paginate($perPage);
         } else {
-            $courses = $this->listQuery($publishedOnly, $scoped, $searchTerm, $teacher)
+            $courses = $this->listQuery($publishedOnly, $scoped, $searchTerm, $teacher, $enrolled)
                 ->with('subject')
                 // بُولِيّ واحد، لا فصلٌ دراسيٌّ من الحصصِ يُحمَّلُ ليُعَدَّ لا شيء.
                 ->withExists('classSessions')
@@ -178,10 +175,10 @@ class CourseController extends Controller
     {
         $this->authorize('viewAny', Course::class);
 
-        [$publishedOnly, $scoped] = $this->readerLimits($request, $assistants);
+        [$publishedOnly, $scoped, , $enrolled] = $this->readerLimits($request, $assistants);
 
         return response()->json([
-            'data' => $this->listQuery($publishedOnly, $scoped, '')
+            'data' => $this->listQuery($publishedOnly, $scoped, '', null, $enrolled)
                 // `isFree()` reads `is_free_enrollment` alone.
                 ->select(['id', 'uuid', 'title', 'status', 'is_free_enrollment'])
                 ->limit(self::PAGE_CEILING)
@@ -200,7 +197,7 @@ class CourseController extends Controller
      * Who may see which rows of the course list — shared by `index()` and
      * `options()`, so the two can never disagree.
      *
-     * @return array{0: bool, 1: list<int>|null, 2: string|null}
+     * @return array{0: bool, 1: list<int>|null, 2: string|null, 3: list<int>|null}
      */
     private function readerLimits(Request $request, AssistantScopeDirectory $assistants): array
     {
@@ -232,7 +229,17 @@ class CourseController extends Controller
             ? $teacher
             : null;
 
-        return [$publishedOnly, $scoped, $teacher];
+        // Whoever is not staff here reads a private course only when enrolled in
+        // it, as `CoursePolicy::view()` answers (owner decision 2026-12-23).
+        // `null` is «staff»: no such limit.
+        $enrolled = ! $publishedOnly || ($contextId !== null && $user->workspaces()
+            ->wherePivot('role', '!=', Roles::STUDENT)
+            ->where('workspaces.id', $contextId)
+            ->exists())
+            ? null
+            : app(EnrollmentDirectory::class)->activeCourseIdsFor($user);
+
+        return [$publishedOnly, $scoped, $teacher, $enrolled];
     }
 
     /**
@@ -240,9 +247,10 @@ class CourseController extends Controller
      * alone).
      *
      * @param  list<int>|null  $scoped
+     * @param  list<int>|null  $enrolled
      * @return Builder<Course>
      */
-    private function listQuery(bool $publishedOnly, ?array $scoped, string $searchTerm, ?string $teacher = null): Builder
+    private function listQuery(bool $publishedOnly, ?array $scoped, string $searchTerm, ?string $teacher, ?array $enrolled): Builder
     {
         return Course::query()
             ->when($teacher === 'none', fn ($query) => $query->whereNull('teacher_user_id'))
@@ -250,7 +258,11 @@ class CourseController extends Controller
                 'teacher_user_id',
                 User::query()->where('uuid', $teacher)->select('id'),
             ))
-            ->when($publishedOnly, fn ($query) => $query->where('status', 'published'))
+            ->when($publishedOnly, fn ($query) => $query
+                ->where('status', 'published')
+                ->when($enrolled !== null, fn ($open) => $open->where(fn ($own) => $own
+                    ->where('visibility', CourseVisibility::Public->value)
+                    ->orWhereIn('id', $enrolled ?? []))))
             ->when($scoped !== null, fn ($query) => $query->whereIn('id', $scoped ?? []))
             ->when(
                 $searchTerm !== '',

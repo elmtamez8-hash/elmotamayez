@@ -42,18 +42,18 @@ beforeEach(function (): void {
     [$this->workspace, $this->teacher] = $this->createWorkspaceWithOwner(['name' => 'أكاديمية الفيزياء']);
 
     $this->enrolled = courseWithRate((int) $this->workspace->getKey(), 5000);
-    $this->enrolled->forceFill(['title' => 'الفيزياء 3'])->save();
+    $this->enrolled->forceFill(['visibility' => 'public', 'title' => 'الفيزياء 3'])->save();
 
     // Same teacher, no enrolment — reachable only through `isPartyTo`'s SECOND
     // arm, and therefore invisible to any picker built from `/enrollments`.
     $this->sibling = courseWithRate((int) $this->workspace->getKey(), 5000);
-    $this->sibling->forceFill(['title' => 'الكيمياء 1'])->save();
+    $this->sibling->forceFill(['visibility' => 'public', 'title' => 'الكيمياء 1'])->save();
 
     $this->draft = courseWithRate((int) $this->workspace->getKey(), 5000);
     $this->draft->forceFill(['status' => 'draft', 'title' => 'مسودّة'])->save();
 
     $this->foreign = courseWithRate((int) $this->elsewhere->getKey(), 5000);
-    $this->foreign->forceFill(['title' => 'كورس غريب'])->save();
+    $this->foreign->forceFill(['visibility' => 'public', 'title' => 'كورس غريب'])->save();
 
     $this->child = User::factory()->create([
         'last_workspace_id' => null,

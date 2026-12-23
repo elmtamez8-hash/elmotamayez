@@ -101,7 +101,6 @@ const POLICY_SCOPE_ALLOWLIST = [
     'CataloguePolicy::view',
     'CertificateDesignPolicy::delete',
     'CertificateDesignPolicy::update',
-    'ClassSessionPolicy::readDetails',
     'CohortTransferRequestPolicy::withdraw',
     'ConceptPolicy::update',
     'ConceptPolicy::view',
@@ -213,5 +212,5 @@ it('pins the allowlist so it only shrinks', function (): void {
     $stale = array_diff(POLICY_SCOPE_ALLOWLIST, array_keys(policyRowMethods()));
 
     expect($stale)->toBe([])
-        ->and(count(POLICY_SCOPE_ALLOWLIST))->toBe(111);
+        ->and(count(POLICY_SCOPE_ALLOWLIST))->toBe(110);
 });

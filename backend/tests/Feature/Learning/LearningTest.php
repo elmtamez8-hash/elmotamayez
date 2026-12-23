@@ -19,6 +19,7 @@ function createCourseWithLessons(int $workspaceId, int $lessonCount = 3, bool $s
     $course = Course::factory()->create([
         'workspace_id' => $workspaceId,
         'status' => 'published',
+        'visibility' => 'public',
         'is_sequential' => $sequential,
         /*
         | ⚠️ FREE, EXPLICITLY — AND THE FACTORY DOES NOT SAY SO. Its default is
