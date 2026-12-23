@@ -37,6 +37,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonInterface|null $recording_watched_at
  * @property CarbonInterface|null $made_up_at when the recording or the file lifted an absence (spec 042)
  * @property CarbonInterface|null $removed_at
+ * @property CarbonInterface|null $broadcast_seen_at the provider itself saw this HOST in the room; not fillable
  * @property CarbonInterface|null $mic_locked_at the host muted this student (`RoomMediaRights`)
  * @property CarbonInterface|null $mic_allowed_at the host let this student speak while the room is locked
  * @property CarbonInterface|null $screen_share_allowed_at the host let this student share a screen
@@ -106,6 +107,7 @@ class Attendance extends BaseModel
             'overridden_at' => 'datetime',
             'confirmed_at' => 'datetime',
             'removed_at' => 'datetime',
+            'broadcast_seen_at' => 'datetime',
             'mic_locked_at' => 'datetime',
             'mic_allowed_at' => 'datetime',
             'screen_share_allowed_at' => 'datetime',

@@ -18,6 +18,7 @@ use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\LiveSessions\Models\SessionRescheduleRequest;
 use App\Modules\LiveSessions\Support\AttendanceLadder;
+use App\Modules\LiveSessions\Support\BroadcastProviderResolver;
 use App\Modules\LiveSessions\Support\SchedulableTeachers;
 use App\Modules\LiveSessions\Support\SessionSettings;
 use App\Modules\Tenancy\Support\Roles;
@@ -25,6 +26,7 @@ use App\Shared\Actions\Action;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\SessionCreditHolds;
 use App\Shared\Contracts\SubscriptionDirectory;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -60,6 +62,7 @@ class CloseClassSession extends Action
         private readonly SessionCreditHolds $holds,
         private readonly AssistantScopeDirectory $assistants,
         private readonly SchedulableTeachers $calendars,
+        private readonly BroadcastProviderResolver $providers,
     ) {}
 
     public function handle(ClassSession $session): ClassSession
@@ -84,7 +87,30 @@ class CloseClassSession extends Action
             return $session;
         }
 
+        // Ended, and waiting for `DecideDeliveryReview` — which calls back here.
+        if ($session->awaitsDeliveryReview()) {
+            return $session;
+        }
+
         $this->closeRoom->handle($session);
+
+        /*
+        | ⛔ HELD BEFORE THE VERDICT, NEVER AFTER IT (owner decision 2026-12-23).
+        | The beats say it was taught and the provider never saw the host. The
+        | register, the charge, the pay, the report and the recording all hang
+        | off the ONE transition below, so a held lesson simply has not made it
+        | yet: the decision runs this Action once more and nothing is judged
+        | twice. It is never refused automatically — an outage at the provider
+        | must not cost a teacher their pay.
+        */
+        if ($this->needsDeliveryReview($session)) {
+            DB::table('class_sessions')
+                ->where('id', $session->getKey())
+                ->whereNull('delivery_review_requested_at')
+                ->update(['delivery_review_requested_at' => now(), 'updated_at' => now()]);
+
+            return $session->refresh();
+        }
 
         /*
         | ٠٣٥ · T027 — THE STATE TRANSITION IS A CONDITIONAL UPDATE, and only the
@@ -456,14 +482,42 @@ class CloseClassSession extends Action
      */
     private function wasDelivered(ClassSession $session): bool
     {
-        if ($session->status === ClassSessionStatus::Cancelled) {
+        // The platform looked at this one and said it was not taught.
+        if ($session->delivery_review_accepted === false) {
             return false;
+        }
+
+        return $this->hostRowsThatTaught($session)->isNotEmpty();
+    }
+
+    /** Taught by its own beats, in a room the provider never saw a host enter. */
+    private function needsDeliveryReview(ClassSession $session): bool
+    {
+        if ($session->delivery_review_decided_at !== null || $session->broadcast_provider === null) {
+            return false;
+        }
+
+        if (! $this->providers->for($session)->capabilities()->liveMedia) {
+            return false;
+        }
+
+        $taught = $this->hostRowsThatTaught($session);
+
+        return $taught->isNotEmpty()
+            && $taught->every(fn (Attendance $row): bool => $row->broadcast_seen_at === null);
+    }
+
+    /** @return Collection<int, Attendance> the hosts who stayed long enough */
+    private function hostRowsThatTaught(ClassSession $session): Collection
+    {
+        if ($session->status === ClassSessionStatus::Cancelled) {
+            return new Collection;
         }
 
         $teacherUserId = $session->teacherProfile?->user_id;
 
         if ($teacherUserId === null) {
-            return false;
+            return new Collection;
         }
 
         /*
@@ -503,13 +557,12 @@ class CloseClassSession extends Action
             ->pluck('student_user_id')
             ->all();
 
-        $longestStay = $session->attendances()
+        return $session->attendances()
             ->whereIn('student_user_id', $hostIds)
             ->whereNotIn('student_user_id', $seatHolderIds)
             ->whereNotNull('first_joined_at')
-            ->max('stay_seconds');
-
-        return $longestStay !== null && $this->ladder->teacherStayed($session, (int) $longestStay);
+            ->get()
+            ->filter(fn (Attendance $row): bool => $this->ladder->teacherStayed($session, $row->stay_seconds));
     }
 
     /**

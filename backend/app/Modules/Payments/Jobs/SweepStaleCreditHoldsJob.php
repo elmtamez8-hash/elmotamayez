@@ -81,6 +81,10 @@ class SweepStaleCreditHoldsJob implements ShouldQueue
             ->join('class_sessions', 'class_sessions.id', '=', 'credit_holds.class_session_id')
             ->whereNull('credit_holds.settled_at')
             ->where('class_sessions.ends_at', '<', now()->subHours(self::GRACE_HOURS))
+            // A lesson the platform has not decided on yet may still charge.
+            ->where(fn ($query) => $query
+                ->whereNull('class_sessions.delivery_review_requested_at')
+                ->orWhereNotNull('class_sessions.delivery_review_decided_at'))
             ->distinct()
             ->limit(self::MAX_SESSIONS)
             ->pluck('credit_holds.class_session_id');

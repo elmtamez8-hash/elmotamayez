@@ -566,6 +566,29 @@ final class LiveKitBroadcastProvider implements BroadcastProviderInterface
         }
     }
 
+    public function isInRoom(ClassSession $session, User $user): bool
+    {
+        try {
+            $participants = $this->rooms()->listParticipants($this->roomName($session))->getParticipants();
+        } catch (TwirpError $e) {
+            if ($e->getErrorCode() === ErrorCode::NotFound) {
+                return false;
+            }
+
+            throw $this->translate($e);
+        }
+
+        foreach ($participants as $participant) {
+            if ($participant instanceof ParticipantInfo
+                && $participant->getKind() === Kind::STANDARD
+                && (string) $participant->getIdentity() === (string) $user->uuid) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function closeRoom(ClassSession $session): void
     {
         try {

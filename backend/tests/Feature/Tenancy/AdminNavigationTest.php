@@ -15,6 +15,7 @@ use App\Modules\Courses\Filament\Pages\ReviewPromoVideos;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Gamification\Filament\Resources\RedemptionResource;
 use App\Modules\Gamification\Models\Redemption;
+use App\Modules\LiveSessions\Filament\Pages\ReviewUnprovenSessions;
 use App\Modules\Marketplace\Filament\Resources\TeacherApplicationResource;
 use App\Modules\Marketplace\Models\TeacherApplication;
 use App\Modules\Payments\Enums\OrderKind;
@@ -215,7 +216,7 @@ it('names every group through the constants, never as a string that can drift', 
 it('keeps the decision queues in «ينتظر قرارك» and nowhere else', function (): void {
     $queues = [OrderResource::class, GrantCreditSubscription::class, TeacherApplicationResource::class,
         ReviewRateRequests::class, ReviewPlanChanges::class, ReviewPromoVideos::class,
-        SchoolSuggestionResource::class];
+        SchoolSuggestionResource::class, ReviewUnprovenSessions::class];
 
     $inGroup = array_values(array_filter(
         panelScreens(),
@@ -312,6 +313,7 @@ it('shows the super admin a card per queue, with the badge\'s own numbers, first
             'طلبات الاشتراك' => '1',
             'طلبات المدرّسين' => '1',
             'اعتماد أسعار المدرّسين' => '1',
+            'حصص تنتظر المراجعة' => '0',
             'طلبات تعديل الباقات' => '0',
             'فيديوهات تنتظر المراجعة' => '1',
             // Spec 041 — `schools.manage` is the super admin's alone, so no
@@ -329,6 +331,7 @@ it('shows each officer only the cards for screens they can open', function (stri
     'finance officer' => [Roles::FINANCE_ADMIN, [
         'اعتماد المدفوعات' => '2',
         'طلبات الاشتراك' => '1',
+        'حصص تنتظر المراجعة' => '0',
         'طلبات تعديل الباقات' => '0',
         'مبالغ يجب ردّها' => '1',
     ]],

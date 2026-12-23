@@ -105,6 +105,11 @@ class NullBroadcastProvider implements BroadcastProviderInterface
         throw UnsupportedCapability::for($this->identifier(), 'hostControls');
     }
 
+    public function isInRoom(ClassSession $session, User $user): bool
+    {
+        throw UnsupportedCapability::for($this->identifier(), 'liveMedia');
+    }
+
     public function closeRoom(ClassSession $session): void
     {
         // Nothing to tear down. The refusal to re-enter is enforced by

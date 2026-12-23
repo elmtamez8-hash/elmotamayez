@@ -342,6 +342,10 @@ class AdminPanelProvider extends PanelProvider
             // المجلَّد، وبلا السطرِ تمرُّ `marketplace.promo.review` في كلِّ
             // اختبارٍ لها ولا يصلُ مسؤولُ الامتثالِ فيديو واحداً.
             ->discoverPages(
+                in: app_path('Modules/LiveSessions/Filament/Pages'),
+                for: 'App\Modules\LiveSessions\Filament\Pages',
+            )
+            ->discoverPages(
                 in: app_path('Modules/Courses/Filament/Pages'),
                 for: 'App\Modules\Courses\Filament\Pages',
             )

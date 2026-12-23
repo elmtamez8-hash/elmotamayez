@@ -182,6 +182,7 @@ _Read before touching `Modules/Assessments/`, exams, the question bank, practice
 _Read before touching `Modules/LiveSessions/`, LiveKit, join tickets, the room UI, attendance._
 
 - Attendance never passes through the broadcast provider.
+- A lesson whose host the provider never SAW in the room is HELD before it closes (`delivery_review_requested_at`, status stays `live`) and `DecideDeliveryReview` finishes it through `CloseClassSession` — nothing is charged, paid, reported or ingested while it waits, and it is never refused automatically.
 - Seats are claimed by an atomic conditional UPDATE, never `count()` then `insert()` — that is the definition of the race — and never `lockForUpdate()`, which is a no-op on SQLite, so a test written around it passes locally and proves nothing about the MySQL it will run on.
 - `SessionCompleted` is not `SessionDelivered`.
 - The model is `ClassSession`, never `Session`.
