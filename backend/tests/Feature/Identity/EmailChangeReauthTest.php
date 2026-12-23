@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Modules\Identity\Actions\UpdateAccountDetails;
 use App\Modules\Notifications\Models\Notification;
 use App\Modules\Notifications\Support\NotificationType;
 use Laravel\Sanctum\Sanctum;
@@ -99,4 +100,19 @@ it('treats a change of case as no change', function (): void {
 
     expect($user->fresh()->email_verified_at)->not->toBeNull()
         ->and(securityAlertsFor($user))->toBe(0);
+});
+
+/*
+| ⛔ Security scan 2026-12-22 (F33). The OLD address's link opened after this
+| request loaded the account: `email_verified_at` was already null in memory, so
+| Eloquent wrote the new address alone and left the old one's proof standing on it.
+*/
+it('drops a confirmation that landed after the account was loaded', function (): void {
+    $user = User::factory()->unverified()->create();
+    User::query()->findOrFail($user->getKey())->markEmailAsVerified();
+
+    app(UpdateAccountDetails::class)->handle($user, ['email' => 'new-address@example.test']);
+
+    expect($user->fresh()?->email)->toBe('new-address@example.test')
+        ->and($user->fresh()?->email_verified_at)->toBeNull();
 });

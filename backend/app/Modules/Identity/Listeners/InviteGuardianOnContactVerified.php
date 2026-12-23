@@ -7,6 +7,7 @@ namespace App\Modules\Identity\Listeners;
 use App\Models\User;
 use App\Modules\Identity\Models\ParentStudentRelation;
 use App\Modules\Identity\Models\StudentProfile;
+use App\Modules\Identity\Support\GuardianContactResolver;
 use App\Modules\Identity\Support\GuardianInvitation;
 use App\Modules\Identity\Support\PlatformRole;
 use App\Modules\Notifications\Events\ContactVerified;
@@ -83,7 +84,15 @@ class InviteGuardianOnContactVerified implements ShouldQueueAfterCommit
                 continue;
             }
 
-            if (ParentStudentRelation::hasLiveParent($student)) {
+            // The query's collation also matches a look-alike address.
+            if (! GuardianContactResolver::sameContact($profile->guardian_contact, $contact)) {
+                continue;
+            }
+
+            // ⛔ The stored contact outlives the link, so a removed parent who confirms
+            // the address again (or opens a second account on it) must not be invited as
+            // if the child had asked. Asking anew by hand (`LinkGuardian`) stays open.
+            if (ParentStudentRelation::hasLiveParent($student) || ParentStudentRelation::hadParentRevoked($student)) {
                 continue;
             }
 

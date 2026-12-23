@@ -227,6 +227,16 @@ class ParentStudentRelation extends BaseModel
             ->exists();
     }
 
+    /** Has a parent link of theirs ever been ended? Then no link is offered on their behalf again. */
+    public static function hadParentRevoked(User $student): bool
+    {
+        return self::query()
+            ->forStudent($student)
+            ->where('relation_type', RelationType::Parent->value)
+            ->where('status', RelationStatus::Revoked->value)
+            ->exists();
+    }
+
     /** @return BelongsTo<User, $this> */
     public function guardian(): BelongsTo
     {
