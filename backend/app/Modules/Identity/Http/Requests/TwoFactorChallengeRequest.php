@@ -20,7 +20,7 @@ class TwoFactorChallengeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'challenge' => ['required', 'string', 'max:64'],
+            'challenge' => ['required', 'uuid'],
             // One or the other, never neither: `required_without` on both keeps
             // an empty body from reaching the verifier as two nulls.
             'code' => ['required_without:recovery_code', 'nullable', 'string', 'max:16'],

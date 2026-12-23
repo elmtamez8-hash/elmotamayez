@@ -121,6 +121,7 @@ _Read before touching `Modules/Identity/`, auth, two-factor, devices, auth sessi
 
 - The device limit counts devices, not sessions.
 - A correct password on a two-factor account issues no token at all.
+- A cache key built from a string the caller sends never shares a namespace with another key — `2fa:challenge:<uuid>:failures` read as a challenge named an account by its failure COUNT.
 - `2fa.required` is applied route by route, never to a group.
 - The notification bell is the session heartbeat.
 - `users` carries what every account has; anything true of one role gets its own table.
@@ -269,6 +270,7 @@ _Read before touching `Modules/Billing/`, `Modules/Payments/`, credits, withhold
 - The entry is written BEFORE the lots are drawn and before the balance moves.
 - A valid signature is not a check on the amount, and the two get conflated the moment one class does both.
 - A provider with no gateway accepts no notification at all.
+- A refused webhook is recorded as its size and hash, never its body; 413 above 64 KB, and `PruneRefusedCallbacksJob` deletes `rejected_signature` rows alone after a week.
 - One capture per order is a UNIQUE COLUMN, not a partial index.
 - The callback's idempotency key is TWO columns, `(provider, external_id)`.
 - `(int) null` IS `0`, AND ON A SUBSCRIPTION'S DURATION THAT IS A PLAN THAT EXPIRES THE INSTANT IT IS ACTIVATED — SO THE GUARD BELONGS AT THE BRANCH, NEVER AT THE DTO.
