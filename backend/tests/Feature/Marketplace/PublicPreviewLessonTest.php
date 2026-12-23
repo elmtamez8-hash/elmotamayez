@@ -6,7 +6,10 @@ use App\Modules\Courses\Enums\ContentStatus;
 use App\Modules\Courses\Models\Chapter;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Models\Lesson;
+use App\Modules\Courses\Models\LessonCohortScope;
 use App\Modules\Courses\Models\Section;
+use App\Modules\Learning\Models\Cohort;
+use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Modules\Tenancy\Models\Workspace;
 use App\Shared\Support\WorkspaceContext;
@@ -298,3 +301,41 @@ it('lists nothing for a marked trial a guest cannot watch now', function (): voi
 
     expect(teacherTrials($course))->toBe([]);
 });
+
+it('keeps an open embed narrowed to a group, or tied to a session, from every visitor', function (string $how): void {
+    [$course, $lesson, $workspace] = previewFixture();
+
+    $this->asGuest();
+    $url = "/api/v1/marketplace/courses/{$course->uuid}/lessons/{$lesson->uuid}";
+    $page = "/api/v1/marketplace/courses/{$course->uuid}";
+
+    // Open first, so the refusal below is the narrowing and nothing else.
+    $this->getJson($url)->assertOk();
+    expect($this->getJson($page)->assertOk()->getContent())->toContain((string) $lesson->uuid);
+
+    app(WorkspaceContext::class)->forWorkspace($workspace, function () use ($how, $course, $lesson, $workspace): void {
+        if ($how === 'group') {
+            LessonCohortScope::create([
+                'workspace_id' => $workspace->getKey(),
+                'lesson_id' => $lesson->getKey(),
+                'cohort_id' => Cohort::factory()->create([
+                    'workspace_id' => $workspace->getKey(),
+                    'course_id' => $course->getKey(),
+                    'created_by' => $course->created_by,
+                ])->getKey(),
+            ]);
+
+            return;
+        }
+
+        $lesson->forceFill(['release_session_id' => ClassSession::factory()->create([
+            'workspace_id' => $workspace->getKey(),
+            'course_id' => $course->getKey(),
+            'teacher_profile_id' => TeacherProfile::query()->where('user_id', $course->created_by)->value('id'),
+        ])->getKey()])->save();
+    });
+
+    $this->getJson($url)->assertNotFound();
+    // And the course page builds no link to a door that refuses.
+    expect($this->getJson($page)->assertOk()->getContent())->not->toContain((string) $lesson->uuid);
+})->with(['group', 'session']);

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Payments\Support\CourseParticipation;
 use App\Shared\Actions\Action;
+use App\Shared\Contracts\EnrollmentDirectory;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 /**
@@ -42,7 +43,10 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
  */
 class ListPurchasableCourses extends Action
 {
-    public function __construct(private readonly CourseParticipation $participation) {}
+    public function __construct(
+        private readonly CourseParticipation $participation,
+        private readonly EnrollmentDirectory $enrollments,
+    ) {}
 
     /**
      * @return LengthAwarePaginator<int, Course>
@@ -51,6 +55,11 @@ class ListPurchasableCourses extends Action
     {
         return $this->participation->coursesOpenTo($student, $payer)
             ->where('status', 'published')
+            // A private course is named only to somebody already in it (owner
+            // decision 2026-12-23) — studying with its teacher is not enough.
+            ->where(fn ($query) => $query
+                ->where('visibility', 'public')
+                ->orWhereIn('id', $this->enrollments->activeCourseIdsFor($student)))
             /*
             | The academy's name is what the student knows the teacher by, and it
             | is the only way two courses called «الفيزياء ٣» tell each other

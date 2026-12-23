@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\Courses\Policies;
 
 use App\Models\User;
+use App\Modules\Courses\Enums\CourseVisibility;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Modules\Tenancy\Support\Roles;
 use App\Policies\BasePolicy;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Contracts\EnrollmentDirectory;
 use App\Shared\Support\StaffScope;
 use App\Shared\Support\WorkspaceContext;
 use Illuminate\Auth\Access\Response;
@@ -42,10 +44,18 @@ class CoursePolicy extends BasePolicy
     | The workspace is a question about drafts, not about the published: the
     | draft branch below stays behind the check, and since 2026-09-26 it asks
     | COURSES_UPDATE or the author, never COURSES_VIEW (a student holds that).
+    |
+    | ⛔ AND «PUBLISHED» IS OPEN TO EVERYBODY ONLY WHEN THE COURSE IS PUBLIC
+    | (owner decision 2026-12-23). A private or hidden course is read by whoever
+    | is enrolled in it and by its own staff — the branch below, the one a draft
+    | takes. `EnrollmentController::enroll()` authorises on this ability, so it is
+    | also what keeps a stranger from enrolling themselves in a private free one.
     */
     public function view(User $user, Course $course): Response
     {
-        if ($course->isPublished()) {
+        if ($course->isPublished()
+            && ($course->visibility === CourseVisibility::Public->value
+                || app(EnrollmentDirectory::class)->hasActiveEnrollment($user, (int) $course->getKey()))) {
             return Response::allow();
         }
 

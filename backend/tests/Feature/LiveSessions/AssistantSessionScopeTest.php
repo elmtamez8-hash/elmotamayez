@@ -8,6 +8,7 @@ use App\Modules\Community\Models\AssistantScope;
 use App\Modules\Courses\Models\Course;
 use App\Modules\LiveSessions\Actions\BookSeat;
 use App\Modules\LiveSessions\Contracts\BroadcastProviderInterface;
+use App\Modules\LiveSessions\Models\Attendance;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\FreezePeriod;
 use App\Modules\LiveSessions\Models\PrivateSessionRequest;
@@ -345,4 +346,68 @@ it('still reads the academy teachers for the calendar filter when confined', fun
     $this->assistant->unsetRelation('permissions');
 
     $this->getJson('/api/v1/manage/teachers')->assertForbidden();
+});
+
+it('gives staff outside a session\'s course a student\'s reading of it, whatever they are enrolled in', function (): void {
+    $student = User::factory()->create();
+    $colleague = $this->addWorkspaceMember($this->workspace, Roles::TEACHER);
+
+    foreach ([$this->nearSession, $this->farSession] as $session) {
+        // The register is of seat holders: without one it is empty for everybody.
+        SessionBooking::factory()->create([
+            'workspace_id' => $this->workspace->getKey(),
+            'class_session_id' => $session->getKey(),
+            'student_user_id' => $student->getKey(),
+        ]);
+        Attendance::query()->create([
+            'workspace_id' => $this->workspace->getKey(),
+            'class_session_id' => $session->getKey(),
+            'student_user_id' => $student->getKey(),
+            'status' => 'present',
+            'auto_status' => 'present',
+            'source' => 'automatic',
+            'stay_seconds' => 3400,
+        ]);
+    }
+
+    confineSessionAssistantTo($this->near);
+
+    // Enrolled in a THIRD course here: enough for `view`, and for nothing more.
+    $elsewhere = Course::factory()->published()->create(['workspace_id' => $this->workspace->getKey()]);
+    foreach ([$this->assistant, $colleague] as $staff) {
+        $this->createEnrollment($this->workspace, $elsewhere, $staff);
+        $this->setCurrentWorkspace($this->workspace, $staff);
+        Sanctum::actingAs($staff);
+        app()->forgetScopedInstances();
+
+        $this->getJson("/api/v1/class-sessions/{$this->farSession->uuid}")->assertForbidden();
+        expect($this->getJson("/api/v1/class-sessions/{$this->farSession->uuid}/attendance")->assertOk()->json('data'))->toBe([]);
+    }
+
+    // The assistant's own course, and the owner everywhere: the whole register.
+    $this->setCurrentWorkspace($this->workspace, $this->assistant);
+    Sanctum::actingAs($this->assistant);
+    app()->forgetScopedInstances();
+    $this->getJson("/api/v1/class-sessions/{$this->nearSession->uuid}")->assertOk();
+    expect($this->getJson("/api/v1/class-sessions/{$this->nearSession->uuid}/attendance")->assertOk()->json('data'))->toHaveCount(1);
+
+    $this->setCurrentWorkspace($this->workspace, $this->owner);
+    Sanctum::actingAs($this->owner);
+    app()->forgetScopedInstances();
+    $this->getJson("/api/v1/class-sessions/{$this->farSession->uuid}")->assertOk();
+    expect($this->getJson("/api/v1/class-sessions/{$this->farSession->uuid}/attendance")->assertOk()->json('data'))->toHaveCount(1);
+});
+
+it('refuses a student member the details of a session outside their own courses', function (): void {
+    $member = $this->addWorkspaceMember($this->workspace, Roles::STUDENT);
+    $this->createEnrollment($this->workspace, $this->near, $member);
+
+    $this->setCurrentWorkspace($this->workspace, $member);
+    Sanctum::actingAs($member);
+
+    $this->getJson("/api/v1/class-sessions/{$this->farSession->uuid}")->assertForbidden();
+
+    // One of their own course, on the course and not on a group they are not in.
+    $this->nearSession->forceFill(['cohort_id' => null])->save();
+    $this->getJson("/api/v1/class-sessions/{$this->nearSession->uuid}")->assertOk();
 });
