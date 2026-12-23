@@ -47,6 +47,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property CarbonInterface|null $seats_frozen_at
  * @property CarbonInterface|null $room_opened_at
  * @property CarbonInterface|null $room_closed_at
+ * @property CarbonInterface|null $delivery_review_requested_at
+ * @property CarbonInterface|null $delivery_review_decided_at
+ * @property bool|null $delivery_review_accepted
  * @property CarbonInterface|null $mics_locked_at «اكتم الجميع» — every student ticket carries no microphone while set
  * @property CarbonInterface|null $recording_attempted_at
  * @property int|null $attended_seats ٠٣٥ — for DISPLAY (FR-015أ)
@@ -132,6 +135,10 @@ class ClassSession extends BaseModel
             // Not fillable: the FIRST publication, stamped once (spec 042).
             'recording_published_at' => 'datetime',
             'delivered_at' => 'datetime',
+            // Not fillable: they decide whether a lesson is charged and paid.
+            'delivery_review_requested_at' => 'datetime',
+            'delivery_review_decided_at' => 'datetime',
+            'delivery_review_accepted' => 'boolean',
             'cancelled_at' => 'datetime',
             // Not fillable: written by `CancelClassSession`'s claim alone, and it
             // decides whether a cancellation counts against the teacher's public
@@ -309,6 +316,21 @@ class ClassSession extends BaseModel
             ->where('student_user_id', $user->getKey())
             ->whereIn('status', [BookingStatus::Booked, BookingStatus::CancelledLate])
             ->exists();
+    }
+
+    /** Ended, and held until the platform says whether it was taught. */
+    public function awaitsDeliveryReview(): bool
+    {
+        return $this->delivery_review_requested_at !== null && $this->delivery_review_decided_at === null;
+    }
+
+    /**
+     * @param  Builder<ClassSession>  $query
+     * @return Builder<ClassSession>
+     */
+    public function scopeAwaitingDeliveryReview(Builder $query): Builder
+    {
+        return $query->whereNotNull('delivery_review_requested_at')->whereNull('delivery_review_decided_at');
     }
 
     public function seatsAvailable(): int

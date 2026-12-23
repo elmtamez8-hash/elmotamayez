@@ -13,6 +13,7 @@ use App\Modules\LiveSessions\Data\RecordingArtifact;
 use App\Modules\LiveSessions\Data\RoomHandle;
 use App\Modules\LiveSessions\Enums\HostAction;
 use App\Modules\LiveSessions\Enums\ParticipantRole;
+use App\Modules\LiveSessions\Exceptions\BroadcastProviderUnavailable;
 use App\Modules\LiveSessions\Models\ClassSession;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -207,6 +208,18 @@ class FakeBroadcastProvider implements BroadcastProviderInterface
             array_keys($rights),
             fn (string $identity): bool => in_array($identity, $this->roomIdentities, true),
         ));
+    }
+
+    /** Whether whoever is asked about is connected; null is an outage. */
+    public ?bool $inRoom = true;
+
+    public int $inRoomAsked = 0;
+
+    public function isInRoom(ClassSession $session, User $user): bool
+    {
+        $this->inRoomAsked++;
+
+        return $this->inRoom ?? throw new BroadcastProviderUnavailable('خدمة البث لا تستجيب.');
     }
 
     public function closeRoom(ClassSession $session): void

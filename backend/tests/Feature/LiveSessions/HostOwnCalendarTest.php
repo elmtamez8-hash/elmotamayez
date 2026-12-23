@@ -10,6 +10,7 @@ use App\Modules\LiveSessions\Actions\OpenBroadcastRoom;
 use App\Modules\LiveSessions\Actions\RecordPresencePing;
 use App\Modules\LiveSessions\Contracts\BroadcastProviderInterface;
 use App\Modules\LiveSessions\Models\Attendance;
+use App\Modules\Tenancy\Support\Permissions;
 use App\Modules\Tenancy\Support\Roles;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
@@ -76,6 +77,8 @@ function taughtAlone(object $test, $host): void
 it('counts the hour delivered when the teacher\'s own assistant teaches it alone', function (): void {
     $assistant = $this->addWorkspaceMember($this->workspace, Roles::ASSISTANT_TEACHER);
     $this->appointAssistant($assistant, $this->teacher);
+    // The room's door lets an assistant host only with this permission.
+    $assistant->givePermissionTo(Permissions::SESSIONS_HOST);
 
     taughtAlone($this, $assistant);
 

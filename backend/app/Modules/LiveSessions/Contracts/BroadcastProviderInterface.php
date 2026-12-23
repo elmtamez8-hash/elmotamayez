@@ -129,6 +129,15 @@ interface BroadcastProviderInterface
      */
     public function applyPublishRights(ClassSession $session, array $rights): array;
 
+    /**
+     * Whether this person is connected to the room RIGHT NOW, in the provider's
+     * own words. A room that does not exist yet is «no», not an outage.
+     *
+     * @throws UnsupportedCapability when the provider carries no live media
+     * @throws BroadcastProviderUnavailable when the provider cannot be reached
+     */
+    public function isInRoom(ClassSession $session, User $user): bool;
+
     /** Closes the room. Afterwards no earlier ticket opens it (FR-015). Idempotent. */
     public function closeRoom(ClassSession $session): void;
 
