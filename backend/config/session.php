@@ -73,7 +73,10 @@ return [
     |
     */
 
-    'connection' => env('SESSION_CONNECTION'),
+    // Redis sessions live on their own server (`database.redis.session`); the database
+    // driver reads this same key as a DATABASE connection, hence the condition.
+    // `?:` because `SESSION_CONNECTION=` left empty would name no connection at all.
+    'connection' => env('SESSION_CONNECTION') ?: (env('SESSION_DRIVER') === 'redis' ? 'session' : null),
 
     /*
     |--------------------------------------------------------------------------

@@ -438,6 +438,8 @@ _Read before touching `docker/`, `scripts/`, Horizon, the scheduler, env and sec
 - A job that fails for good mails `HORIZON_NOTIFICATION_EMAIL` once per class per hour; a server that is DOWN alerts nobody without an external uptime check.
 - The deploy checks out the SHA CI tested, and rollback is `bash scripts/rollback.sh` — images only, never the code or the migrations.
 - `reverb` runs its own `:reverb` tag, moved only when what it reads changed — and that tag must never be pruned; a Meilisearch image bump is a new volume plus `search:rebuild-indexes`, once per tag.
+- nginx stores a body on disk before PHP checks anything: 1m by default, raised per PHP location, 512m on `/api/v1/media/upload/` alone — a `platform_settings` ceiling above its location's number is a silent 413.
+- Web sessions live on `redis-session` (128 MB, evicts); never copy that policy to `redis`, which holds the queue, the limiter counters and the 2FA challenges.
 
 ### Testing (pest, vitest, Playwright) → [`docs/gotchas/testing.md`](docs/gotchas/testing.md)
 _Read before touching writing or debugging any test._
