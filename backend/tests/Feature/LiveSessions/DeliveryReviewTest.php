@@ -17,10 +17,13 @@ use App\Modules\LiveSessions\Jobs\MarkAbsenteesJob;
 use App\Modules\LiveSessions\Models\Attendance;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\Marketplace\Models\TeacherProfile;
+use App\Modules\Notifications\Models\Notification;
+use App\Modules\Notifications\Support\NotificationType;
 use App\Modules\Payments\Jobs\SweepStaleCreditHoldsJob;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Modules\Tenancy\Support\Roles;
 use Carbon\CarbonImmutable;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -263,4 +266,38 @@ it('asks about every kind of host the door admits, and the door refuses the rest
 
     expect($seen($teacher))->not->toBeNull()
         ->and($seen($assistant))->not->toBeNull();
+});
+
+it('tells the officer a lesson is waiting, once, with a link to the queue', function (): void {
+    $this->broadcast->inRoom = false;
+    $this->seed(RolesAndPermissionsSeeder::class);
+    $finance = $this->confirmTwoFactor(makePlatformStaff(Roles::FINANCE_ADMIN));
+
+    $session = teachByBeats();
+    app(CloseClassSession::class)->handle($session->fresh());
+
+    $notices = fn (User $user) => Notification::query()->withoutGlobalScopes()
+        ->where('recipient_user_id', $user->getKey())
+        ->where('type', NotificationType::DeliveryReviewPending->value)
+        ->get();
+
+    expect($notices($finance))->toHaveCount(1)
+        ->and($notices($finance)->first()->body)->toContain($this->course->title)->toContain($this->owner->name)
+        ->and($notices($finance)->first()->action_url)->toBe('/admin/review-unproven-sessions')
+        // An officer holds the queue, so the platform operator is not pinged too.
+        ->and($notices($this->officer))->toHaveCount(0);
+
+    $this->actingAs($finance);
+    expect(ReviewUnprovenSessions::getNavigationBadge())->toBe('1');
+});
+
+it('tells the super admin when no officer holds the queue', function (): void {
+    $this->broadcast->inRoom = null;
+
+    teachByBeats();
+
+    expect(Notification::query()->withoutGlobalScopes()
+        ->where('recipient_user_id', $this->officer->getKey())
+        ->where('type', NotificationType::DeliveryReviewPending->value)
+        ->count())->toBe(1);
 });

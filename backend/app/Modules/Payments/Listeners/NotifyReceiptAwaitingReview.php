@@ -5,17 +5,14 @@ declare(strict_types=1);
 namespace App\Modules\Payments\Listeners;
 
 use App\Filament\Resources\OrderResource;
-use App\Models\User;
 use App\Modules\Notifications\Actions\DispatchNotification;
 use App\Modules\Notifications\Data\NotificationRequest;
 use App\Modules\Notifications\Support\NotificationType;
 use App\Modules\Payments\Events\ReceiptUploaded;
 use App\Modules\Payments\Models\Order;
-use App\Modules\Tenancy\Models\PlatformStaff;
-use App\Modules\Tenancy\Models\Role;
 use App\Modules\Tenancy\Support\Permissions;
+use App\Modules\Tenancy\Support\PlatformStaffDirectory;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
-use Illuminate\Support\Collection;
 
 /**
  * Tells the people who decide a receipt that one is waiting.
@@ -42,7 +39,10 @@ use Illuminate\Support\Collection;
  */
 class NotifyReceiptAwaitingReview implements ShouldQueueAfterCommit
 {
-    public function __construct(private readonly DispatchNotification $dispatch) {}
+    public function __construct(
+        private readonly DispatchNotification $dispatch,
+        private readonly PlatformStaffDirectory $staff,
+    ) {}
 
     public function handle(ReceiptUploaded $event): void
     {
@@ -51,7 +51,11 @@ class NotifyReceiptAwaitingReview implements ShouldQueueAfterCommit
         $payer = $order->user;
         $what = $order->course?->title;
 
-        foreach ($this->deciders($order) as $officer) {
+        $permission = $order->requiresPlatformApproval()
+            ? Permissions::BILLING_PURCHASE_APPROVE
+            : Permissions::PAYMENTS_APPROVE;
+
+        foreach ($this->staff->decidersFor($permission) as $officer) {
             // The officer who uploaded it on the payer's behalf (024 · FR-007)
             // is already looking at it.
             if ($officer->is($event->uploader)) {
@@ -79,35 +83,5 @@ class NotifyReceiptAwaitingReview implements ShouldQueueAfterCommit
                 sourceId: (int) $order->getKey(),
             ));
         }
-    }
-
-    /**
-     * @return Collection<int, User>
-     */
-    private function deciders(Order $order): Collection
-    {
-        $permission = $order->requiresPlatformApproval()
-            ? Permissions::BILLING_PURCHASE_APPROVE
-            : Permissions::PAYMENTS_APPROVE;
-
-        // The teamless roles only: a workspace's own role with the same name
-        // must not lend its members a platform queue (see PlatformStaffDirectory).
-        $roles = Role::query()
-            ->withoutTeamScope()
-            ->whereNull('team_id')
-            ->whereHas('permissions', fn ($query) => $query->where('name', $permission))
-            ->pluck('name');
-
-        $staff = $roles->isEmpty()
-            ? collect()
-            : User::query()
-                ->whereIn('id', PlatformStaff::query()->whereIn('role', $roles)->select('user_id'))
-                ->get();
-
-        if ($staff->isNotEmpty()) {
-            return $staff;
-        }
-
-        return User::query()->where('is_super_admin', true)->get();
     }
 }

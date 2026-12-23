@@ -7,6 +7,7 @@ namespace App\Modules\Tenancy\Support;
 use App\Models\User;
 use App\Modules\Tenancy\Models\PlatformStaff;
 use App\Modules\Tenancy\Models\Role;
+use Illuminate\Support\Collection;
 
 /**
  * What a person may do for the platform, in every workspace at once.
@@ -119,5 +120,34 @@ class PlatformStaffDirectory
         $id = (int) $user->getKey();
 
         unset($this->permissions[$id], $this->roles[$id]);
+    }
+
+    /**
+     * The people a platform queue is waiting on: whoever holds this permission
+     * platform-wide, or the super admins when nobody does — a queue must reach a
+     * human, and pinging the operator beside an officer is how a bell gets
+     * ignored.
+     *
+     * @return Collection<int, User>
+     */
+    public function decidersFor(string $permission): Collection
+    {
+        // The teamless roles only: a workspace's own role with the same name
+        // must not lend its members a platform queue.
+        $roles = Role::query()
+            ->withoutTeamScope()
+            ->whereNull('team_id')
+            ->whereHas('permissions', fn ($query) => $query->where('name', $permission))
+            ->pluck('name');
+
+        $staff = $roles->isEmpty()
+            ? new Collection
+            : User::query()
+                ->whereIn('id', PlatformStaff::query()->whereIn('role', $roles)->select('user_id'))
+                ->get();
+
+        return $staff->isNotEmpty()
+            ? $staff
+            : User::query()->where('is_super_admin', true)->get();
     }
 }
