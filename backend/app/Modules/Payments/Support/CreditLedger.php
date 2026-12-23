@@ -7,12 +7,14 @@ namespace App\Modules\Payments\Support;
 use App\Modules\Payments\Data\CreditMovement;
 use App\Modules\Payments\Enums\BillingMode;
 use App\Modules\Payments\Enums\ConsentDocument;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Enums\ZeroBalanceBehavior;
 use App\Modules\Payments\Exceptions\InsufficientCreditsException;
 use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\CreditLot;
 use App\Modules\Payments\Models\CreditTransaction;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -259,13 +261,16 @@ class CreditLedger
      * next fall to the same depth finds `notified_tier` already there and is
      * announced to nobody.
      */
-    private function reconcileTier(CreditMovement $movement): ?int
+    private function reconcileTier(CreditMovement $movement, CourseCredits $rows): ?int
     {
         $id = $movement->balance->getKey();
 
-        // Read back inside the transaction, so it is our own write we are
-        // ranking — not the value the caller loaded before the movement.
-        $remaining = (int) DB::table('credit_balances')->where('id', $id)->value('remaining_credits');
+        // Read back inside the transaction, so it is our own write we are ranking.
+        // And across the rows this one is spent beside: old credit reaching zero
+        // is not «running low» while the new credit is full (spec 044).
+        $remaining = $rows->ownedFor($rows->rows->first(
+            fn (CreditBalance $row): bool => $row->is($movement->balance),
+        )?->session_type);
 
         $tier = $this->tierFor($remaining, $this->settings->alertThresholds($movement->balance->workspace));
 
@@ -319,6 +324,77 @@ class CreditLedger
             ->update(['negative_since' => null]);
     }
 
+    /** @return Collection<int, CreditBalance> every row this student holds in this course */
+    private function courseRows(CreditBalance $balance, bool $lock = false): Collection
+    {
+        return CreditBalance::query()
+            ->withoutWorkspaceScope()
+            ->where('student_user_id', $balance->student_user_id)
+            ->where('course_id', $balance->course_id)
+            ->orderBy('id')
+            ->when($lock, fn ($query) => $query->lockForUpdate())
+            ->get();
+    }
+
+    /**
+     * Pay a debt on one of the student's rows from free credit on another (044).
+     *
+     * Typed credit pays the old untyped debt, and untyped credit pays a debt of
+     * either type. The two types never pay for each other. Never more than the
+     * debt, never more than what is free, so a debt is reduced and not moved.
+     *
+     * Called by every movement and by a released hold, under the rows' lock.
+     *
+     * @param  CourseCredits  $credits  the rows as they stand now
+     */
+    public function settleOwnDebts(CourseCredits $credits): void
+    {
+        $any = $credits->row(CreditSessionType::Any);
+
+        if ($any === null || $credits->rows->count() < 2) {
+            return;
+        }
+
+        foreach ([CreditSessionType::Individual, CreditSessionType::Group] as $type) {
+            $typed = $credits->row($type);
+
+            if ($typed !== null) {
+                $this->payFrom($typed, $any);
+                $this->payFrom($any, $typed);
+            }
+        }
+    }
+
+    private function payFrom(CreditBalance $payer, CreditBalance $debtor): void
+    {
+        $amount = min(-$debtor->remaining_credits, $payer->remaining_credits - $payer->held_credits);
+
+        if ($amount < 1) {
+            return;
+        }
+
+        // The debtor's own latest entry names this transfer: a debt is never
+        // without one, and each transfer adds another, so the key cannot repeat.
+        $cause = (int) CreditTransaction::query()
+            ->withoutWorkspaceScope()
+            ->where('credit_balance_id', $debtor->getKey())
+            // Locked for the same reason the rows are: the CURRENT value.
+            ->lockForUpdate()
+            ->max('id');
+
+        foreach ([[$payer, -$amount], [$debtor, $amount]] as [$row, $credits]) {
+            $this->post(new CreditMovement(
+                balance: $row,
+                type: CreditTransactionType::Transfer,
+                credits: $credits,
+                sourceType: 'credit_transfer',
+                sourceId: $cause,
+            ));
+
+            $row->remaining_credits += $credits;
+        }
+    }
+
     // ── The write ───────────────────────────────────────────────────────────
 
     /**
@@ -336,6 +412,17 @@ class CreditLedger
     public function post(CreditMovement $movement): ?CreditTransaction
     {
         return DB::transaction(function () use ($movement): ?CreditTransaction {
+            $transfer = $movement->type === CreditTransactionType::Transfer;
+
+            // First, and by id: the debt this movement may settle can sit on another
+            // of the student's rows, so all of them are taken before any is written.
+            // A transfer runs under the lock of the movement that caused it. Read
+            // locked the second time too: a caller that already read something in its
+            // own transaction would be handed the siblings as they were then.
+            if (! $transfer) {
+                $this->courseRows($movement->balance, lock: true);
+            }
+
             $entry = $this->writeEntry($movement);
 
             if ($entry === null) {
@@ -368,9 +455,17 @@ class CreditLedger
             // rather than dispatched. The instance is how the Action learns what
             // to announce AFTER commit, which is the same reason nothing else
             // here dispatches — precedent: WithholdingReader::stamp().
-            $movement->balance->setAttribute('crossed_tier', $this->reconcileTier($movement));
+            $rows = $transfer ? null : new CourseCredits($this->courseRows($movement->balance, lock: true));
+
+            if ($rows !== null) {
+                $movement->balance->setAttribute('crossed_tier', $this->reconcileTier($movement, $rows));
+            }
 
             $this->reconcileNegativeSince($movement);
+
+            if ($rows !== null) {
+                $this->settleOwnDebts($rows);
+            }
 
             return $entry;
         });

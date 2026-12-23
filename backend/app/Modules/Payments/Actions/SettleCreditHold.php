@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\Payments\Actions;
 
+use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\CreditHold;
+use App\Modules\Payments\Support\CourseCredits;
+use App\Modules\Payments\Support\CreditAccounts;
+use App\Modules\Payments\Support\CreditLedger;
 use App\Shared\Actions\Action;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -30,6 +35,11 @@ use Illuminate\Support\Facades\DB;
  */
 class SettleCreditHold extends Action
 {
+    public function __construct(
+        private readonly CreditAccounts $accounts,
+        private readonly CreditLedger $ledger,
+    ) {}
+
     /**
      * Settle every live hold on this session, or only those of the students named.
      *
@@ -51,6 +61,11 @@ class SettleCreditHold extends Action
             // match the predicate that finds them, and a second query would have
             // to re-derive the set from a column it has just overwritten.
             $balanceIds = (clone $claim)->distinct()->pluck('credit_balance_id')->all();
+
+            // The students' rows first, by id, in the order every other writer takes
+            // them — a release that took one row and then asked for the rest would
+            // deadlock against a charge going the other way.
+            $courses = $this->lockCourses($balanceIds);
 
             $settled = $claim->update([
                 'settled_at' => now(),
@@ -82,8 +97,41 @@ class SettleCreditHold extends Action
                     'updated_at' => now(),
                 ]);
 
+            // A seat let go of, or charged nothing, leaves credit free — which pays
+            // what the same student owes in the same course (spec 044).
+            foreach ($courses as [$courseId, $students]) {
+                foreach ($students as $studentId => $credits) {
+                    if ($credits->rows->count() > 1 && $credits->debt() > 0) {
+                        $this->ledger->settleOwnDebts($this->accounts->creditsFor($studentId, $courseId, lock: true));
+                    }
+                }
+            }
+
             return $settled;
         });
+    }
+
+    /**
+     * @param  array<mixed>  $balanceIds
+     * @return list<array{0: int, 1: Collection<int, CourseCredits>}> the course, and
+     *                                                                its students' rows
+     */
+    private function lockCourses(array $balanceIds): array
+    {
+        return array_values(CreditBalance::query()
+            ->withoutWorkspaceScope()
+            ->whereIn('id', $balanceIds)
+            ->get(['id', 'student_user_id', 'course_id'])
+            ->groupBy('course_id')
+            ->map(fn (Collection $rows, int|string $courseId): array => [
+                (int) $courseId,
+                $this->accounts->creditsForMany(
+                    array_values($rows->map(fn (CreditBalance $row): int => (int) $row->student_user_id)->unique()->all()),
+                    (int) $courseId,
+                    lock: true,
+                ),
+            ])
+            ->all());
     }
 
     /** Settle one named hold — the single-seat door. */

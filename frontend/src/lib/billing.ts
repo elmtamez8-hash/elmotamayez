@@ -26,7 +26,8 @@ export type CreditTransactionType =
   | "bonus"
   | "refund"
   | "adjustment"
-  | "expire";
+  | "expire"
+  | "transfer";
 
 export interface CreditBalance {
   uuid: string;
@@ -48,13 +49,15 @@ export interface CreditBalance {
    */
   held_credits: number;
   /**
-   * `remaining_credits − held_credits` — **وهذا** ما يُقارَنُ بثمنِ أيِّ حجزٍ أو
+   * المتاحُ للحجز بأفضلِ النوعَين (`by_type`) — **وهذا** ما يُقارَنُ بثمنِ أيِّ حجزٍ أو
    * فتح.
    *
    * ⚠️ يأتي من الخادمِ ولا يُطرَحُ هنا: تهجئتانِ للطرحِ تختلفانِ عندَ أوّلِ
    * عمودٍ يُضاف، وهذا المستودعُ دفعَ ثمنَ ذلكَ في `credits_needed` نفسِه.
    */
   available_credits: number;
+  /** What a one-to-one booking and a group booking may each use (spec 044). */
+  by_type: { individual: number; group: number };
   /** How far below zero this balance may go. Zero in prepaid mode. */
   credit_limit_credits: number;
   /** Derived server-side from the balance, the limit, the mode and exam mode. */

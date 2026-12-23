@@ -29,6 +29,12 @@ enum CreditTransactionType: string
     /** Built and wired from day one, switched off by default — see Q-5. */
     case Expire = 'expire';
 
+    /**
+     * Spec 044 — credit moved between one student's own rows in one course, to
+     * pay a debt left on one of them. Always a pair that sums to zero.
+     */
+    case Transfer = 'transfer';
+
     public function label(): string
     {
         return match ($this) {
@@ -38,6 +44,7 @@ enum CreditTransactionType: string
             self::Refund => 'استرداد',
             self::Adjustment => 'تسوية',
             self::Expire => 'انتهاء صلاحية',
+            self::Transfer => 'سداد حصص سابقة',
         };
     }
 }

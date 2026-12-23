@@ -7,6 +7,7 @@ namespace App\Modules\Payments\Models;
 use App\Models\BaseModel;
 use App\Models\User;
 use App\Modules\Courses\Models\Course;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Tenancy\Models\Workspace;
 use App\Shared\Traits\BelongsToWorkspace;
 use App\Shared\Traits\HasUuid;
@@ -41,6 +42,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * student sessions they never attended — which is why it is written here rather
  * than left to be inferred from arithmetic that admits two answers.
  *
+ * @property CreditSessionType $session_type which lessons this row pays for (spec 044)
  * @property int $purchased_credits
  * @property int $consumed_credits
  * @property int $remaining_credits
@@ -64,6 +66,7 @@ class CreditBalance extends BaseModel
         'student_credit_account_id',
         'student_user_id',
         'course_id',
+        'session_type',
         'purchased_credits',
         'consumed_credits',
         'remaining_credits',
@@ -75,10 +78,14 @@ class CreditBalance extends BaseModel
         'notified_tier',
     ];
 
+    /** @var array<string, mixed> the column's default, for a row not yet read back */
+    protected $attributes = ['session_type' => 'any'];
+
     /** @return array<string, mixed> */
     protected function casts(): array
     {
         return [
+            'session_type' => CreditSessionType::class,
             'purchased_credits' => 'integer',
             'consumed_credits' => 'integer',
             'remaining_credits' => 'integer',

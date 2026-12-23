@@ -275,18 +275,38 @@ class ReverseCreditOrder extends Action
         */
         $released = 0;
 
-        foreach ($this->fundedHolds($lot, $remainder) as $hold) {
-            $booking = SessionBooking::query()
-                ->withoutWorkspaceScope()
-                ->where('class_session_id', $hold->class_session_id)
-                ->where('student_user_id', $hold->student_user_id)
-                ->where('status', BookingStatus::Booked->value)
-                ->first();
+        /*
+        | Asked again after each round (spec 044): credit a released seat frees
+        | first pays what the student owes on another row, out of this lot or
+        | another, so both what is left to take back and what it still funds move.
+        */
+        do {
+            $round = 0;
 
-            if ($booking !== null) {
-                $this->bookings->release($booking, $reason);
-                $released++;
+            foreach ($this->fundedHolds($lot, $remainder) as $hold) {
+                $booking = SessionBooking::query()
+                    ->withoutWorkspaceScope()
+                    ->where('class_session_id', $hold->class_session_id)
+                    ->where('student_user_id', $hold->student_user_id)
+                    ->where('status', BookingStatus::Booked->value)
+                    ->first();
+
+                if ($booking !== null) {
+                    $this->bookings->release($booking, $reason);
+                    $round++;
+                }
             }
+
+            $released += $round;
+            $remainder = (int) CreditLot::query()
+                ->withoutWorkspaceScope()
+                ->whereKey($lot->getKey())
+                ->lockForUpdate()
+                ->value('credits_remaining');
+        } while ($round > 0 && $remainder > 0);
+
+        if ($remainder <= 0) {
+            return [0, $released];
         }
 
         // The claim, in the shape `ExpireCreditLotsJob` claims a lot: one

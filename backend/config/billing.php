@@ -199,4 +199,14 @@ return [
     | discount built on a typo hands one family another family's money.
     */
     'sibling_discount' => 0,
+
+    /*
+    | Spec 044 — whether a NEW credit is stamped with the lesson type it was sold
+    | for. The code reads typed rows either way; off, it creates none.
+    |
+    | Off for one release on purpose: during a deploy the old Horizon workers and,
+    | after `scripts/rollback.sh`, the old images both assume one row per student
+    | and course.
+    */
+    'typed_credits' => false,
 ];

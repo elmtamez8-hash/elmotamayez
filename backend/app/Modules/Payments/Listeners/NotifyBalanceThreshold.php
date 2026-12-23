@@ -9,6 +9,7 @@ use App\Modules\Notifications\Actions\DispatchNotification;
 use App\Modules\Notifications\Data\NotificationRequest;
 use App\Modules\Notifications\Support\NotificationType;
 use App\Modules\Payments\Events\BalanceThresholdCrossed;
+use App\Modules\Payments\Support\CreditAccounts;
 use Illuminate\Contracts\Queue\ShouldQueue;
 
 /**
@@ -34,6 +35,7 @@ class NotifyBalanceThreshold implements ShouldQueue
 {
     public function __construct(
         private readonly DispatchNotification $notifications,
+        private readonly CreditAccounts $accounts,
     ) {}
 
     public function handle(BalanceThresholdCrossed $event): void
@@ -55,7 +57,9 @@ class NotifyBalanceThreshold implements ShouldQueue
                 // The credits, never a price. What the student holds is sessions;
                 // the riyals live on the purchase screen, where the platform sets
                 // them and where a teacher's rate cannot be read back out of one.
-                'credits' => (string) max(0, $balance->remaining_credits),
+                'credits' => (string) max(0, $this->accounts
+                    ->creditsFor($student, (int) $balance->course_id)
+                    ->ownedFor($balance->session_type)),
             ],
             actionUrl: '/billing',
             subject: $student,

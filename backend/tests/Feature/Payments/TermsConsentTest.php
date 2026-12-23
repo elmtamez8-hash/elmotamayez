@@ -12,6 +12,7 @@ use App\Modules\Payments\Actions\SetCreditLimit;
 use App\Modules\Payments\Data\CreditMovement;
 use App\Modules\Payments\Enums\BillingMode;
 use App\Modules\Payments\Enums\ConsentDocument;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\TermsConsent;
@@ -335,7 +336,7 @@ it('opens a balance created after the consent at the same ceiling', function ():
     // ⚠️ WITHOUT THIS THE GRANT REACHES ONLY THE BALANCES THAT EXISTED WHEN THEY
     // SIGNED. A student enrolling with a second teacher next month would sit at
     // zero until three on-time payments raised a ceiling from nothing.
-    expect(app(CreditAccounts::class)->balanceFor($this->student, $second)->credit_limit_credits)->toBe(1);
+    expect(app(CreditAccounts::class)->balanceFor($this->student, $second, CreditSessionType::Any)->credit_limit_credits)->toBe(1);
 });
 
 it('does not restore a demoted ceiling when new terms are signed', function (): void {

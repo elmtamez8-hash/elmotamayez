@@ -38,8 +38,7 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 class BalanceAnnouncer
 {
     public function __construct(
-        private readonly CreditLedger $ledger,
-        private readonly ExamMode $examMode,
+        private readonly CreditAccounts $accounts,
         private readonly WithholdingReader $withholding,
     ) {}
 
@@ -50,11 +49,12 @@ class BalanceAnnouncer
      * in by the caller that charges a whole session, so thirty seats ask about it
      * once rather than sixty times.
      */
-    public function isBlocked(CreditBalance $balance, ?bool $insideExamWindow = null): bool
+    public function isBlocked(CreditBalance $balance): bool
     {
-        $inExam = $insideExamWindow ?? $this->examMode->isOpen((int) $balance->workspace_id);
+        // The course's verdict, never this row's (spec 044).
+        $rows = $this->accounts->creditsFor((int) $balance->student_user_id, (int) $balance->course_id)->rows;
 
-        return $this->ledger->isBlockedForBalance($balance, $this->ledger->floorForBalance($balance, $inExam));
+        return (bool) $this->withholding->stamp($rows)->first()?->getAttribute('is_withheld');
     }
 
     /**
@@ -104,11 +104,10 @@ class BalanceAnnouncer
         CreditBalance $balance,
         bool $wasBlocked,
         int $deltaCredits,
-        ?bool $insideExamWindow = null,
     ): void {
         $this->announceMovement($balance, $deltaCredits);
 
-        $isBlocked = $this->isBlocked($balance, $insideExamWindow);
+        $isBlocked = $this->isBlocked($balance);
 
         if ($isBlocked && ! $wasBlocked) {
             AccessWithheld::dispatch($balance);
@@ -157,7 +156,7 @@ class BalanceAnnouncer
      * student — two queries each, on a workspace-sized list.
      *
      * @param  EloquentCollection<int, CreditBalance>  $balances
-     * @return array<int, bool> keyed by balance id
+     * @return array<string, bool> keyed by balance id
      */
     public function standingsFor(EloquentCollection $balances): array
     {
@@ -166,7 +165,7 @@ class BalanceAnnouncer
         $standings = [];
 
         foreach ($stamped as $balance) {
-            $standings[(int) $balance->getKey()] = (bool) $balance->getAttribute('is_withheld');
+            $standings[CourseCredits::keyOf($balance)] = (bool) $balance->getAttribute('is_withheld');
         }
 
         return $standings;
@@ -181,12 +180,12 @@ class BalanceAnnouncer
      * against and every transition would read as "no change".
      *
      * @param  EloquentCollection<int, CreditBalance>  $balances
-     * @param  array<int, bool>  $wasBlocked  keyed by balance id
+     * @param  array<string, bool>  $wasBlocked  keyed by balance id
      */
     public function announceStandingChanges(EloquentCollection $balances, array $wasBlocked): void
     {
-        foreach ($this->withholding->stamp($balances) as $balance) {
-            $id = (int) $balance->getKey();
+        foreach ($this->withholding->stamp($balances)->unique(CourseCredits::keyOf(...)) as $balance) {
+            $id = CourseCredits::keyOf($balance);
             $isBlocked = (bool) $balance->getAttribute('is_withheld');
             // Absent means the row did not exist when the before-state was taken
             // — a balance created by a purchase between the two reads. `false` is

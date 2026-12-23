@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Payments\Http\Resources\CreditBalanceResource;
 use App\Modules\Payments\Http\Resources\CreditTransactionResource;
 use App\Modules\Payments\Models\CreditTransaction;
+use App\Modules\Payments\Support\CourseCredits;
 use App\Modules\Payments\Support\CreditAccounts;
 use App\Modules\Payments\Support\WithholdingReader;
 use App\Shared\Contracts\GuardianDirectory;
@@ -46,7 +47,7 @@ class BillingController extends Controller
         $balances = $accounts->balancesFor($this->currentUser($request))
             ->load(['course', 'workspace']);
 
-        return CreditBalanceResource::collection($withholding->stamp($balances));
+        return CreditBalanceResource::collection(CourseCredits::perCourse($withholding->stamp($balances)));
     }
 
     /**
@@ -83,7 +84,7 @@ class BillingController extends Controller
 
         $balances = $accounts->balancesFor($child)->load(['course', 'workspace']);
 
-        return CreditBalanceResource::collection($withholding->stamp($balances));
+        return CreditBalanceResource::collection(CourseCredits::perCourse($withholding->stamp($balances)));
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Payments\Actions\SetCreditLimit;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Http\Requests\UpdateCreditLimitRequest;
 use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Support\CreditAccounts;
@@ -72,7 +73,7 @@ class CreditLimitController extends Controller
 
         abort_if($course === null, 403);
 
-        $balance = $accounts->balanceFor($studentUser, $course);
+        $balance = $accounts->balanceFor($studentUser, $course, CreditSessionType::Any);
 
         $limit = $action->handle(
             $balance,

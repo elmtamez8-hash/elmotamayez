@@ -129,7 +129,7 @@ class ManageExamModeWindow extends Action
     /**
      * Who was withheld before the write, keyed by balance id.
      *
-     * @return array<int, bool>
+     * @return array<string, bool>
      */
     private function standings(Workspace $workspace): array
     {

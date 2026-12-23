@@ -230,7 +230,7 @@ class RecordTermsConsent extends Action
      */
     private function grantOpeningLimit(User $student): void
     {
-        foreach ($this->accounts->balancesFor($student)->load('workspace') as $balance) {
+        foreach ($this->accounts->balancesFor($student)->unique('course_id')->load('workspace') as $balance) {
             // Already carries a ceiling: leave it alone. Overwriting one would
             // make this a recompute, and the value it would overwrite is the one
             // FR-040's demotion wrote.

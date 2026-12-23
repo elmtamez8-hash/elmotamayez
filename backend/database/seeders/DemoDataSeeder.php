@@ -24,6 +24,7 @@ use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\Marketplace\Models\AvailabilitySlot;
 use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Modules\Payments\Data\CreditMovement;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Enums\PlanCoverage;
 use App\Modules\Payments\Models\Plan;
@@ -227,7 +228,7 @@ class DemoDataSeeder extends Seeder
         | discrepancy `ReconcileCreditBalancesJob` reports on a demo box.
         */
         app(CreditLedger::class)->post(new CreditMovement(
-            balance: app(CreditAccounts::class)->balanceFor($student, $course),
+            balance: app(CreditAccounts::class)->balanceFor($student, $course, CreditSessionType::Any),
             type: CreditTransactionType::Purchase,
             credits: 4,
             sourceType: 'seeded_purchase',
@@ -380,7 +381,7 @@ class DemoDataSeeder extends Seeder
         app(EnrollStudent::class)->handle($course, $buyer);
 
         app(CreditLedger::class)->post(new CreditMovement(
-            balance: app(CreditAccounts::class)->balanceFor($buyer, $course),
+            balance: app(CreditAccounts::class)->balanceFor($buyer, $course, CreditSessionType::Any),
             type: CreditTransactionType::Purchase,
             credits: 6,
             sourceType: 'seeded_purchase',

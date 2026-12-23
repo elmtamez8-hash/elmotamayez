@@ -92,6 +92,14 @@ class SetCreditLimit extends Action
 
         $balance->forceFill(['credit_limit_credits' => $limit])->save();
 
+        // One ceiling per student and course, written on every row they hold there
+        // (spec 044) — one decision, one audit line, one announcement.
+        CreditBalance::query()
+            ->withoutWorkspaceScope()
+            ->where('student_user_id', $balance->student_user_id)
+            ->where('course_id', $balance->course_id)
+            ->update(['credit_limit_credits' => $limit]);
+
         // activity_log, never a `credit_limit_changes` table (R15): the package
         // already stores the old value, the new one and the causer, and a third
         // copy of the same idea is a third thing to keep in step.
