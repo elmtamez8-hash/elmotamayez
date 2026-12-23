@@ -104,6 +104,26 @@ class Plan extends BaseModel
         return MinorUnits::attribute('price_minor');
     }
 
+    /**
+     * What a price is put ON: the four facts that decide what the plan sells.
+     *
+     * One spelling for the two readers that compare it — the pricing screen
+     * remembers what the officer saw, and `SetPlanPrice` refuses if the row has
+     * moved since. A new column that changes what is sold belongs here.
+     *
+     * @return array{duration_days: int|null, session_count: int|null, session_type: string, coverage_type: string, coverage_uuid: string|null}
+     */
+    public function pricedTerms(): array
+    {
+        return [
+            'duration_days' => $this->duration_days,
+            'session_count' => $this->session_count,
+            'session_type' => $this->session_type->value,
+            'coverage_type' => $this->coverage_type->value,
+            'coverage_uuid' => $this->coverage_uuid,
+        ];
+    }
+
     /** @return HasMany<Subscription, $this> */
     public function subscriptions(): HasMany
     {

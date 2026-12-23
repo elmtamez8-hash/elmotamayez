@@ -23,6 +23,7 @@ use App\Modules\Learning\Events\EnrollmentCreated;
 use App\Modules\LiveSessions\Events\PrivateSessionDecided;
 use App\Modules\LiveSessions\Events\PrivateSessionExpired;
 use App\Modules\LiveSessions\Events\PrivateSessionRequested;
+use App\Modules\LiveSessions\Events\SessionMoved;
 use App\Modules\LiveSessions\Events\SessionRescheduleDecided;
 use App\Modules\LiveSessions\Events\SessionRescheduleExpired;
 use App\Modules\LiveSessions\Events\SessionRescheduleRequested;
@@ -37,6 +38,7 @@ use App\Modules\Notifications\Listeners\NotifyImportReady;
 use App\Modules\Notifications\Listeners\NotifyOffboardingStudents;
 use App\Modules\Notifications\Listeners\NotifyOnRewardRedeemed;
 use App\Modules\Notifications\Listeners\NotifyOwnerMemberJoined;
+use App\Modules\Notifications\Listeners\NotifySeatHoldersSessionMoved;
 use App\Modules\Notifications\Listeners\NotifySessionRescheduleDecided;
 use App\Modules\Notifications\Listeners\NotifyStudentBadgeAwarded;
 use App\Modules\Notifications\Listeners\NotifyStudentCertificateIssued;
@@ -193,6 +195,7 @@ class NotificationsServiceProvider extends Module
         Event::listen(PrivateSessionExpired::class, NotifyStudentPrivateSessionExpired::class);
 
         Event::listen(SessionRescheduleRequested::class, NotifyTeacherSessionRescheduleRequested::class);
+        Event::listen(SessionMoved::class, NotifySeatHoldersSessionMoved::class);
         Event::listen(SessionRescheduleDecided::class, NotifySessionRescheduleDecided::class);
         Event::listen(SessionRescheduleExpired::class, NotifyStudentSessionRescheduleExpired::class);
         Event::listen(SubmissionGraded::class, NotifyStudentSubmissionGraded::class);

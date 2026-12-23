@@ -3,7 +3,10 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Modules\LiveSessions\Enums\ClassSessionType;
+use App\Modules\Payments\Actions\SavePlan;
 use App\Modules\Payments\Actions\SetPlanPrice;
+use App\Modules\Payments\Enums\PlanCoverage;
 use App\Modules\Payments\Filament\Resources\PlanResource;
 use App\Modules\Payments\Filament\Resources\PlanResource\Pages\EditPlan;
 use App\Modules\Payments\Models\Plan;
@@ -114,9 +117,12 @@ it('actually writes the price, which mass assignment would silently not', functi
     */
     $this->actingAs($this->platform);
 
-    $page = new EditPlan;
-    $method = new ReflectionMethod($page, 'handleRecordUpdate');
-    $method->invoke($page, $this->plan, ['price' => '300']); // major units, as the form sends them
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    Livewire::test(EditPlan::class, ['record' => $this->plan->getRouteKey()])
+        ->fillForm(['price' => '300']) // major units, as the officer types them
+        ->call('save')
+        ->assertHasNoFormErrors();
 
     expect((int) $this->plan->refresh()->price_minor)->toBe(30_000)
         ->and($this->plan->isSellable())->toBeTrue();
@@ -127,12 +133,14 @@ it('takes a plan off sale when the price is cleared to nothing', function (): vo
 
     $priced = Plan::factory()->create(['workspace_id' => $this->workspace->getKey()]);
 
-    $page = new EditPlan;
-    $method = new ReflectionMethod($page, 'handleRecordUpdate');
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
 
     // An empty string is what a cleared numeric input actually submits — `null`
     // is what a test writes by hand, and the two take different branches.
-    $method->invoke($page, $priced, ['price' => '']);
+    Livewire::test(EditPlan::class, ['record' => $priced->getRouteKey()])
+        ->fillForm(['price' => ''])
+        ->call('save')
+        ->assertHasNoFormErrors();
 
     expect($priced->refresh()->price_minor)->toBeNull()
         ->and($priced->isSellable())->toBeFalse();
@@ -173,8 +181,50 @@ it('keeps the pricing screen and the Action shut to the teacher who owns the pla
     app(WorkspaceContext::class)->set($this->workspace);
 
     expect(PlanResource::canEdit($this->plan))->toBeFalse()
-        ->and(fn () => app(SetPlanPrice::class)->handle($this->owner, $this->plan, 1))
+        ->and(fn () => app(SetPlanPrice::class)->handle($this->owner, $this->plan, 1, $this->plan->pricedTerms()))
         ->toThrow(AuthorizationException::class);
 
     expect($this->plan->refresh()->price_minor)->toBeNull();
+});
+
+/*
+| ⛔ THE SWAP. The officer opens a plan of one session; the teacher — who may
+| still edit an unpriced plan — turns it into two hundred; the officer saves. The
+| page is Livewire, so the row is re-read on save: only what the page remembered
+| from the moment it was opened can tell the two apart.
+*/
+it('refuses a price typed over terms the teacher has since changed, then takes it once they were seen', function (): void {
+    $this->plan->forceFill(['duration_days' => null, 'session_count' => 1])->save();
+
+    $this->actingAs($this->platform);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    $page = Livewire::test(EditPlan::class, ['record' => $this->plan->getRouteKey()]);
+
+    Plan::query()->withoutWorkspaceScope()->whereKey($this->plan->getKey())->update(['session_count' => 200]);
+
+    $page->fillForm(['price' => '100'])->call('save')->assertNotified();
+
+    expect($this->plan->refresh()->price_minor)->toBeNull();
+
+    // The new terms are on the screen now, so a second save is about them.
+    $page->fillForm(['price' => '9000'])->call('save')->assertHasNoFormErrors();
+
+    expect((int) $this->plan->refresh()->price_minor)->toBe(900_000);
+});
+
+it('refuses new terms from a teacher whose copy of the plan predates the price', function (): void {
+    $stale = Plan::query()->withoutWorkspaceScope()->findOrFail($this->plan->getKey());
+
+    app(SetPlanPrice::class)->handle($this->platform, $this->plan, 10_000, $this->plan->pricedTerms());
+
+    expect($stale->price_minor)->toBeNull()
+        ->and(fn () => app(SavePlan::class)->handle($this->owner, (int) $this->workspace->getKey(), [
+            'title' => 'باقة',
+            'duration_days' => 365,
+            'session_type' => ClassSessionType::Group,
+            'coverage_type' => PlanCoverage::Workspace,
+        ], $stale))->toThrow(DomainException::class, 'سعّرتها المنصّة');
+
+    expect($this->plan->refresh()->duration_days)->not->toBe(365);
 });

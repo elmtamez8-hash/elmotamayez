@@ -338,9 +338,15 @@ class ClassSessionController extends Controller
             ->orderBy('starts_at')
             ->get();
 
-        $assignable = $sessions->filter(
+        $upcoming = $sessions->filter(
             fn (ClassSession $session): bool => ! $session->starts_at->isPast()
                 && $session->status === ClassSessionStatus::Scheduled,
+        );
+
+        // An individual slot is hidden like the rest, so it stays in the total —
+        // but it may not be given a group, so it is not offered one.
+        $assignable = $upcoming->filter(
+            fn (ClassSession $session): bool => $session->type === ClassSessionType::Group,
         );
 
         return response()->json([
@@ -348,7 +354,7 @@ class ClassSessionController extends Controller
             'meta' => [
                 'total_hidden' => $sessions->count(),
                 'assignable' => $assignable->count(),
-                'already_held' => $sessions->count() - $assignable->count(),
+                'already_held' => $sessions->count() - $upcoming->count(),
             ],
         ]);
     }

@@ -19,13 +19,16 @@ use App\Modules\Payments\Actions\SetPlanPrice;
 use App\Modules\Payments\Enums\PlanChangeStatus;
 use App\Modules\Payments\Enums\PlanCoverage;
 use App\Modules\Payments\Exceptions\PlanWouldHideCohorts;
+use App\Modules\Payments\Filament\Pages\ReviewPlanChanges;
 use App\Modules\Payments\Models\Plan;
 use App\Modules\Payments\Models\PlanChangeRequest;
 use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Support\WorkspaceContext;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Filament\Facades\Filament;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Sanctum;
+use Livewire\Livewire;
 
 /*
 | ٠٣٦ — «سعّرتم باقتي وأنا عايز أغيّرها» (قرارُ المالك ٢٠٢٦-٠٩-١٩).
@@ -71,7 +74,7 @@ beforeEach(function (): void {
         ]),
     );
 
-    app(SetPlanPrice::class)->handle($this->officer, $this->plan, 10_000);
+    app(SetPlanPrice::class)->handle($this->officer, $this->plan, 10_000, $this->plan->pricedTerms());
 });
 
 /** @param  array<string, mixed>  $overrides */
@@ -411,7 +414,7 @@ function narrowingRequest(): PlanChangeRequest
     seatedCohort('مجموعة الكيمياء', $chemistry);
 
     $wide = groupPriceFor(test()->course);
-    app(SetPlanPrice::class)->handle(test()->officer, $wide, 20_000);
+    app(SetPlanPrice::class)->handle(test()->officer, $wide, 20_000, $wide->pricedTerms());
 
     test()->wide = $wide;
 
@@ -618,4 +621,39 @@ it('refuses a confined assistant a change request onto a coverage outside their 
         ]),
         // Spec 043: a coverage named in the form is a 422 «اختر كورساً من كورساتك».
     ))->toThrow(ValidationException::class);
+});
+
+/*
+| ⛔ THE SCREEN THAT APPROVES THE MOVE MUST SHOW THE MOVE. Both sides read «كورس
+| واحد» and neither named the session type, so «from group to one-to-one, on a
+| dearer course» looked like no change at all — approved at the old price.
+*/
+it('names the session type and the course on both sides of the officer\'s table', function (): void {
+    $dearer = app(WorkspaceContext::class)->forWorkspace(
+        $this->workspace,
+        fn (): Course => Course::factory()->published()->create([
+            'workspace_id' => $this->workspace->getKey(),
+            'created_by' => $this->teacher->getKey(),
+            'title' => 'الفيزياء',
+        ]),
+    );
+
+    $change = askToChange([
+        'session_count' => 1,
+        'session_type' => ClassSessionType::Individual,
+        'coverage_uuid' => (string) $dearer->uuid,
+        'requested_price_minor' => 10_000,
+    ]);
+
+    $this->actingAs($this->officer);
+    app()->forgetInstance(WorkspaceContext::class);
+    $this->setCurrentWorkspace($this->officerWorkspace, $this->officer);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+    Livewire::test(ReviewPlanChanges::class)
+        ->assertTableColumnStateSet('from', 'حصّة واحدة · حصص جماعية · كورس واحد: التفاضل · 100.00', $change)
+        ->assertTableColumnStateSet('to', 'حصّة واحدة · حصص فردية · كورس واحد: الفيزياء · 100.00', $change)
+        ->assertTableColumnStateSet('changes', ['نوع الحصص', 'ما تغطّيه'], $change)
+        ->mountTableAction('approve', $change)
+        ->assertMountedActionModalSee('ما يتغيّر: نوع الحصص، ما تغطّيه');
 });

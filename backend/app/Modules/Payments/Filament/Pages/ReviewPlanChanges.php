@@ -7,9 +7,11 @@ namespace App\Modules\Payments\Filament\Pages;
 use App\Filament\Contracts\AwaitsDecision;
 use App\Filament\NavigationGroups;
 use App\Models\User;
+use App\Modules\LiveSessions\Enums\ClassSessionType;
 use App\Modules\Payments\Actions\DecidePlanChange;
 use App\Modules\Payments\Enums\PlanChangeStatus;
 use App\Modules\Payments\Models\PlanChangeRequest;
+use App\Modules\Payments\Support\PlanCourses;
 use App\Modules\Payments\Support\PlanShape;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Scopes\WorkspaceScope;
@@ -141,19 +143,11 @@ class ReviewPlanChanges extends Page implements AwaitsDecision, HasTable
                 | moment anybody scrolled back.
                 */
                 TextColumn::make('from')->label('كانت')->placeholder('—')
-                    ->state(fn (PlanChangeRequest $record): string => self::sideOf(
-                        $record->current_duration_days,
-                        $record->current_session_count,
-                        $record->current_coverage_type->label(),
-                        $record->current_price_minor,
-                    )),
+                    ->state(fn (PlanChangeRequest $record): string => self::currentSide($record))->wrap(),
                 TextColumn::make('to')->label('المطلوب')->placeholder('—')
-                    ->state(fn (PlanChangeRequest $record): string => self::sideOf(
-                        $record->requested_duration_days,
-                        $record->requested_session_count,
-                        $record->requested_coverage_type->label(),
-                        $record->requested_price_minor,
-                    )),
+                    ->state(fn (PlanChangeRequest $record): string => self::requestedSide($record))->wrap(),
+                TextColumn::make('changes')->label('ما الذي يتغيّر')->badge()->color('warning')->placeholder('لا شيء')
+                    ->state(fn (PlanChangeRequest $record): array => self::changes($record)),
                 TextColumn::make('reason')->label('سبب المدرّس')->placeholder('—')->wrap()->limit(120),
                 TextColumn::make('status')->label('الحالة')->badge()
                     ->formatStateUsing(fn (PlanChangeStatus $state): string => $state->label())
@@ -185,6 +179,9 @@ class ReviewPlanChanges extends Page implements AwaitsDecision, HasTable
             ->label($label)
             ->color($colour)
             ->requiresConfirmation()
+            ->modalDescription(fn (PlanChangeRequest $record): string => 'كانت: '.self::currentSide($record)
+                .' ← المطلوب: '.self::requestedSide($record)
+                .' ← ما يتغيّر: '.(implode('، ', self::changes($record)) ?: 'لا شيء'))
             ->visible(fn (PlanChangeRequest $record): bool => $record->status === PlanChangeStatus::Pending)
             ->schema([
                 Textarea::make('reason')
@@ -238,11 +235,55 @@ class ReviewPlanChanges extends Page implements AwaitsDecision, HasTable
             });
     }
 
-    /** «١٢ حصّة · كورس واحد · ٣٠٠٫٠٠» — one side of the comparison. */
-    private static function sideOf(?int $days, ?int $sessions, string $coverage, ?int $priceMinor): string
+    /**
+     * The fields the request moves, by name.
+     *
+     * ⛔ COMPARED ON THE STORED VALUES, NEVER ON THE TWO SENTENCES: two courses
+     * may carry one title, and then both sides read the same while the plan
+     * moves from one to the other.
+     *
+     * @return list<string>
+     */
+    private static function changes(PlanChangeRequest $record): array
+    {
+        return array_keys(array_filter([
+            'المدّة أو عدد الحصص' => $record->current_duration_days !== $record->requested_duration_days
+                || $record->current_session_count !== $record->requested_session_count,
+            'نوع الحصص' => $record->current_session_type !== $record->requested_session_type,
+            'ما تغطّيه' => $record->current_coverage_type !== $record->requested_coverage_type
+                || $record->current_coverage_uuid !== $record->requested_coverage_uuid,
+            'السعر' => $record->current_price_minor !== $record->requested_price_minor,
+        ]));
+    }
+
+    private static function currentSide(PlanChangeRequest $record): string
+    {
+        return self::sideOf(
+            $record->current_duration_days,
+            $record->current_session_count,
+            $record->current_session_type,
+            app(PlanCourses::class)->describe($record->current_coverage_type, $record->current_coverage_uuid, (int) $record->workspace_id),
+            $record->current_price_minor,
+        );
+    }
+
+    private static function requestedSide(PlanChangeRequest $record): string
+    {
+        return self::sideOf(
+            $record->requested_duration_days,
+            $record->requested_session_count,
+            $record->requested_session_type,
+            app(PlanCourses::class)->describe($record->requested_coverage_type, $record->requested_coverage_uuid, (int) $record->workspace_id),
+            $record->requested_price_minor,
+        );
+    }
+
+    /** «١٢ حصّة · حصص فردية · كورس واحد: التفاضل · ٣٠٠٫٠٠» — one side of the comparison. */
+    private static function sideOf(?int $days, ?int $sessions, ClassSessionType $type, string $coverage, ?int $priceMinor): string
     {
         $parts = array_filter([
             PlanShape::describe($days, $sessions),
+            'حصص '.$type->label(),
             $coverage,
             // ⚠️ «تنتظر التسعير» and not «٠٫٠٠»: a request that names no number is
             // a teacher leaving the price to the platform, which is the ordinary
@@ -250,6 +291,6 @@ class ReviewPlanChanges extends Page implements AwaitsDecision, HasTable
             $priceMinor === null ? 'تنتظر التسعير' : MinorUnits::display($priceMinor),
         ]);
 
-        return $parts === [] ? '—' : implode(' · ', $parts);
+        return implode(' · ', $parts);
     }
 }

@@ -108,13 +108,7 @@ class SavePlan extends Action
             StaffScope::pickYourCourse('coverage');
         }
 
-        if ($plan !== null) {
-            $this->guardPricedPlan($author, $plan, $duration, $sessionCount, $sessionType, $coverage, $coverageUuid);
-        }
-
-        $plan ??= new Plan;
-
-        $plan->fill([
+        $attributes = [
             'workspace_id' => $workspaceId,
             'title' => (string) $data['title'],
             'duration_days' => $duration,
@@ -124,9 +118,30 @@ class SavePlan extends Action
             'coverage_uuid' => $coverageUuid,
             'currency' => (string) ($data['currency'] ?? app(BillingSettings::class)->currency()),
             'is_active' => (bool) ($data['is_active'] ?? true),
-        ]);
+        ];
 
-        return DB::transaction(function () use ($plan, $workspaceId, $data): Plan {
+        return DB::transaction(function () use ($author, $plan, $attributes, $workspaceId, $data): Plan {
+            if ($plan !== null) {
+                // ⛔ «STILL UNPRICED?» IS ASKED OF THE ROW, UNDER THE LOCK
+                // `SetPlanPrice` TAKES — never of the instance the request bound,
+                // which an officer may have priced since. Read off the instance,
+                // new terms landed under a price put on the old ones.
+                $current = Plan::query()->withoutWorkspaceScope()->whereKey($plan->getKey())->lockForUpdate()->firstOrFail();
+
+                $this->guardPricedPlan(
+                    $author,
+                    $current,
+                    $attributes['duration_days'],
+                    $attributes['session_count'],
+                    $attributes['session_type'],
+                    $attributes['coverage_type'],
+                    $attributes['coverage_uuid'],
+                );
+            }
+
+            $plan ??= new Plan;
+            $plan->fill($attributes);
+
             $before = $this->cohorts->unlistedCohortsWithMembers($workspaceId);
 
             $plan->save();

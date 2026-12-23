@@ -6,6 +6,7 @@ namespace App\Modules\LiveSessions\Actions;
 
 use App\Modules\Courses\Models\Course;
 use App\Modules\LiveSessions\Enums\ClassSessionStatus;
+use App\Modules\LiveSessions\Enums\ClassSessionType;
 use App\Modules\LiveSessions\Events\SessionsAssignedToCohort;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Shared\Actions\Action;
@@ -57,10 +58,16 @@ class AssignSessionsToCohort extends Action
         $sessions = ClassSession::query()
             ->where('course_id', $course->getKey())
             ->whereIn('uuid', $sessionUuids)
-            ->get(['id', 'uuid', 'status', 'starts_at']);
+            ->get(['id', 'uuid', 'type', 'status', 'starts_at']);
 
         if ($sessions->count() !== count(array_unique($sessionUuids))) {
             throw new DomainException('بعض الحصص المطلوبة ليست من هذا الكورس.');
+        }
+
+        // An individual hour is one student's: inside a group, any member could
+        // take it, and it would still pay the individual rate.
+        if ($sessions->contains(fn (ClassSession $session): bool => $session->type !== ClassSessionType::Group)) {
+            throw new DomainException('الحصة الفردية لا تُسند إلى مجموعة.');
         }
 
         $blocked = $sessions->filter(

@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\LiveSessions\Actions\BookSeat;
 use App\Modules\LiveSessions\Actions\CancelBooking;
 use App\Modules\LiveSessions\Actions\CloseClassSession;
+use App\Modules\LiveSessions\Actions\UpdateClassSession;
 use App\Modules\LiveSessions\Contracts\BroadcastProviderInterface;
 use App\Modules\LiveSessions\Enums\AttendanceStatus;
 use App\Modules\LiveSessions\Enums\BookingStatus;
@@ -16,6 +17,8 @@ use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\LiveSessions\Models\SessionRescheduleRequest;
 use App\Modules\Marketplace\Models\TeacherProfile;
+use App\Modules\Notifications\Models\Notification;
+use App\Modules\Notifications\Support\NotificationType;
 use App\Modules\Payments\Actions\UnlockSessionContent;
 use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\CreditHold;
@@ -537,4 +540,73 @@ it('records who consented, when, to which session and for how much', function ()
 
     expect((int) $logged->subject_id)->toBe((int) $unlock->getKey())
         ->and(BillingAuditSubjects::slugFor((string) $logged->subject_type))->toBe('session_unlock');
+});
+
+/*
+| ⛔ THE TEACHER'S OWN EDIT IS THE SAME EVENT AS AN APPROVED RESCHEDULE. A lesson
+| booked for next week and moved to minutes from now left every holder past a
+| cancellation deadline that never existed for them: charged as silent no-shows,
+| told by nobody, and the teacher paid for the empty room.
+*/
+it('charges nobody who missed a lesson the teacher moved onto a passed deadline', function (): void {
+    $session = verdictSession(3, CarbonImmutable::now()->addDays(7));
+    $absent = verdictSeatHolder($session);
+    $present = verdictSeatHolder($session);
+
+    app(UpdateClassSession::class)->handle($session->refresh(), [
+        'starts_at' => CarbonImmutable::now()->addMinutes(5)->toIso8601String(),
+    ]);
+
+    // Booked AFTER the move: this one chose the new hour, and is charged.
+    $late = verdictSeatHolder($session->refresh());
+
+    closeVerdictSession($session->refresh(), [$present]);
+
+    expect(verdictSeatWasCharged($session, $absent))->toBeFalse()
+        ->and(verdictCreditsSpent($session, $absent))->toBe(0)
+        ->and(verdictHoldSettled($session, $absent, CreditHold::OUTCOME_RELEASED))->toBeTrue()
+        ->and(verdictSeatWasCharged($session, $present))->toBeTrue()
+        ->and(verdictSeatWasCharged($session, $late))->toBeTrue()
+        ->and($session->refresh()->charged_seats)->toBe(2);
+
+    foreach ([$absent, $present] as $holder) {
+        expect(Notification::query()
+            ->where('recipient_user_id', $holder->getKey())
+            ->where('type', NotificationType::SessionRescheduled->value)
+            ->count())->toBe(1);
+    }
+});
+
+it('takes the exemption back when a later move gives real notice, and leaves a teacher\'s excuse alone', function (): void {
+    $session = verdictSession(2, CarbonImmutable::now()->addDays(7));
+    $moved = verdictSeatHolder($session);
+    $excused = verdictSeatHolder($session);
+
+    $seat = fn (User $student): SessionBooking => SessionBooking::query()->withoutWorkspaceScope()
+        ->where('class_session_id', $session->getKey())
+        ->where('student_user_id', $student->getKey())
+        ->firstOrFail();
+
+    $seat($excused)->forceFill(['excused_at' => now(), 'excused_by_user_id' => $this->owner->getKey()])->save();
+
+    $move = fn (CarbonImmutable $to) => app(UpdateClassSession::class)
+        ->handle($session->refresh(), ['starts_at' => $to->toIso8601String()]);
+
+    $move(CarbonImmutable::now()->addHour());
+    expect($seat($moved)->excused_at)->not->toBeNull();
+
+    $move(CarbonImmutable::now()->addDays(5));
+    expect($seat($moved)->excused_at)->toBeNull()
+        ->and($seat($excused)->excused_at)->not->toBeNull();
+
+    // The same through an answered request, which stamps nothing of its own.
+    $move(CarbonImmutable::now()->addHour());
+    expect($seat($moved)->excused_at)->not->toBeNull();
+
+    app(UpdateClassSession::class)->handle(
+        $session->refresh(),
+        ['starts_at' => CarbonImmutable::now()->addDays(6)->toIso8601String()],
+        answersRequest: true,
+    );
+    expect($seat($moved)->excused_at)->toBeNull();
 });
