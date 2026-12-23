@@ -7,6 +7,10 @@ use Laravel\Sanctum\Sanctum;
 
 return [
 
+    // No `/sanctum/csrf-cookie`: the frontend signs in with a bearer token and never
+    // calls it, and it opened a two-hour session for any anonymous caller.
+    'routes' => false,
+
     /*
     |--------------------------------------------------------------------------
     | Stateful Domains

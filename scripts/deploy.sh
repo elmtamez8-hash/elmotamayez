@@ -172,7 +172,7 @@ echo "▸ انتظارُ قاعدةِ البيانات"
 # ⚠️ `up -d` لهما أوّلاً لأنّ هذا صارَ **قبلَ** أيِّ `up`: على قاعدةٍ متوقّفةٍ كانت
 # الحلقةُ تدورُ إلى أن تنقضيَ مهلةُ Actions (ستُّ ساعات). وهو لا يفعلُ شيئاً حينَ
 # تعملانِ بتعريفِهما الحاليّ. والحلقةُ محدودةٌ بدقيقتَين، فالعطلُ يُسمّي نفسَه.
-$COMPOSE up -d mysql redis
+$COMPOSE up -d mysql redis redis-session
 DB_WAIT=0
 until $COMPOSE exec -T mysql mysqladmin ping --silent 2>/dev/null; do
     DB_WAIT=$((DB_WAIT + 1))
