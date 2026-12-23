@@ -1,6 +1,6 @@
 # Implementation Plan: رصيد الحصص بنوعه
 
-**Branch**: `security/typed-credits` | **Date**: 2026-12-23 | **Spec**: [spec.md](./spec.md)
+**Branch**: `044-typed-session-credits` | **Date**: 2026-12-23 | **Spec**: [spec.md](./spec.md)
 
 ## Summary
 

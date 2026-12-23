@@ -1,6 +1,6 @@
 # Feature Specification: رصيد الحصص بنوعه
 
-**Feature Branch**: `security/typed-credits`
+**Feature Branch**: `044-typed-session-credits`
 
 **Created**: 2026-12-23
 
