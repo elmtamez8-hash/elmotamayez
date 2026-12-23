@@ -26,7 +26,8 @@ use Spatie\Permission\PermissionRegistrar;
 | A confined assistant now works on the plans and goods of their own courses
 | only. A workspace plan and an item tied to no course are refused to them (the
 | directory's rule for anything that hangs off no course). Everybody else is
-| unchanged. Shipments and rewards are workspace-level and untouched.
+| unchanged. Shipments follow their product's course
+| (ShipmentScopeTest); rewards are workspace-level and untouched.
 */
 
 beforeEach(function (): void {

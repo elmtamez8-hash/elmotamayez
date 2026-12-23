@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Modules\Identity\Actions\SaveAccountPhoto;
 use App\Shared\Scopes\WorkspaceScope;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 /**
  * The public URL of a person's account photo, and the eager load that makes it
@@ -35,6 +37,24 @@ final class AccountPhoto
             : $user->teacherProfile->photo_path;
 
         return $path === null || $path === '' ? null : asset('storage/'.$path);
+    }
+
+    /**
+     * Destroys the file of an erased account. The file goes BEFORE the column is
+     * cleared: the column is the only pointer to it, so a failed delete must stop
+     * the erasure and be retried, never leave a face nothing points at.
+     */
+    public static function destroy(?string $path): void
+    {
+        if ($path === null || $path === '') {
+            return;
+        }
+
+        $disk = Storage::disk('public');
+
+        if (! $disk->delete($path) && $disk->exists($path)) {
+            throw new RuntimeException('An erased account photo could not be deleted.');
+        }
     }
 
     /**

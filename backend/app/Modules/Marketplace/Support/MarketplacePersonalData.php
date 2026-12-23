@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Marketplace\Support;
 
+use App\Modules\Identity\Support\AccountPhoto;
 use App\Modules\Marketplace\Models\Complaint;
 use App\Modules\Marketplace\Models\Review;
 use App\Modules\Marketplace\Models\TeacherProfile;
@@ -174,13 +175,20 @@ class MarketplacePersonalData implements PersonalDataOwner
         | itself stays: it is what every course, session and settlement line points
         | at, and the identity behind it is already severed at `users`.
         */
+        TeacherProfile::query()
+            ->withoutWorkspaceScope()
+            ->where('user_id', $userId)
+            ->whereNotNull('photo_path')
+            ->pluck('photo_path')
+            ->each(AccountPhoto::destroy(...));
+
         $unlisted = TeacherProfile::query()
             ->withoutWorkspaceScope()
             ->where('user_id', $userId)
             ->where(function (Builder $query): void {
                 // ⚠️ THE PREDICATE SHRINKS, which is what lets the caller's loop
-                // terminate: after this update neither branch matches again.
-                $query->where('is_publicly_listed', true)->orWhereNotNull('bio');
+                // terminate: after this update no branch matches again.
+                $query->where('is_publicly_listed', true)->orWhereNotNull('bio')->orWhereNotNull('photo_path');
             })
             ->limit($limit - $cleared)
             ->update([

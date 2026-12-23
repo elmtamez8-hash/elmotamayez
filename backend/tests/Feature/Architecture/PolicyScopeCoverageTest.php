@@ -182,8 +182,6 @@ const POLICY_SCOPE_ALLOWLIST = [
     'SettlementPeriodPolicy::pay',
     'SettlementPeriodPolicy::view',
     'ShipmentPolicy::delete',
-    'ShipmentPolicy::update',
-    'ShipmentPolicy::view',
     'StoreItemPolicy::delete',
     'StudentCreditAccountPolicy::view',
     'SubscriptionPolicy::cancel',
@@ -215,5 +213,5 @@ it('pins the allowlist so it only shrinks', function (): void {
     $stale = array_diff(POLICY_SCOPE_ALLOWLIST, array_keys(policyRowMethods()));
 
     expect($stale)->toBe([])
-        ->and(count(POLICY_SCOPE_ALLOWLIST))->toBe(113);
+        ->and(count(POLICY_SCOPE_ALLOWLIST))->toBe(111);
 });

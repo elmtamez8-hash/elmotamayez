@@ -285,7 +285,8 @@ _Read before touching `Modules/Billing/`, `Modules/Payments/`, credits, withhold
 - Cancelling a plan refunds its UNUSED part only (days, or sessions for an hours plan), floored to the minor unit, and the amount is `payment_transactions.refunded_minor` — «reversed» no longer means «all of it went back»; the teacher keeps delivered sessions' pay.
 - A subscription that ends early releases the no-hold seats inside its window that no live subscription covers — even when the student keeps an outright enrolment in the course — and `liveOn($moment)` judges the status at that moment.
 - Money is typed and shown in MAJOR units through the model's virtual attribute (`Plan::price` over `price_minor`, built by `MinorUnits::attribute()`); the `*_minor` column stays the stored truth, a form never converts, and the attribute is neither appended nor (on a plan or a course) fillable.
-- A confined assistant's balances panel (table AND `withheld_students`), plans (`PlanCourses` — a workspace plan is refused) and store goods (a course-less item is refused) are their own courses'; shipments and rewards are workspace-level and untouched.
+- A confined assistant's balances panel (table AND `withheld_students`), plans (`PlanCourses` — a workspace plan is refused) and store goods (a course-less item is refused) are their own courses'; a parcel follows its product's course for every teacher; rewards are workspace-level and untouched.
+- A one-to-one hour's content is sold to its seat holder alone (`booked`/`cancelled_late`); only a GROUP hour is sold on a booking of any status or on group membership.
 - NO RECEIPT, NO APPROVAL: `ApproveOrder` claims on `Order::scopeApprovable()` (`under_review`, or a zero-amount `pending`), never on `awaitingDecision()` — which stays wide for the ceiling, rejection and coupons; the staff grant uploads its own receipt and is not an exception.
 - A plan's price lands only on the terms the officer saw (`Plan::pricedTerms()`, required by `SetPlanPrice`, remembered by `EditPlan` at mount); the plan-change queue names the session type and the course or group on both sides.
 - A student holds up to THREE balance rows per course (`session_type`: any · individual · group), so withheld / to buy / bookable / running low are asked of `CourseCredits`, never of one row; `WithholdingReader::stamp()` needs every row of the course, and a seat is charged to the row it was frozen on.
@@ -359,6 +360,7 @@ _Read before touching `Modules/Compliance/`, retention sweeps, data requests, le
 - `notified` is refused until BOTH notification timestamps exist, and neither is ever re-stamped.
 - `ExecuteTeacherOffboarding` could never complete an exit for an officer whose own workspace differed, and one workspace in every fixture is what hid it.
 - `PersonalDataContractCoverageTest` is a per-MODULE guard, and a NEW TABLE inside a registered module is invisible to it.
+- An erased photo is a FILE and a column: `AccountPhoto::destroy()` runs before the column is cleared.
 
 ### Schools, «كتبي» and school books → [`docs/gotchas/schools.md`](docs/gotchas/schools.md)
 _Read before touching `Modules/Schools/`, the signup school picker, `/books`, the book files, the teacher's schools._

@@ -62,7 +62,8 @@ interface SessionContentAccess
      * True for a seat of ANY status, and otherwise for an active enrolment in
      * the session's course plus a group that held it — «was ever a member»,
      * never «is a member today», or a transferred student is refused the hours
-     * they sat in.
+     * they sat in. A ONE-TO-ONE hour is sold to its own seat holder only
+     * (booked, or cancelled late): a slot given back becomes another student's.
      *
      * @param  list<int>  $classSessionIds
      * @return list<int> the subset they may buy — never the whole input

@@ -74,6 +74,7 @@ class IdentityPersonalData implements PersonalDataOwner
             'first_name' => $user->first_name,
             'last_name' => $user->last_name,
             'country' => $user->country,
+            'photo_url' => AccountPhoto::url($user),
             'created_at' => $user->created_at?->toIso8601String(),
         ]];
 
@@ -362,7 +363,10 @@ class IdentityPersonalData implements PersonalDataOwner
                 'timezone' => null,
             ])->save();
 
+            AccountPhoto::destroy($user->studentProfile()->value('avatar_path'));
+
             $user->studentProfile()->update([
+                'avatar_path' => null,
                 'date_of_birth' => null,
                 'dob_is_estimated' => null,
                 'guardian_contact' => null,
