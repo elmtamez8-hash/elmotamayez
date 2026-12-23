@@ -2,6 +2,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { CreditsByType } from "@/components/billing/CreditsByType";
 import { formatCredits, type CreditBalance } from "@/lib/billing";
 
 import { counted, NOUNS } from "@/lib/labels";
@@ -55,6 +56,7 @@ export function BalanceSummary({ balances }: { balances: CreditBalance[] }) {
               nothing looks as though it went missing.
             */}
             <p className="text-sm text-ink-muted">حصة متاحة للحجز</p>
+            <CreditsByType balance={balance} />
             {balance.held_credits > 0 && (
               <p className="mt-1 text-xs text-ink-muted">
                 منها <bdi>{formatCredits(balance.held_credits)}</bdi> مجمَّدة

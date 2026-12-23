@@ -6,6 +6,7 @@ use App\Modules\LiveSessions\Actions\BookSeat;
 use App\Modules\LiveSessions\Contracts\BroadcastProviderInterface;
 use App\Modules\Payments\Actions\AdjustCredits;
 use App\Modules\Payments\Enums\BillingMode;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Support\BillingSettings;
 use App\Modules\Tenancy\Support\Roles;
@@ -159,7 +160,7 @@ it('lets a newcomer with no balance row book where collection is by hand', funct
 
     /*
     | ⛔ ٠٣٥ — AND THE HOLD MUST NOT HAVE INVENTED A BALANCE TO REFUSE THEM WITH.
-    | This case caught exactly that: the freeze asked `balanceFor()`, which is a
+    | This case caught exactly that: the freeze asked `balanceFor(, CreditSessionType::Any)`, which is a
     | `firstOrCreate`, so it minted a row at zero for a student who had never
     | bought anything and then judged the zero against the floor — «رصيدك لا
     | يكفي» on the first ever booking of every student of every teacher who takes

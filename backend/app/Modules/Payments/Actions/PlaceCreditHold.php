@@ -53,14 +53,15 @@ class PlaceCreditHold extends Action
     public function __construct(private readonly CreditLedger $ledger) {}
 
     /**
+     * @param  int|null  $floor  how far THIS row may go; null means the whole ceiling
      * @return bool whether the credit was frozen — false means «not enough»
      */
-    public function handle(CreditBalance $balance, int $classSessionId, int $credits = 1): bool
+    public function handle(CreditBalance $balance, int $classSessionId, int $credits = 1, ?int $floor = null): bool
     {
-        return DB::transaction(fn (): bool => $this->place($balance, $classSessionId, $credits));
+        return DB::transaction(fn (): bool => $this->place($balance, $classSessionId, $credits, $floor));
     }
 
-    private function place(CreditBalance $balance, int $classSessionId, int $credits): bool
+    private function place(CreditBalance $balance, int $classSessionId, int $credits, ?int $rowFloor): bool
     {
         $floor = $this->ledger->floorForBalance($balance);
 
@@ -89,7 +90,8 @@ class PlaceCreditHold extends Action
         if ($enforced) {
             $claim->whereRaw(
                 'CAST(remaining_credits AS SIGNED) - CAST(held_credits AS SIGNED) - ? >= ?',
-                [$credits, $floor],
+                // The caller's floor for THIS row, when the ceiling is shared (044).
+                [$credits, $rowFloor ?? $floor],
             );
         }
 

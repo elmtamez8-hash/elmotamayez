@@ -14,6 +14,7 @@ use App\Modules\Notifications\Data\NotificationRequest;
 use App\Modules\Notifications\Support\NotificationType;
 use App\Modules\Payments\Data\CreditMovement;
 use App\Modules\Payments\Data\SubscriptionIntent;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Enums\OrderKind;
 use App\Modules\Payments\Enums\SubscriptionStatus;
@@ -553,9 +554,15 @@ class ActivateSubscription implements ShouldQueueAfterCommit
             return;
         }
 
-        $balance = $this->accounts->balanceFor($order->user, $course);
-
-        $this->recordSale($order, $plan, $intent, $course, $balance);
+        // Posted to the row the SALE names, never to one chosen again: a run retried
+        // after the choice changed would credit a second row with the same hours.
+        $balance = $this->recordSale(
+            $order,
+            $plan,
+            $intent,
+            $course,
+            $this->accounts->balanceFor($order->user, $course, CreditSessionType::forSession($intent->sessionType)),
+        )->balance()->withoutWorkspaceScope()->firstOrFail();
 
         // Null on a redelivery (the idempotency key above). The run that
         // actually posted the hours is the one allowed to give back the place
@@ -627,8 +634,8 @@ class ActivateSubscription implements ShouldQueueAfterCommit
         SubscriptionIntent $intent,
         Course $course,
         CreditBalance $balance,
-    ): void {
-        CreditPurchase::query()->withoutWorkspaceScope()->firstOrCreate(
+    ): CreditPurchase {
+        return CreditPurchase::query()->withoutWorkspaceScope()->firstOrCreate(
             ['order_id' => (int) $order->getKey()],
             [
                 'credit_balance_id' => (int) $balance->getKey(),

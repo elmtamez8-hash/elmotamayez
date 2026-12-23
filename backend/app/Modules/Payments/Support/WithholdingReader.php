@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Payments\Support;
 
 use App\Modules\Payments\Enums\ConsentDocument;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\ExamModeWindow;
 use App\Modules\Tenancy\Models\Workspace;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 /**
@@ -45,10 +47,16 @@ class WithholdingReader
      * Two answers to one question is the shape of the defect, not the arithmetic.
      * There is one floor per balance and it is computed once, right here.
      *
+     * ⛔ EVERY ROW OF A COURSE, OR A WRONG ANSWER (spec 044). The verdict is about
+     * the student in the course, so it is computed over their rows together and
+     * written onto each of them; handed one row of three, it judges a third.
+     *
      * @param  Collection<int, CreditBalance>  $balances
+     * @param  CreditSessionType|null  $type  the kind of lesson asked about; null
+     *                                        asks whether they may take ANY
      * @return Collection<int, CreditBalance>
      */
-    public function stamp(Collection $balances): Collection
+    public function stamp(Collection $balances, ?CreditSessionType $type = null): Collection
     {
         if ($balances->isEmpty()) {
             return $balances;
@@ -96,42 +104,36 @@ class WithholdingReader
             ConsentDocument::DeferredPaymentTerms,
         );
 
-        return $balances->each(function (CreditBalance $balance) use ($inExamMode, $workspaces, $consented): void {
-            $workspace = $workspaces->get($balance->workspace_id);
+        foreach ($balances->groupBy(CourseCredits::keyOf(...)) as $rows) {
+            /** @var CreditBalance $first */
+            $first = $rows->first();
+            $workspace = $workspaces->get($first->workspace_id);
+            $withheld = false;
+            $needed = 0;
 
-            if ($workspace === null) {
-                // No workspace, no mode to read. Not withheld rather than
-                // withheld: a balance whose tenant vanished is a broken row, and
-                // locking its owner out is punishing them for it.
-                $balance->setAttribute('is_withheld', false);
-                $balance->setAttribute('credits_needed', 0);
+            // No workspace, no mode to read. Not withheld rather than withheld: a
+            // balance whose tenant vanished is a broken row, and locking its owner
+            // out is punishing them for it.
+            if ($workspace !== null) {
+                // The ceiling is one number written on every row of the course.
+                $floor = $this->ledger->floorFor(
+                    $first,
+                    $this->settings->mode($workspace),
+                    $inExamMode->has($first->workspace_id),
+                    isset($consented[$first->student_user_id]),
+                );
 
-                return;
+                $credits = new CourseCredits(new EloquentCollection($rows->all()));
+                $withheld = $credits->isBlocked($type, $floor, $this->settings->zeroBalanceBehavior($workspace));
+                $needed = $withheld ? $credits->creditsNeededFor($type, $floor) : 0;
             }
 
-            $floor = $this->ledger->floorFor(
-                $balance,
-                $this->settings->mode($workspace),
-                $inExamMode->has($balance->workspace_id),
-                isset($consented[$balance->student_user_id]),
-            );
+            foreach ($rows as $balance) {
+                $balance->setAttribute('is_withheld', $withheld);
+                $balance->setAttribute('credits_needed', $needed);
+            }
+        }
 
-            $withheld = $this->ledger->isBlocked(
-                $balance,
-                $floor,
-                $this->settings->zeroBalanceBehavior($workspace),
-            );
-
-            $balance->setAttribute('is_withheld', $withheld);
-
-            // What it would take to afford ONE more session: the distance from
-            // here up to the floor, plus that session. Never the raw negative
-            // balance — a student with a ceiling owes less than their balance
-            // reads, and quoting the debt would ask for credits they do not need.
-            $balance->setAttribute(
-                'credits_needed',
-                $withheld ? max(1, $floor + 1 - $balance->remaining_credits) : 0,
-            );
-        });
+        return $balances;
     }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Payments\Enums;
 
+use App\Modules\LiveSessions\Enums\ClassSessionType;
+
 /**
  * Which lessons a balance row pays for (spec 044).
  *
@@ -15,6 +17,14 @@ enum CreditSessionType: string
     case Any = 'any';
     case Individual = 'individual';
     case Group = 'group';
+
+    /** The type of row a session of this kind is paid from. */
+    public static function forSession(ClassSessionType|string|null $type): self
+    {
+        return $type instanceof ClassSessionType
+            ? self::from($type->value)
+            : (self::tryFrom((string) $type) ?? self::Any);
+    }
 
     public function label(): string
     {

@@ -213,7 +213,7 @@ class BookingEligibility
             return null;
         }
 
-        if ($this->holds->availableFor($student, (int) $session->course_id) >= 1) {
+        if ($this->holds->availableFor($student, (int) $session->course_id, $session->type->value) >= 1) {
             return null;
         }
 
@@ -236,7 +236,7 @@ class BookingEligibility
             return null;
         }
 
-        $held = $this->holds->heldFor($student, (int) $session->course_id);
+        $held = $this->holds->heldFor($student, (int) $session->course_id, $session->type->value);
 
         if ($held['first_release_at'] === null) {
             // Nothing frozen and nothing available: an empty balance, which the

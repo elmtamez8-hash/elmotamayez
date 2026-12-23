@@ -9,7 +9,6 @@ use App\Modules\Payments\Support\WithholdingReader;
 use App\Modules\Tenancy\Models\Workspace;
 use App\Shared\Actions\Action;
 use Illuminate\Database\Query\Builder as QueryBuilder;
-use Illuminate\Support\Collection;
 
 /**
  * How many PEOPLE in a workspace are withheld in at least one course.
@@ -28,13 +27,10 @@ use Illuminate\Support\Collection;
  * spelling of it in SQL is a dashboard that disagrees with the panel one click
  * away. Only a balance can be withheld (a student with no balance row holds
  * nothing and is not withheld), so the walk is over balances whose enrolment is
- * active, in chunks so memory stays flat however large the workspace — one
- * query per five hundred balances plus the stamp's own reads.
+ * active, in one query plus the stamp's own reads.
  */
 class CountWithheldStudents extends Action
 {
-    private const CHUNK = 500;
-
     public function __construct(
         private readonly WithholdingReader $withholding,
     ) {}
@@ -48,9 +44,7 @@ class CountWithheldStudents extends Action
      */
     public function handle(Workspace $workspace, ?array $courseIds = null): int
     {
-        $withheld = [];
-
-        CreditBalance::query()
+        $balances = CreditBalance::query()
             ->where('workspace_id', $workspace->getKey())
             ->when($courseIds !== null, fn ($query) => $query->whereIn('credit_balances.course_id', $courseIds ?? []))
             ->whereExists(fn (QueryBuilder $query) => $query->selectRaw('1')
@@ -82,19 +76,25 @@ class CountWithheldStudents extends Action
             | one, or a negative ceiling (whose floor could be POSITIVE). Columns
             | are compared to literals only — no floor arithmetic in SQL, which is
             | where MySQL's unsigned overflow lives (`database.md`). Grouped in one
-            | closure so `chunkById`'s `id >` is not swallowed by the OR.
+            | closure so the conditions above are not swallowed by the OR.
             */
             ->where(fn ($query) => $query
-                ->where('credit_balances.remaining_credits', '<', 1)
+                // Withheld is a fact about ALL the student's rows in the course, so
+                // one row that can still pay takes the others out with it (044).
+                ->whereNotExists(fn (QueryBuilder $paying) => $paying->selectRaw('1')
+                    ->from('credit_balances as paying')
+                    ->whereColumn('paying.student_user_id', 'credit_balances.student_user_id')
+                    ->whereColumn('paying.course_id', 'credit_balances.course_id')
+                    ->where('paying.remaining_credits', '>=', 1))
                 ->orWhere('credit_balances.credit_limit_credits', '<', 0))
-            ->chunkById(self::CHUNK, function (Collection $balances) use (&$withheld): void {
-                foreach ($this->withholding->stamp($balances) as $balance) {
-                    if ((bool) $balance->getAttribute('is_withheld')) {
-                        $withheld[(int) $balance->student_user_id] = true;
-                    }
-                }
-            });
+            // Not in chunks: a page boundary between two rows of one student would
+            // judge each half alone. These are only the students who cannot pay.
+            ->get();
 
-        return count($withheld);
+        return $this->withholding->stamp($balances)
+            ->filter(fn (CreditBalance $balance): bool => (bool) $balance->getAttribute('is_withheld'))
+            ->pluck('student_user_id')
+            ->unique()
+            ->count();
     }
 }

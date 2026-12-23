@@ -6,6 +6,7 @@ namespace App\Modules\Payments\Actions;
 
 use App\Modules\Learning\Models\Enrollment;
 use App\Modules\Payments\Models\CreditBalance;
+use App\Modules\Payments\Support\CourseCredits;
 use App\Modules\Payments\Support\WithholdingReader;
 use App\Modules\Tenancy\Models\Workspace;
 use App\Shared\Actions\Action;
@@ -128,7 +129,9 @@ class ListStudentBalances extends Action
             ->filter(fn (Enrollment $enrollment): bool => $enrollment->getRelation('student') !== null
                 && $enrollment->getRelation('course') !== null)
             ->map(function (Enrollment $enrollment) use ($balances): array {
-                $balance = $balances->get($enrollment->student_user_id.':'.$enrollment->course_id);
+                // Every type together: the teacher is shown lessons, not rows (044).
+                $rows = $balances->get($enrollment->student_user_id.':'.$enrollment->course_id);
+                $balance = $rows?->first();
 
                 /** @var array<string, scalar> $row */
                 $row = [
@@ -139,9 +142,9 @@ class ListStudentBalances extends Action
                     // Zeros, not nulls. A student with no balance row holds nothing,
                     // which is a number — and a null here renders as a blank cell
                     // that reads like "not loaded" rather than "none".
-                    'remaining_credits' => $balance === null ? 0 : $balance->remaining_credits,
-                    'purchased_credits' => $balance === null ? 0 : $balance->purchased_credits,
-                    'consumed_credits' => $balance === null ? 0 : $balance->consumed_credits,
+                    'remaining_credits' => (int) ($rows?->sum('remaining_credits') ?? 0),
+                    'purchased_credits' => (int) ($rows?->sum('purchased_credits') ?? 0),
+                    'consumed_credits' => (int) ($rows?->sum('consumed_credits') ?? 0),
                     'credit_limit_credits' => $balance === null ? 0 : $balance->credit_limit_credits,
                     'is_withheld' => $balance !== null && (bool) $balance->getAttribute('is_withheld'),
                 ];
@@ -165,7 +168,7 @@ class ListStudentBalances extends Action
     }
 
     /**
-     * Balances keyed by student and course, withholding already stamped.
+     * Balances grouped by student and course, withholding already stamped.
      *
      * `student_user_id` is denormalised onto the balance, which is what lets
      * this be one query: without it the join would go through
@@ -173,7 +176,7 @@ class ListStudentBalances extends Action
      * left-hand side that has to survive a missing row in the middle.
      *
      * @param  Collection<int, Enrollment>  $enrollments
-     * @return Collection<string, CreditBalance>
+     * @return Collection<string, Collection<int, CreditBalance>>
      */
     private function balancesFor(Workspace $workspace, Collection $enrollments): Collection
     {
@@ -184,6 +187,6 @@ class ListStudentBalances extends Action
             ->get();
 
         return $this->withholding->stamp($balances)
-            ->keyBy(fn (CreditBalance $balance): string => $balance->student_user_id.':'.$balance->course_id);
+            ->groupBy(CourseCredits::keyOf(...));
     }
 }

@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Modules\Payments\Actions;
 
+use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\CreditHold;
+use App\Modules\Payments\Support\CreditAccounts;
+use App\Modules\Payments\Support\CreditLedger;
 use App\Shared\Actions\Action;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -30,6 +34,11 @@ use Illuminate\Support\Facades\DB;
  */
 class SettleCreditHold extends Action
 {
+    public function __construct(
+        private readonly CreditAccounts $accounts,
+        private readonly CreditLedger $ledger,
+    ) {}
+
     /**
      * Settle every live hold on this session, or only those of the students named.
      *
@@ -82,8 +91,38 @@ class SettleCreditHold extends Action
                     'updated_at' => now(),
                 ]);
 
+            if ($outcome === CreditHold::OUTCOME_RELEASED) {
+                $this->settleDebtsBehind($balanceIds);
+            }
+
             return $settled;
         });
+    }
+
+    /**
+     * Credit a release has just freed pays what the same student owes in the same
+     * course (spec 044). Only a student with a debt AND a second row is walked.
+     *
+     * @param  array<mixed>  $balanceIds
+     */
+    private function settleDebtsBehind(array $balanceIds): void
+    {
+        $owing = CreditBalance::query()
+            ->withoutWorkspaceScope()
+            ->whereIn('id', $balanceIds)
+            ->whereExists(fn (QueryBuilder $query) => $query->selectRaw('1')
+                ->from('credit_balances as owed')
+                ->whereColumn('owed.student_user_id', 'credit_balances.student_user_id')
+                ->whereColumn('owed.course_id', 'credit_balances.course_id')
+                ->whereColumn('owed.id', '!=', 'credit_balances.id')
+                ->where('owed.remaining_credits', '<', 0))
+            ->get();
+
+        foreach ($owing as $row) {
+            $this->ledger->settleOwnDebts(
+                $this->accounts->creditsFor((int) $row->student_user_id, (int) $row->course_id, lock: true),
+            );
+        }
     }
 
     /** Settle one named hold — the single-seat door. */

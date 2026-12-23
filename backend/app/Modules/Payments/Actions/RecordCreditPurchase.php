@@ -19,6 +19,7 @@ use App\Modules\Payments\Support\CreditLedger;
 use App\Shared\Actions\Action;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -190,9 +191,9 @@ class RecordCreditPurchase extends Action
      */
     private function wasOnTime(CreditBalance $balance): bool
     {
-        $since = $balance->negative_since;
-
-        return $since === null || $since->gt(now()->subDays($this->settings->decreaseAfterLateDays()));
+        return ! $this->courseRows($balance)
+            ->where('negative_since', '<=', now()->subDays($this->settings->decreaseAfterLateDays()))
+            ->exists();
     }
 
     /**
@@ -203,7 +204,8 @@ class RecordCreditPurchase extends Action
      */
     private function recordPunctuality(CreditBalance $balance, bool $onTime): void
     {
-        $row = DB::table('credit_balances')->where('id', $balance->getKey());
+        // One record of punctuality per course, written on each of its rows.
+        $row = $this->courseRows($balance);
 
         $onTime
             ? $row->increment('on_time_payments')
@@ -218,6 +220,13 @@ class RecordCreditPurchase extends Action
      * credits already bought from it, and a validity read live would do exactly
      * that.
      */
+    private function courseRows(CreditBalance $balance): QueryBuilder
+    {
+        return DB::table('credit_balances')
+            ->where('student_user_id', $balance->student_user_id)
+            ->where('course_id', $balance->course_id);
+    }
+
     private function expiryFor(CreditPurchase $purchase): ?DateTimeInterface
     {
         // No scope bypass: a package is platform reference data with no

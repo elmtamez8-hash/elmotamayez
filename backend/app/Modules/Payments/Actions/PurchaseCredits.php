@@ -7,6 +7,7 @@ namespace App\Modules\Payments\Actions;
 use App\Models\User;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Payments\Enums\CouponScope;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\OrderKind;
 use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\CreditPackage;
@@ -99,7 +100,7 @@ class PurchaseCredits extends Action
             throw new DomainException(self::PACKAGE_RETIRED);
         }
 
-        $balance = $this->accounts->balanceFor($student, $course);
+        $balance = $this->accounts->balanceFor($student, $course, CreditSessionType::forSession($package->session_type));
 
         /*
         | The unredeemed ceiling (FR-021ي · Q-11).
@@ -124,7 +125,9 @@ class PurchaseCredits extends Action
         | the credits. So the count has to include what is already promised.
         */
         $ceiling = $this->settings->maxUnredeemedCredits();
-        $held = max(0, $balance->remaining_credits) + $this->pendingCreditsOn($balance);
+        // One ceiling for the course, whatever the types on it (spec 044).
+        $rows = $this->accounts->creditsFor($student, (int) $course->getKey())->rows;
+        $held = (int) $rows->sum(fn (CreditBalance $row): int => max(0, $row->remaining_credits)) + $this->pendingCreditsOn($rows->modelKeys());
 
         if ($held + $package->credits > $ceiling) {
             /*
@@ -256,11 +259,12 @@ class PurchaseCredits extends Action
      * the ceiling silently counts zero. That is live on the officer's grant screen
      * today. Measuring it needs TWO workspaces and an actor who belongs to one.
      */
-    private function pendingCreditsOn(CreditBalance $balance): int
+    /** @param array<int, int|string> $balanceIds */
+    private function pendingCreditsOn(array $balanceIds): int
     {
         return (int) CreditPurchase::query()
             ->withoutWorkspaceScope()
-            ->where('credit_balance_id', $balance->getKey())
+            ->whereIn('credit_balance_id', $balanceIds)
             /*
             | ⚠️ THE MACRO AND THE SCOPE ARE BOTH SPELLED OUT HERE, DELIBERATELY.
             | Inside a `whereHas` closure the builder is `Builder<Model>`, so neither

@@ -288,6 +288,7 @@ _Read before touching `Modules/Billing/`, `Modules/Payments/`, credits, withhold
 - A confined assistant's balances panel (table AND `withheld_students`), plans (`PlanCourses` — a workspace plan is refused) and store goods (a course-less item is refused) are their own courses'; shipments and rewards are workspace-level and untouched.
 - NO RECEIPT, NO APPROVAL: `ApproveOrder` claims on `Order::scopeApprovable()` (`under_review`, or a zero-amount `pending`), never on `awaitingDecision()` — which stays wide for the ceiling, rejection and coupons; the staff grant uploads its own receipt and is not an exception.
 - A plan's price lands only on the terms the officer saw (`Plan::pricedTerms()`, required by `SetPlanPrice`, remembered by `EditPlan` at mount); the plan-change queue names the session type and the course or group on both sides.
+- A student holds up to THREE balance rows per course (`session_type`: any · individual · group), so withheld / to buy / bookable / running low are asked of `CourseCredits`, never of one row; `WithholdingReader::stamp()` needs every row of the course, and a seat is charged to the row it was frozen on.
 
 ### Teacher settlement → [`docs/gotchas/settlement.md`](docs/gotchas/settlement.md)
 _Read before touching `Modules/Settlement/`, teaching units, the ledger, payouts._

@@ -8,6 +8,7 @@ use App\Modules\Payments\Enums\ZeroBalanceBehavior;
 use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Support\CourseCredits;
 use App\Modules\Payments\Support\CreditLedger;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\Schema;
 /** @param array<string, int|array{0: int, 1: int}> $rows type => remaining, or [remaining, held] */
 function courseCredits(array $rows): CourseCredits
 {
-    return new CourseCredits(collect($rows)->map(function (int|array $row, string $type): CreditBalance {
+    return new CourseCredits(new EloquentCollection(collect($rows)->map(function (int|array $row, string $type): CreditBalance {
         [$remaining, $held] = is_array($row) ? $row : [$row, 0];
 
         return (new CreditBalance)->forceFill([
@@ -27,7 +28,7 @@ function courseCredits(array $rows): CourseCredits
             'remaining_credits' => $remaining,
             'held_credits' => $held,
         ]);
-    })->values());
+    })->values()->all()));
 }
 
 const BLOCK = ZeroBalanceBehavior::Block;
@@ -40,8 +41,8 @@ it('pays for a lesson from its own type or from the old credit, never from the o
         ->and(courseCredits(['group' => 8])->isBlocked($individual, 0, BLOCK))->toBeTrue()
         ->and(courseCredits(['any' => 5])->isBlocked($group, 0, BLOCK))->toBeFalse()
         ->and(courseCredits(['any' => 5])->isBlocked($individual, 0, BLOCK))->toBeFalse()
-        ->and(courseCredits(['any' => 5, 'group' => 8])->spendableFor($group))->toBe(13)
-        ->and(courseCredits(['any' => 5, 'group' => 8])->spendableFor($individual))->toBe(5);
+        ->and(courseCredits(['any' => 5, 'group' => 8])->availableFor($group))->toBe(13)
+        ->and(courseCredits(['any' => 5, 'group' => 8])->availableFor($individual))->toBe(5);
 });
 
 it('does not call a course withheld because one of its rows ran out', function (): void {
@@ -53,7 +54,7 @@ it('lets a student in on a last credit that is frozen, and does not let them boo
     $credits = courseCredits([$type => [1, 1]]);
 
     expect($credits->isBlocked(CreditSessionType::Group, 0, BLOCK))->toBeFalse()
-        ->and($credits->spendableFor(CreditSessionType::Group))->toBe(0);
+        ->and($credits->availableFor(CreditSessionType::Group))->toBe(0);
 })->with(['any', 'group']);
 
 it('counts one ceiling over every row', function (): void {

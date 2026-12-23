@@ -150,7 +150,7 @@ function sessionPlanBought(Plan $plan): Order
  */
 function sessionPlanCredits(string $courseKey): int
 {
-    $balance = app(CreditAccounts::class)->existingBalanceFor(test()->student, test()->{$courseKey});
+    $balance = app(CreditAccounts::class)->creditsFor(test()->student, (int) test()->{$courseKey}->getKey())->rows->first();
 
     return $balance === null ? 0 : (int) $balance->remaining_credits;
 }

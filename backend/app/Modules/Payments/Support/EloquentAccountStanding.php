@@ -6,10 +6,10 @@ namespace App\Modules\Payments\Support;
 
 use App\Models\User;
 use App\Modules\Courses\Models\Course;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Models\CreditBalance;
 use App\Shared\Contracts\AccountStanding;
 use DateTimeInterface;
-use Illuminate\Database\Eloquent\Collection;
 
 /**
  * The withholding predicate, answered for callers outside Payments.
@@ -122,9 +122,9 @@ class EloquentAccountStanding implements AccountStanding
             return ['withheld' => false, 'credits_needed' => 0];
         }
 
-        $own = $this->accounts->existingBalanceInCourse($student, $courseId);
+        $own = $this->accounts->creditsFor($student, $courseId);
 
-        if ($own === null) {
+        if ($own->isEmpty()) {
             // One session's worth, when the missing row is itself the refusal.
             // Zero here would print "تحتاج 0 حصة على الأقل" on the one screen a
             // newcomer sees first — a refusal that asks for nothing.
@@ -143,7 +143,10 @@ class EloquentAccountStanding implements AccountStanding
         | knows the exam window and the consent; a second computation here knew
         | neither, and quoted a number the booking gate did not agree with.
         */
-        $stamped = $this->withholding->stamp(new Collection([$own]))->first();
+        $stamped = $this->withholding->stamp(
+            $own->rows,
+            $sessionType === null ? null : CreditSessionType::forSession($sessionType),
+        )->first();
 
         return [
             'withheld' => (bool) $stamped?->getAttribute('is_withheld'),
@@ -184,7 +187,7 @@ class EloquentAccountStanding implements AccountStanding
         // array_values on the plain array, not Collection::values(): a Collection
         // keeps its keys through map/filter, and `values()` on it still hands
         // back an array whose list-ness the analyser cannot see.
-        return array_values($withheld->all());
+        return array_values($withheld->unique()->all());
     }
 
     /**
