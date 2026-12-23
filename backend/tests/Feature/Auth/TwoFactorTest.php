@@ -496,7 +496,9 @@ it('never reads the failure counter as somebody\'s challenge', function (): void
 
     $challenge = TwoFactorChallenges::issue($victim);
 
-    foreach (range(1, (int) $victim->getKey()) as $_) {
+    // Up to the account's own id, short of the failure that spends the challenge:
+    // MySQL never resets the ids between tests, so an id there can be in the hundreds.
+    foreach (range(1, min((int) $victim->getKey(), TwoFactorChallenges::MAX_FAILURES - 1)) as $_) {
         TwoFactorChallenges::recordFailure($challenge);
     }
 
