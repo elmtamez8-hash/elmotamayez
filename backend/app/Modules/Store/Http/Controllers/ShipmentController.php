@@ -10,6 +10,10 @@ use App\Modules\Store\Enums\ShipmentStatus;
 use App\Modules\Store\Http\Requests\AdvanceShipmentRequest;
 use App\Modules\Store\Http\Resources\ShipmentResource;
 use App\Modules\Store\Models\Shipment;
+use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
+use App\Shared\Support\WorkspaceContext;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 /**
@@ -22,9 +26,15 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
  */
 class ShipmentController extends Controller
 {
-    public function index(): AnonymousResourceCollection
+    public function index(Request $request): AnonymousResourceCollection
     {
         $this->authorize('viewAny', Shipment::class);
+
+        // The list form of `ShipmentPolicy::view()`: a policy never runs per row here.
+        $scope = app(AssistantScopeDirectory::class);
+        $reader = $this->currentUser($request);
+        $workspaceId = app(WorkspaceContext::class)->id();
+        $courses = $workspaceId === null ? null : $scope->scopedCourseIdsFor($reader, $workspaceId);
 
         $shipments = Shipment::query()
             // The queue is ordered by what still needs doing, and the eager load
@@ -33,6 +43,10 @@ class ShipmentController extends Controller
             // Paid and not refunded only — an unpaid order's row is no parcel to
             // pack (security scan F12; `Shipment::scopePayable()`).
             ->payable()
+            ->when($courses !== null, fn ($query) => $query->whereHas(
+                'storeOrder.item',
+                fn ($item) => StaffScope::whereCourseIn($item, 'course_id', $courses ?? [], $scope->mayActOnCourse($reader, (int) $workspaceId, null)),
+            ))
             ->with('storeOrder.item:id,uuid,title')
             ->orderBy('status')
             ->orderByDesc('id')

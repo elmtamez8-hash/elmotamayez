@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Modules\Store\Models\Shipment;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
+use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -39,7 +41,22 @@ class ShipmentPolicy extends BasePolicy
             return $workspaceCheck;
         }
 
-        return $this->viewAny($user);
+        if (($permission = $this->viewAny($user))->denied()) {
+            return $permission;
+        }
+
+        // The parcel belongs to the course of what was sold, exactly as
+        // `StoreItemPolicy::view()` asks it of the product; `ShipmentController::index()`
+        // holds the list form.
+        $courseId = $shipment->storeOrder?->item?->course_id;
+
+        return app(AssistantScopeDirectory::class)->mayActOnCourse(
+            $user,
+            (int) $shipment->workspace_id,
+            $courseId === null ? null : (int) $courseId,
+        )
+            ? Response::allow()
+            : StaffScope::rowRefusal();
     }
 
     public function update(User $user, Shipment $shipment): Response

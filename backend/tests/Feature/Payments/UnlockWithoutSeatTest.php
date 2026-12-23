@@ -8,8 +8,11 @@ use App\Modules\Courses\Models\Lesson;
 use App\Modules\Learning\Models\Cohort;
 use App\Modules\Learning\Models\CohortMembership;
 use App\Modules\LiveSessions\Contracts\BroadcastProviderInterface;
+use App\Modules\LiveSessions\Enums\BookingStatus;
+use App\Modules\LiveSessions\Enums\ClassSessionType;
 use App\Modules\LiveSessions\Jobs\CloseClassSessionJob;
 use App\Modules\LiveSessions\Jobs\SendSessionReportsJob;
+use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\Payments\Models\SessionUnlock;
 use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Support\WorkspaceContext;
@@ -152,4 +155,53 @@ it('refuses a student whose group never held the hour', function (): void {
 
     expect(SessionUnlock::query()->withoutWorkspaceScope()->count())->toBe(0)
         ->and((int) billingBalance($this->workspace, $this->student, $this->course)->remaining_credits)->toBe(3);
+});
+
+/** This student's booking row on the delivered hour, in the given state. */
+function seatRow(object $test, BookingStatus $status): void
+{
+    SessionBooking::query()->create([
+        'workspace_id' => $test->workspace->getKey(),
+        'class_session_id' => $test->session->getKey(),
+        'student_user_id' => $test->student->getKey(),
+        'status' => $status,
+        'is_billable' => $status->isBillable(),
+        'booked_at' => now(),
+    ]);
+}
+
+it('sells a one-to-one hour to nobody who gave its seat back', function (BookingStatus $status, bool $filed): void {
+    $this->session->forceFill([
+        'type' => ClassSessionType::Individual,
+        'cohort_id' => $filed ? $this->cohort->getKey() : null,
+    ])->save();
+    seatRow($this, $status);
+
+    unlockAsOutsider($this, null)->assertForbidden();
+
+    expect(SessionUnlock::query()->withoutWorkspaceScope()->count())->toBe(0)
+        ->and((int) billingBalance($this->workspace, $this->student, $this->course)->remaining_credits)->toBe(3);
+})->with([
+    'cancelled in time' => [BookingStatus::CancelledInWindow, true],
+    'released by the system' => [BookingStatus::Released, true],
+    'cancelled, and filed under no group' => [BookingStatus::CancelledInWindow, false],
+]);
+
+it('sells a one-to-one hour to no classmate who never booked it', function (): void {
+    $this->session->forceFill(['type' => ClassSessionType::Individual, 'cohort_id' => null])->save();
+
+    unlockAsOutsider($this, null)->assertForbidden();
+});
+
+it('still sells a one-to-one hour to the student who holds its seat', function (): void {
+    $this->session->forceFill(['type' => ClassSessionType::Individual])->save();
+    seatRow($this, BookingStatus::Booked);
+
+    unlockAsOutsider($this, null)->assertOk();
+});
+
+it('still sells a group hour to a student who cancelled in time', function (): void {
+    seatRow($this, BookingStatus::CancelledInWindow);
+
+    unlockAsOutsider($this, null)->assertOk();
 });
