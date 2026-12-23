@@ -378,6 +378,8 @@ class CreditLedger
         $cause = (int) CreditTransaction::query()
             ->withoutWorkspaceScope()
             ->where('credit_balance_id', $debtor->getKey())
+            // Locked for the same reason the rows are: the CURRENT value.
+            ->lockForUpdate()
             ->max('id');
 
         foreach ([[$payer, -$amount], [$debtor, $amount]] as [$row, $credits]) {
@@ -414,7 +416,9 @@ class CreditLedger
 
             // First, and by id: the debt this movement may settle can sit on another
             // of the student's rows, so all of them are taken before any is written.
-            // A transfer runs under the lock of the movement that caused it.
+            // A transfer runs under the lock of the movement that caused it. Read
+            // locked the second time too: a caller that already read something in its
+            // own transaction would be handed the siblings as they were then.
             if (! $transfer) {
                 $this->courseRows($movement->balance, lock: true);
             }
@@ -451,7 +455,7 @@ class CreditLedger
             // rather than dispatched. The instance is how the Action learns what
             // to announce AFTER commit, which is the same reason nothing else
             // here dispatches — precedent: WithholdingReader::stamp().
-            $rows = $transfer ? null : new CourseCredits($this->courseRows($movement->balance));
+            $rows = $transfer ? null : new CourseCredits($this->courseRows($movement->balance, lock: true));
 
             if ($rows !== null) {
                 $movement->balance->setAttribute('crossed_tier', $this->reconcileTier($movement, $rows));

@@ -438,13 +438,14 @@ class ChargeSessionSeats extends Action
     /**
      * The row this seat is charged to, read under the lock (spec 044).
      *
-     * Null when the seat already has its entry on ANY of the student's rows. With
-     * one row the ledger's own key answers that; with several, a re-run could
-     * otherwise pick another row, and the key is per row.
+     * Null when the seat already has its entry on ANY of the student's rows. The
+     * ledger's key is per row, so it does not answer this — not even for a student
+     * with one row: a first run spends their last credit there, and a re-run would
+     * open a typed row and charge the same seat again.
      */
     private function rowToCharge(ClassSession $session, CourseCredits $credits, CreditSessionType $type, ?int $heldOn): ?CreditBalance
     {
-        if ($credits->rows->count() > 1 && CreditTransaction::query()
+        if (CreditTransaction::query()
             ->withoutWorkspaceScope()
             ->whereIn('credit_balance_id', $credits->rows->modelKeys())
             ->where('type', CreditTransactionType::Consume)

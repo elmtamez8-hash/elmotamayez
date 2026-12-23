@@ -6,10 +6,11 @@ namespace App\Modules\Payments\Actions;
 
 use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\CreditHold;
+use App\Modules\Payments\Support\CourseCredits;
 use App\Modules\Payments\Support\CreditAccounts;
 use App\Modules\Payments\Support\CreditLedger;
 use App\Shared\Actions\Action;
-use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -61,6 +62,11 @@ class SettleCreditHold extends Action
             // to re-derive the set from a column it has just overwritten.
             $balanceIds = (clone $claim)->distinct()->pluck('credit_balance_id')->all();
 
+            // The students' rows first, by id, in the order every other writer takes
+            // them — a release that took one row and then asked for the rest would
+            // deadlock against a charge going the other way.
+            $courses = $this->lockCourses($balanceIds);
+
             $settled = $claim->update([
                 'settled_at' => now(),
                 'outcome' => $outcome,
@@ -91,8 +97,14 @@ class SettleCreditHold extends Action
                     'updated_at' => now(),
                 ]);
 
-            if ($outcome === CreditHold::OUTCOME_RELEASED) {
-                $this->settleDebtsBehind($balanceIds);
+            // A seat let go of, or charged nothing, leaves credit free — which pays
+            // what the same student owes in the same course (spec 044).
+            foreach ($courses as [$courseId, $students]) {
+                foreach ($students as $studentId => $credits) {
+                    if ($credits->rows->count() > 1 && $credits->debt() > 0) {
+                        $this->ledger->settleOwnDebts($this->accounts->creditsFor($studentId, $courseId, lock: true));
+                    }
+                }
             }
 
             return $settled;
@@ -100,29 +112,26 @@ class SettleCreditHold extends Action
     }
 
     /**
-     * Credit a release has just freed pays what the same student owes in the same
-     * course (spec 044). Only a student with a debt AND a second row is walked.
-     *
      * @param  array<mixed>  $balanceIds
+     * @return list<array{0: int, 1: Collection<int, CourseCredits>}> the course, and
+     *                                                                its students' rows
      */
-    private function settleDebtsBehind(array $balanceIds): void
+    private function lockCourses(array $balanceIds): array
     {
-        $owing = CreditBalance::query()
+        return array_values(CreditBalance::query()
             ->withoutWorkspaceScope()
             ->whereIn('id', $balanceIds)
-            ->whereExists(fn (QueryBuilder $query) => $query->selectRaw('1')
-                ->from('credit_balances as owed')
-                ->whereColumn('owed.student_user_id', 'credit_balances.student_user_id')
-                ->whereColumn('owed.course_id', 'credit_balances.course_id')
-                ->whereColumn('owed.id', '!=', 'credit_balances.id')
-                ->where('owed.remaining_credits', '<', 0))
-            ->get();
-
-        foreach ($owing as $row) {
-            $this->ledger->settleOwnDebts(
-                $this->accounts->creditsFor((int) $row->student_user_id, (int) $row->course_id, lock: true),
-            );
-        }
+            ->get(['id', 'student_user_id', 'course_id'])
+            ->groupBy('course_id')
+            ->map(fn (Collection $rows, int|string $courseId): array => [
+                (int) $courseId,
+                $this->accounts->creditsForMany(
+                    array_values($rows->map(fn (CreditBalance $row): int => (int) $row->student_user_id)->unique()->all()),
+                    (int) $courseId,
+                    lock: true,
+                ),
+            ])
+            ->all());
     }
 
     /** Settle one named hold — the single-seat door. */

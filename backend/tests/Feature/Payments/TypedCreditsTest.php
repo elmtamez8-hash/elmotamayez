@@ -174,6 +174,16 @@ it('charges a seat that was never frozen to credit the student has, not to a deb
     expect(remainingByType())->toBe(['any' => 4]);
 });
 
+it('charges a never-frozen seat once when the run is repeated', function (): void {
+    typedCredits('any', 1);
+    $session = typedSession('group');
+
+    chargeSeat($session);
+    chargeSeat($session);
+
+    expect(remainingByType())->toBe(['any' => 0]);
+});
+
 it('shares one ceiling between the types', function (): void {
     typedCredits('group', 0);
     allowDeferral(1);
