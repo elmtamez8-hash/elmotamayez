@@ -55,6 +55,42 @@ final class PlanCourses
         return null;
     }
 
+    /**
+     * «كورس واحد: التفاضل» — what a plan covers, by NAME, for the officer who
+     * prices it or decides a change to it.
+     *
+     * ⛔ THE KIND ALONE HID THE MOVE: two different courses both read «كورس
+     * واحد», so a plan repointed at a dearer one looked unchanged on the screen
+     * that approves it.
+     *
+     * ponytail: one read per call, on officer screens of ten rows; a bulk form
+     * if either ever lists hundreds.
+     */
+    public function describe(PlanCoverage $coverage, ?string $uuid, int $workspaceId): string
+    {
+        if (! $coverage->requiresUuid()) {
+            return $coverage->label();
+        }
+
+        $name = $uuid === null ? null : match ($coverage) {
+            PlanCoverage::Cohort => $this->cohortName($uuid, $workspaceId),
+            default => Course::query()
+                ->withoutWorkspaceScope()
+                ->where('workspace_id', $workspaceId)
+                ->where('uuid', $uuid)
+                ->value('title'),
+        };
+
+        return $coverage->label().': '.($name ?? 'غير موجود');
+    }
+
+    private function cohortName(string $uuid, int $workspaceId): ?string
+    {
+        $cohort = $this->cohorts->describeGroupCohort($uuid);
+
+        return $cohort !== null && (int) $cohort['workspace_id'] === $workspaceId ? $cohort['name'] : null;
+    }
+
     public function ofPlan(Plan $plan): ?int
     {
         return $this->of($plan->coverage_type, $plan->coverage_uuid, (int) $plan->workspace_id);

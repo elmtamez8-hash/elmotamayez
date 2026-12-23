@@ -6,14 +6,18 @@ namespace App\Modules\Payments\Filament\Resources\PlanResource\Pages;
 
 use App\Models\User;
 use App\Modules\Payments\Actions\SetPlanPrice;
+use App\Modules\Payments\Exceptions\PlanTermsChanged;
 use App\Modules\Payments\Filament\Resources\PlanResource;
 use App\Modules\Payments\Models\Plan;
 use App\Shared\Support\MinorUnits;
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Filament\Support\Exceptions\Halt;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Locked;
 
 /**
  * 036 . T072 -- THE DECISION: THIS SCREEN PRICES A PLAN AND EDITS NOTHING ELSE.
@@ -38,6 +42,32 @@ use Illuminate\Support\Facades\Auth;
 class EditPlan extends EditRecord
 {
     protected static string $resource = PlanResource::class;
+
+    /**
+     * What the plan sold when this officer opened it.
+     *
+     * ⛔ KEPT ON THE PAGE BECAUSE THE RECORD IS NOT. Livewire re-reads the row on
+     * every request, so at save time `$record` already carries whatever the
+     * teacher wrote since — comparing against it compares the row with itself.
+     *
+     * @var array<string, mixed>
+     */
+    #[Locked]
+    public array $termsSeen = [];
+
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        $this->rememberTerms();
+    }
+
+    private function rememberTerms(): void
+    {
+        $plan = $this->getRecord();
+
+        $this->termsSeen = $plan instanceof Plan ? $plan->pricedTerms() : [];
+    }
 
     /**
      * ⚠️ THE SAVE GOES THROUGH THE ACTION, AND WITHOUT THIS OVERRIDE IT WOULD
@@ -68,13 +98,26 @@ class EditPlan extends EditRecord
             throw new AuthorizationException;
         }
 
-        return app(SetPlanPrice::class)->handle(
-            $officer,
-            $record,
-            // The form binds the model's major-unit `price`; the Action takes
-            // MINOR units, converted by the helper that attribute is built on.
-            MinorUnits::fromMajorOrFail($data['price'] ?? null),
-        );
+        try {
+            return app(SetPlanPrice::class)->handle(
+                $officer,
+                $record,
+                // The form binds the model's major-unit `price`; the Action takes
+                // MINOR units, converted by the helper that attribute is built on.
+                MinorUnits::fromMajorOrFail($data['price'] ?? null),
+                $this->termsSeen,
+            );
+        } catch (PlanTermsChanged $e) {
+            // The new terms are put on the screen and become the ones seen, so
+            // the next save is a decision about them.
+            $record->refresh();
+            $this->rememberTerms();
+            $this->fillForm();
+
+            Notification::make()->danger()->title($e->getMessage())->persistent()->send();
+
+            throw new Halt;
+        }
     }
 
     /**

@@ -124,7 +124,7 @@ class DecideSessionRescheduleRequest extends Action
         );
 
         DB::transaction(function () use ($request, $session, $decider): void {
-            $this->update->handle($session, ['starts_at' => $request->to_starts_at]);
+            $this->update->handle($session, ['starts_at' => $request->to_starts_at], answersRequest: true);
 
             if (! PendingRescheduleRequest::settle($request, SessionRescheduleRequest::APPROVED, $decider)) {
                 throw new DomainException('تم البتّ في هذا الطلب بالفعل.');

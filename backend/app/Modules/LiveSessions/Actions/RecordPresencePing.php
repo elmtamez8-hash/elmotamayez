@@ -74,7 +74,7 @@ class RecordPresencePing extends Action
                 ],
             );
 
-            $credit = $this->creditFor($attendance, $now);
+            $credit = $this->creditFor($attendance, $session, $now);
 
             $firstJoinedAt = $attendance->first_joined_at ?? $now;
             $staySeconds = $attendance->stay_seconds + $credit;
@@ -126,14 +126,21 @@ class RecordPresencePing extends Action
      * The first ping of a stay is worth nothing: no time has been spent yet, and
      * crediting the interval up front would pay for attendance that has not
      * happened.
+     *
+     * ⛔ AND TIME BEFORE THE LESSON IS WORTH NOTHING. The join window opens a
+     * quarter of an hour early, and every second of it was counted: a short
+     * lesson was «taught» before its own start, and a one-hour lesson needed
+     * only half an hour of teaching. The other end is deliberately open — a
+     * teacher who began late and ran over really was teaching.
      */
-    private function creditFor(Attendance $attendance, CarbonImmutable $now): int
+    private function creditFor(Attendance $attendance, ClassSession $session, CarbonImmutable $now): int
     {
         if ($attendance->last_ping_at === null) {
             return 0;
         }
 
-        $elapsed = (int) $attendance->last_ping_at->diffInSeconds($now, false);
+        $from = $attendance->last_ping_at->max($session->starts_at);
+        $elapsed = (int) $from->diffInSeconds($now, false);
 
         return max(0, min($elapsed, $this->settings->maxPingCreditSeconds()));
     }

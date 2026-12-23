@@ -14,6 +14,7 @@ use App\Modules\Payments\Enums\PlanCoverage;
 use App\Modules\Payments\Filament\Resources\PlanResource\Pages;
 use App\Modules\Payments\Models\Plan;
 use App\Modules\Payments\Support\BillingSettings;
+use App\Modules\Payments\Support\PlanCourses;
 use App\Modules\Payments\Support\PlanShape;
 use App\Modules\Tenancy\Support\Permissions;
 use BackedEnum;
@@ -164,7 +165,9 @@ class PlanResource extends Resource
 
                     Placeholder::make('coverage_ro')
                         ->label('التغطية')
-                        ->content(fn (?Plan $record): string => $record?->coverage_type->label() ?? '—'),
+                        ->content(fn (?Plan $record): string => $record === null
+                            ? '—'
+                            : app(PlanCourses::class)->describe($record->coverage_type, $record->coverage_uuid, (int) $record->workspace_id)),
                 ]),
 
             Section::make('سعر المنصّة')
