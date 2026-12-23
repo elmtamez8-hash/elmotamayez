@@ -2,8 +2,8 @@
 
 ## النشرة الأولى: الكود يفهم الأنواع، والكتابة ما زالت `any`
 
-- [ ] T001 الترحيل (D2) واختبار طول الأسماء وإعادة التشغيل ورفض `down()`
-- [ ] T002 `CourseCredits` (D3) واختبارات الحكم الثلاثة: الإيقاف، المطلوب، القابل للصرف
+- [x] T001 الترحيل (D2) واختبار طول الأسماء وإعادة التشغيل ورفض `down()`
+- [x] T002 `CourseCredits` (D3) واختبارات الحكم الثلاثة: الإيقاف، المطلوب، القابل للصرف
 - [ ] T003 `balanceFor()` بنوع صريح، ومساعدات الاختبار
 - [ ] T004 الإيقاف: `WithholdingReader` · `EloquentAccountStanding` · `CountWithheldStudents` · `ListStudentBalances`
 - [ ] T005 الحجز (D4): `EloquentSessionCreditHolds` · `PlaceCreditHold` · جُمل الرفض في `BookingEligibility` و`BookSeat`
