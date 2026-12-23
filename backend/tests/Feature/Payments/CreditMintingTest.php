@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\User;
 use App\Modules\LiveSessions\Enums\ClassSessionType;
 use App\Modules\Payments\Actions\AdjustCredits;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Models\CreditPackage;
 use App\Modules\Payments\Models\CreditPurchase;
@@ -79,7 +80,7 @@ it('refuses a teacher the approval of a credit order, and mints nothing', functi
     // compensated would leave the same balance and a ledger that says a teacher
     // credited themselves.
     expect(CreditTransaction::query()->withoutWorkspaceScope()->count())->toBe(0)
-        ->and(billingBalance($this->workspace, $this->student, $this->course)->remaining_credits)->toBe(0)
+        ->and(billingBalance($this->workspace, $this->student, $this->course, CreditSessionType::Individual)->remaining_credits)->toBe(0)
         // And the purchase row survives, still pending. Refusing the approval
         // must not destroy the price snapshot the student is owed.
         ->and(CreditPurchase::query()->withoutWorkspaceScope()->count())->toBe(1)
@@ -130,7 +131,7 @@ it('mints exactly once when the platform approves', function (): void {
 
     expect(app(WorkspaceContext::class)->forWorkspace(
         $this->workspace,
-        fn (): int => billingBalance($this->workspace, $this->student, $this->course)->refresh()->remaining_credits,
+        fn (): int => billingBalance($this->workspace, $this->student, $this->course, CreditSessionType::Individual)->refresh()->remaining_credits,
     ))->toBe(4);
 });
 

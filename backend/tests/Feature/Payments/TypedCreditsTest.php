@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\LiveSessions\Enums\BookingStatus;
+use App\Modules\LiveSessions\Enums\ClassSessionType;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\SessionBooking;
+use App\Modules\LiveSessions\Support\BookingEligibility;
+use App\Modules\Payments\Actions\ApproveOrder;
 use App\Modules\Payments\Actions\ChargeSessionSeats;
 use App\Modules\Payments\Actions\CountWithheldStudents;
 use App\Modules\Payments\Actions\SetCreditLimit;
@@ -17,17 +20,22 @@ use App\Modules\Payments\Events\BalanceThresholdCrossed;
 use App\Modules\Payments\Exceptions\InsufficientCreditsException;
 use App\Modules\Payments\Jobs\ReconcileCreditBalancesJob;
 use App\Modules\Payments\Models\CreditBalance;
+use App\Modules\Payments\Models\CreditPackage;
 use App\Modules\Payments\Models\CreditReconciliationRun;
 use App\Modules\Payments\Models\CreditTransaction;
+use App\Modules\Payments\Models\Order;
 use App\Modules\Payments\Models\TermsConsent;
 use App\Modules\Payments\Support\BillingSettings;
 use App\Modules\Payments\Support\CreditAccounts;
+use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Contracts\AccountStanding;
 use App\Shared\Contracts\SessionCreditHolds;
 use App\Shared\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
+use Symfony\Component\Process\Process;
 
 /*
 | Spec 044 — a credit pays for the kind of lesson it was bought for, and the
@@ -84,17 +92,85 @@ function freezeSeat(ClassSession $session): bool
 
 function chargeSeat(ClassSession $session): void
 {
+    $delivered = deliverSeat($session);
+
+    app(WorkspaceContext::class)->forWorkspace(
+        test()->workspace,
+        fn () => app(ChargeSessionSeats::class)->handle($delivered, 1),
+    );
+}
+
+/** The student's seat in a lesson that was taught and not charged yet. */
+function deliverSeat(ClassSession $session): ClassSession
+{
     $test = test();
 
-    app(WorkspaceContext::class)->forWorkspace($test->workspace, function () use ($test, $session): void {
+    return app(WorkspaceContext::class)->forWorkspace($test->workspace, function () use ($test, $session): ClassSession {
         SessionBooking::query()->firstOrCreate(
             ['class_session_id' => $session->getKey(), 'student_user_id' => $test->student->getKey()],
             ['workspace_id' => $test->workspace->getKey(), 'status' => BookingStatus::Booked, 'is_billable' => true, 'booked_at' => now()],
         );
         $session->forceFill(['delivered_at' => now(), 'charged_at' => null])->save();
 
-        app(ChargeSessionSeats::class)->handle($session->refresh(), 1);
+        return $session->refresh();
     });
+}
+
+/**
+ * Two processes at the same instant, each on its own MySQL connection.
+ *
+ * The student's rows are locked here until BOTH are seen waiting on them, so each
+ * has read whatever it reads before the lock and neither can finish first. The
+ * fixture is committed for them to see it; RefreshDatabase notices and rebuilds
+ * the schema before the next test.
+ *
+ * @param  list<ClassSession>  $sessions  one per process
+ * @return list<string> what each printed, sorted
+ */
+function raceOnCredits(string $operation, array $sessions): array
+{
+    if (DB::getDriverName() !== 'mysql') {
+        test()->markTestSkipped('MySQL only: SQLite in memory has one connection.');
+    }
+
+    $studentId = (int) test()->student->getKey();
+    DB::commit();
+    DB::beginTransaction();
+    DB::table('credit_balances')->where('student_user_id', $studentId)->lockForUpdate()->get();
+
+    $racers = array_map(function (ClassSession $session) use ($operation, $studentId): Process {
+        $racer = new Process(
+            [PHP_BINARY, base_path('tests/Support/credit-race.php'), $operation, (string) $studentId, (string) $session->getKey()],
+            base_path(),
+            ['DB_CONNECTION' => 'mysql', 'DB_DATABASE' => DB::getDatabaseName()],
+        );
+        $racer->start();
+
+        return $racer;
+    }, $sessions);
+
+    $waiting = 0;
+
+    for ($deadline = microtime(true) + 45; $waiting < count($racers) && microtime(true) < $deadline; usleep(100_000)) {
+        $waiting = (int) DB::scalar(
+            "select count(*) from information_schema.innodb_trx t
+             join information_schema.processlist p on p.id = t.trx_mysql_thread_id
+             where p.db = database() and t.trx_state = 'LOCK WAIT'",
+        );
+    }
+
+    DB::commit();
+
+    $output = array_map(function (Process $racer): string {
+        $racer->wait();
+
+        return $racer->isSuccessful() ? $racer->getOutput() : $racer->getOutput().$racer->getErrorOutput();
+    }, $racers);
+    sort($output);
+
+    expect($waiting)->toBe(count($racers), implode(PHP_EOL, $output));
+
+    return $output;
 }
 
 /** @return array<string, int> remaining by type */
@@ -124,8 +200,37 @@ it('books a one-to-one lesson only with credit that pays for one', function (): 
     expect(freezeSeat(typedSession('group')))->toBeTrue()
         ->and(freezeSeat(typedSession('individual')))->toBeFalse()
         ->and(app(AccountStanding::class)->refusalFor($this->student, (int) $this->course->getKey(), 'individual'))
-        ->toBe(['withheld' => true, 'credits_needed' => 1])
+        ->toBe(['withheld' => true, 'credits_needed' => 1, 'other_type' => true])
         ->and(app(AccountStanding::class)->isWithheld($this->student, (int) $this->course->getKey()))->toBeFalse();
+});
+
+it('tells a student with the other kind of credit which kind the lesson needs', function (): void {
+    typedCredits('group', 8);
+
+    expect(app(BookingEligibility::class)->refusalReason(typedSession('individual'), $this->student))
+        ->toContain('للحصص الجماعية')
+        ->toContain('من رصيد الحصص الفردية')
+        ->toContain('صفحة الأرصدة');
+});
+
+it('credits an approved package to the kind of lesson it was sold for', function (): void {
+    $this->course = courseWithRate((int) $this->workspace->getKey());
+    $this->createEnrollment($this->workspace, $this->course, $this->student);
+    $package = CreditPackage::factory()->create(['credits' => 4, 'session_type' => ClassSessionType::Individual]);
+
+    Sanctum::actingAs($this->student);
+    $order = $this->postJson('/api/v1/billing/purchases', ['course' => $this->course->uuid, 'package' => $package->uuid])
+        ->assertCreated()
+        ->json('order');
+
+    app(ApproveOrder::class)->handle(
+        receiptUploaded(Order::query()->withoutWorkspaceScope()->where('uuid', $order)->firstOrFail()),
+        makePlatformStaff(Roles::FINANCE_ADMIN),
+    );
+
+    expect(remainingByType())->toBe(['individual' => 4])
+        ->and(freezeSeat(typedSession('group')))->toBeFalse()
+        ->and(freezeSeat(typedSession('individual')))->toBeTrue();
 });
 
 it('spends the lesson type first and the old credit after it', function (): void {
@@ -295,4 +400,33 @@ it('keeps the books whole through any order of buying, booking and teaching', fu
 
     // A transfer moves credit and makes none.
     expect((int) CreditTransaction::query()->withoutWorkspaceScope()->where('type', 'transfer')->sum('credits'))->toBe(0);
+});
+
+it('gives one old credit to one of two bookings made at once', function (): void {
+    typedCredits('any', 1);
+
+    expect(raceOnCredits('place', [typedSession('individual'), typedSession('group')]))->toBe(['granted', 'refused'])
+        ->and((int) CreditBalance::query()->withoutWorkspaceScope()->sum('held_credits'))->toBe(1);
+});
+
+it('gives the shared ceiling to one of two bookings of different types made at once', function (): void {
+    typedCredits('individual', 0);
+    typedCredits('group', 0);
+    allowDeferral(1);
+    CreditBalance::query()->withoutWorkspaceScope()->update(['credit_limit_credits' => 1]);
+
+    expect(raceOnCredits('place', [typedSession('individual'), typedSession('group')]))->toBe(['granted', 'refused'])
+        ->and((int) CreditBalance::query()->withoutWorkspaceScope()->sum('held_credits'))->toBe(1);
+});
+
+it('charges a seat once when two workers charge it at once', function (): void {
+    typedCredits('any', 2);
+    typedCredits('group', 2);
+    $session = typedSession('group');
+    freezeSeat($session);
+    $session = deliverSeat($session);
+
+    expect(raceOnCredits('charge', [$session, $session]))->toBe(['entries:0', 'entries:1'])
+        ->and(remainingByType())->toBe(['any' => 2, 'group' => 1])
+        ->and((int) CreditBalance::query()->withoutWorkspaceScope()->sum('held_credits'))->toBe(0);
 });

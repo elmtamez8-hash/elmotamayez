@@ -201,12 +201,9 @@ return [
     'sibling_discount' => 0,
 
     /*
-    | Spec 044 — whether a NEW credit is stamped with the lesson type it was sold
-    | for. The code reads typed rows either way; off, it creates none.
-    |
-    | Off for one release on purpose: during a deploy the old Horizon workers and,
-    | after `scripts/rollback.sh`, the old images both assume one row per student
-    | and course.
+    | Spec 044 — a NEW credit pays only for the lesson type it was sold for. Credit
+    | already on an untyped row keeps paying for both, and typed rows are read
+    | whatever this says; off, no new ones are created.
     */
-    'typed_credits' => false,
+    'typed_credits' => true,
 ];

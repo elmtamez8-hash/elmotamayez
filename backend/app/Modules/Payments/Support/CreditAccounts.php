@@ -125,7 +125,7 @@ class CreditAccounts
     {
         $rows = $this->creditsFor($student, (int) $course->getKey());
 
-        // The first release reads typed rows and creates none (see the config note).
+        // Off, typed rows are read and none is created (see the config note).
         if ($rows->row($type) === null && ! (bool) config('billing.typed_credits')) {
             $type = CreditSessionType::Any;
         }

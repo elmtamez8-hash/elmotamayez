@@ -16,6 +16,7 @@ use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\Notifications\Support\NotificationType;
 use App\Modules\Payments\Actions\ApproveOrder;
 use App\Modules\Payments\Actions\PurchaseSubscription;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\PlanCoverage;
 use App\Modules\Payments\Events\PaymentApproved;
 use App\Modules\Payments\Listeners\ActivateSubscription;
@@ -160,6 +161,15 @@ it('pours the hours into the ledger and writes no subscription', function (): vo
 
     expect(Subscription::query()->withoutWorkspaceScope()->count())->toBe(0)
         ->and(sessionPlanCredits('course'))->toBe(12);
+});
+
+it('credits the hours to the kind of lesson the plan sells', function (): void {
+    sessionPlanBought(sessionPlanShaped(bySessions: true));
+
+    $rows = app(CreditAccounts::class)->creditsFor($this->student, (int) $this->course->getKey())->rows;
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows->first()->session_type)->toBe(CreditSessionType::Group);
 });
 
 it('credits the group course and nothing else in the workspace', function (): void {
