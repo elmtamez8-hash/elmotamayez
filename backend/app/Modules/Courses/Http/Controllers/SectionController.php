@@ -18,6 +18,7 @@ use App\Modules\Courses\Http\Resources\CourseSectionResource;
 use App\Modules\Courses\Http\Resources\CourseTreeResource;
 use App\Modules\Courses\Http\Resources\SectionResource;
 use App\Modules\Courses\Models\Course;
+use App\Modules\Courses\Models\Lesson;
 use App\Modules\Courses\Models\Section;
 use Illuminate\Http\JsonResponse;
 
@@ -39,7 +40,7 @@ class SectionController extends Controller
             ->published()
             ->with([
                 'chapters' => fn ($query) => $query->published(),
-                'chapters.lessons' => fn ($query) => $query->visibleToStudents(),
+                'chapters.lessons' => fn ($query) => $query->select(Lesson::LIST_COLUMNS)->visibleToStudents(),
             ])
             ->orderBy('order')
             ->get();

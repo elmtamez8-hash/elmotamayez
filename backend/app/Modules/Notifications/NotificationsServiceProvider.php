@@ -68,6 +68,7 @@ use App\Modules\Notifications\Support\NotificationsPersonalData;
 use App\Modules\Settlement\Events\TeachingUnitsHeld;
 use App\Modules\Tenancy\Events\WorkspaceMemberAdded;
 use App\Shared\Modules\Module;
+use GuzzleHttp\Client;
 use Illuminate\Support\Facades\Event;
 use Minishlink\WebPush\WebPush;
 
@@ -123,7 +124,7 @@ class NotificationsServiceProvider extends Module
                 'publicKey' => (string) config('webpush.vapid.public'),
                 'privateKey' => (string) config('webpush.vapid.private'),
             ],
-        ]));
+        ], client: new Client(['connect_timeout' => 3, 'timeout' => 8])));
 
         $this->app->singleton(
             ChannelRegistry::class,

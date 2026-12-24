@@ -41,6 +41,13 @@ class Lesson extends BaseModel implements OrdersSiblings
     /** @use HasFactory<LessonFactory> */
     use BelongsToWorkspace, HasFactory, HasSiblingOrder, HasUuid;
 
+    /** Every column but `content` (a lesson's whole text) — what a LIST of lessons reads. */
+    public const LIST_COLUMNS = [
+        'id', 'uuid', 'workspace_id', 'course_id', 'section_id', 'chapter_id', 'title', 'type', 'status', 'order',
+        'duration_seconds', 'is_preview', 'is_free', 'is_high_value', 'class_session_id', 'release_session_id',
+        'reference_id', 'external_url', 'exam_gate', 'link_reported_at', 'created_at', 'updated_at',
+    ];
+
     public function siblingScopeColumn(): string
     {
         return 'chapter_id';

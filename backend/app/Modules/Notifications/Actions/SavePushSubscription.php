@@ -39,6 +39,8 @@ use Illuminate\Support\Str;
  */
 class SavePushSubscription extends Action
 {
+    public const MAX_DEVICES = 10;
+
     /**
      * The subjects a push is for: a lesson about to start, money that blocks one,
      * and the account itself.
@@ -88,6 +90,11 @@ class SavePushSubscription extends Action
             // invisible to the retention sweep.
             ['endpoint', 'p256dh', 'auth', 'user_agent', 'updated_at'],
         );
+
+        // Every delivery goes to each device in turn, so the ones not seen longest leave.
+        $kept = PushSubscription::query()->where('user_id', $user->getKey())
+            ->latest('updated_at')->latest('id')->limit(self::MAX_DEVICES)->pluck('id');
+        PushSubscription::query()->where('user_id', $user->getKey())->whereNotIn('id', $kept)->delete();
 
         $this->seedPreferences($user);
     }

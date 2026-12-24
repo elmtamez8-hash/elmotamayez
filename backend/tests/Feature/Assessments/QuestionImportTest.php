@@ -196,3 +196,19 @@ it('fails the whole import, with a reason, when the required columns are missing
         ->and($import->failure_reason)->toContain('content')
         ->and($import->report)->toBeNull();
 });
+
+it('stops at the row limit and bounds the report, while the counters stay true', function (): void {
+    [$workspace, $owner] = $this->createWorkspaceWithOwner();
+    $this->setCurrentWorkspace($workspace, $owner);
+
+    $import = startImport((int) $workspace->id, (int) $owner->id, importFile(
+        str_repeat(",الجبر,easy,remember,mcq,1,,أ|ب,1\n", ImportQuestions::MAX_ROWS + 5),
+    ));
+    app(ImportQuestions::class)->handle($import);
+    $import->refresh();
+
+    expect($import->status)->toBe(ImportStatus::Done)
+        ->and($import->failed_count)->toBe(ImportQuestions::MAX_ROWS)
+        ->and($import->report)->toHaveCount(ImportQuestions::MAX_REPORT + 1)
+        ->and($import->report[0]['reason'])->toContain((string) ImportQuestions::MAX_ROWS);
+});
