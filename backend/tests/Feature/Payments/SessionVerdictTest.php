@@ -482,7 +482,11 @@ it('reads an unanswered reschedule request as notice and a refusal in time as no
         'from_starts_at' => $session->starts_at,
         'to_starts_at' => $session->starts_at->copy()->addDay(),
         'student_reason' => 'ظرفٌ عائليّ',
-    ])->forceFill(['status' => SessionRescheduleRequest::PENDING])->save();
+    ])->forceFill([
+        'status' => SessionRescheduleRequest::PENDING,
+        // Asked in time: later than this it is no notice (see below).
+        'created_at' => $deadline->copy()->subHour(),
+    ])->save();
 
     closeVerdictSession($session);
 
@@ -609,4 +613,50 @@ it('takes the exemption back when a later move gives real notice, and leaves a t
         answersRequest: true,
     );
     expect($seat($moved)->excused_at)->toBeNull();
+});
+
+// ---------------------------------------------------------------------------
+// Notice has to be given in time, and a seat nobody could refuse is not a debt.
+// ---------------------------------------------------------------------------
+
+it('reads a reschedule request filed after the deadline as no notice at all', function (string $status): void {
+    $session = verdictSession(startsAt: CarbonImmutable::now()->addHours(2));
+    $student = verdictSeatHolder($session);
+
+    SessionRescheduleRequest::query()->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'class_session_id' => $session->getKey(),
+        'student_user_id' => $student->getKey(),
+        'from_starts_at' => $session->starts_at,
+        'to_starts_at' => $session->starts_at->copy()->addDays(3),
+        'student_reason' => 'متأخّر',
+    ])->forceFill([
+        'status' => $status,
+        'decided_at' => $status === SessionRescheduleRequest::PENDING ? null : now(),
+    ])->save();
+
+    closeVerdictSession($session);
+
+    expect(verdictSeatWasCharged($session, $student))->toBeTrue()
+        ->and(verdictTeacherDue($session, $student))->toBe(5000);
+})->with([SessionRescheduleRequest::PENDING, SessionRescheduleRequest::REJECTED]);
+
+it('charges a seat the timetable took too late only when its holder came', function (): void {
+    $session = verdictSession(seats: 3, startsAt: CarbonImmutable::now()->addHours(2));
+    $absent = verdictSeatHolder($session);
+    $came = verdictSeatHolder($session);
+    $chose = verdictSeatHolder($session);
+
+    SessionBooking::query()->withoutWorkspaceScope()
+        ->where('class_session_id', $session->getKey())
+        ->whereIn('student_user_id', [$absent->getKey(), $came->getKey()])
+        ->update(['auto_seated' => true]);
+
+    closeVerdictSession($session, [$came]);
+
+    expect(verdictSeatWasCharged($session, $absent))->toBeFalse()
+        ->and(verdictTeacherDue($session, $absent))->toBe(0)
+        ->and(verdictHoldSettled($session, $absent, CreditHold::OUTCOME_RELEASED))->toBeTrue()
+        ->and(verdictSeatWasCharged($session, $came))->toBeTrue()
+        ->and(verdictSeatWasCharged($session, $chose))->toBeTrue();
 });
