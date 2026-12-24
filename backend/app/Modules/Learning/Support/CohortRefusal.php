@@ -72,6 +72,12 @@ class CohortRefusal extends DomainException
         return new self('cohort_not_listed', 'هذه المجموعة غير متاحة للانضمام الآن.');
     }
 
+    /** Their plan is a wider one, and this group is priced apart from it. */
+    public static function needsOwnPlan(): self
+    {
+        return new self('cohort_needs_own_plan', 'لهذه المجموعة باقةٌ خاصّة بها، وباقتك الحاليّة لا تشملها.');
+    }
+
     public static function notEnrolled(): self
     {
         return new self('not_enrolled', 'لست مسجَّلاً في هذا الكورس.', 403);

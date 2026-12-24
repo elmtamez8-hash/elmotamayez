@@ -78,6 +78,14 @@ interface SubscriptionDirectory
     public function hasSellablePlanFor(int $courseId, ?string $sessionType = null): bool;
 
     /**
+     * Whether this student's live group plan was bought for something wider than
+     * a group that is priced apart — so joining would carry that plan into
+     * sessions it was never sold for. False for somebody who holds the group's
+     * own plan, and for somebody with no covering plan, who pays per session.
+     */
+    public function holdsOnlyWiderPlanFor(int $studentUserId, int $courseId, int $workspaceId, string $cohortUuid): bool;
+
+    /**
      * The lowest sellable price a course's public page may show (review
      * 2026-10-09: the price was hidden until the last step of checkout).
      *

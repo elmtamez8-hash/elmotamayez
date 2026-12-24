@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use App\Modules\Community\Events\MessagePosted;
 use App\Modules\Community\Models\Conversation;
+use App\Modules\Community\Models\Message;
 use App\Modules\Learning\Actions\JoinCohort;
+use App\Modules\Learning\Models\CohortMembership;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
@@ -74,4 +76,24 @@ it('hands every member the same thread', function (): void {
         ->withoutWorkspaceScope()
         ->where('cohort_id', $this->fx['a']->getKey())
         ->count())->toBe(1);
+});
+
+it('serves somebody who left the group what was said until then, and nothing after', function (): void {
+    Sanctum::actingAs($this->fx['student']);
+    $chat = '/api/v1/cohorts/'.$this->fx['a']->uuid.'/chat';
+    $room = $this->getJson($chat)->assertOk()->json('uuid');
+    $say = fn (string $body) => $this->postJson("/api/v1/conversations/{$room}/messages", ['body' => $body])->assertCreated();
+    $say('قبل الخروج');
+
+    $this->travel(1)->hours();
+    $say('بعد الخروج');
+    CohortMembership::query()->withoutWorkspaceScope()
+        ->where('student_user_id', $this->fx['student']->getKey())
+        ->update(['closed_at' => now()->subMinutes(30)]);
+
+    $bodies = array_column($this->getJson("/api/v1/conversations/{$room}/messages")->assertOk()->json(), 'body');
+
+    expect($bodies)->toBe(['قبل الخروج'])
+        ->and($this->getJson($chat)->assertOk()->json('last_message'))->toBeNull()
+        ->and(Message::query()->withoutWorkspaceScope()->count())->toBe(2);
 });

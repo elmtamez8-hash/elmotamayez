@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Identity\Models\ParentStudentRelation;
+use App\Modules\Identity\Support\PlatformRole;
 use App\Modules\LiveSessions\Actions\BookSeat;
 use App\Modules\LiveSessions\Contracts\BroadcastProviderInterface;
 use App\Modules\LiveSessions\Models\SessionBooking;
@@ -363,4 +364,13 @@ it('opens no ceiling at all in a workspace that defers nothing', function (): vo
 
     // The consent is real; the mode is what has no room in it (FR-014).
     expect($this->balance->refresh()->credit_limit_credits)->toBe(0);
+});
+
+it('answers the same signature twice in one second without a database error', function (): void {
+    $this->freezeSecond();
+    Sanctum::actingAs(User::factory()->create(['platform_role' => PlatformRole::Student]));
+    $sign = fn () => $this->postJson('/api/v1/billing/consents', ['document' => 'deferred_payment_terms']);
+
+    $first = $sign()->assertSuccessful();
+    expect($sign()->assertSuccessful()->json())->toBe($first->json());
 });

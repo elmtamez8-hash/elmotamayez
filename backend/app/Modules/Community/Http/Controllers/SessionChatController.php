@@ -14,6 +14,7 @@ use App\Modules\Community\Http\Resources\ConversationResource;
 use App\Modules\Community\Http\Resources\MessageResource;
 use App\Modules\Community\Models\Conversation;
 use App\Modules\Community\Support\SenderFaces;
+use App\Shared\Contracts\CohortDirectory;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,9 +48,18 @@ class SessionChatController extends Controller
      * condition and an implicit `{cohort}` would resolve any teacher's group on
      * the platform before a policy ran.
      */
-    public function cohort(Request $request, string $cohort, ResolveCohortConversation $action): JsonResponse
+    public function cohort(Request $request, string $cohort, ResolveCohortConversation $action, CohortDirectory $cohorts): JsonResponse
     {
-        return $this->room($action->handle($this->currentUser($request), $cohort));
+        $reader = $this->currentUser($request);
+        $conversation = $action->handle($reader, $cohort);
+
+        // The preview of the newest message follows `ReadMessages`: nothing said
+        // after this reader left.
+        if ($cohorts->leftAt($reader, (int) $conversation->cohort_id) !== null) {
+            $conversation->setRelation('lastMessage', null);
+        }
+
+        return $this->room($conversation);
     }
 
     /**

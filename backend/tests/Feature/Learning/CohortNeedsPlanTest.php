@@ -11,6 +11,7 @@ use App\Modules\Learning\Models\Enrollment;
 use App\Modules\Learning\Support\CohortMembershipWriter;
 use App\Modules\Payments\Enums\PlanCoverage;
 use App\Modules\Payments\Models\Plan;
+use App\Modules\Payments\Models\Subscription;
 use App\Shared\Support\WorkspaceContext;
 
 /*
@@ -216,4 +217,42 @@ it('still offers the unpriced group as a TRANSFER destination, marked', function
     expect($destinations->keys()->sort()->values()->all())->toBe(['مجموعة الأحد', 'مجموعة السبت'])
         ->and($destinations['مجموعة السبت']['is_on_sale'])->toBeTrue()
         ->and($destinations['مجموعة الأحد']['is_on_sale'])->toBeFalse();
+});
+
+it('refuses a wider plan at a group priced apart, and takes the group s own plan', function (): void {
+    $join = fn () => $this->actingAs($this->student, 'sanctum')
+        ->postJson('/api/v1/cohorts/'.$this->priced->uuid.'/join');
+    $hold = fn (Plan $plan) => Subscription::factory()->create([
+        'plan_id' => $plan->getKey(),
+        'workspace_id' => $this->workspace->getKey(),
+        'student_user_id' => $this->student->getKey(),
+    ]);
+
+    $hold(Plan::factory()->group()->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'coverage_type' => PlanCoverage::Workspace,
+        'coverage_uuid' => null,
+    ]));
+
+    $join()->assertStatus(422)->assertJsonPath('code', 'cohort_needs_own_plan');
+    expect(CohortMembership::query()->withoutWorkspaceScope()->count())->toBe(0);
+
+    $hold(Plan::query()->withoutWorkspaceScope()->where('coverage_uuid', $this->priced->uuid)->firstOrFail());
+    $join()->assertStatus(201);
+});
+
+it('still lets a wider plan into a group that has no plan of its own', function (): void {
+    Subscription::factory()->create([
+        'plan_id' => Plan::factory()->group()->create([
+            'workspace_id' => $this->workspace->getKey(),
+            'coverage_type' => PlanCoverage::Workspace,
+            'coverage_uuid' => null,
+        ])->getKey(),
+        'workspace_id' => $this->workspace->getKey(),
+        'student_user_id' => $this->student->getKey(),
+    ]);
+
+    $this->actingAs($this->student, 'sanctum')
+        ->postJson('/api/v1/cohorts/'.$this->unpriced->uuid.'/join')
+        ->assertStatus(201);
 });

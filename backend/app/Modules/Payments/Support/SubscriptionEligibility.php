@@ -389,6 +389,18 @@ class SubscriptionEligibility implements SubscriptionDirectory
         return ['private' => $cheapest($courseLevel, 'individual'), 'groups' => $cohorts];
     }
 
+    public function holdsOnlyWiderPlanFor(int $studentUserId, int $courseId, int $workspaceId, string $cohortUuid): bool
+    {
+        $ownPlanIds = $this->reach->ownPlanIds($workspaceId, $cohortUuid);
+
+        if ($ownPlanIds === [] || ! $this->coversCourse($studentUserId, $courseId, sessionType: 'group')) {
+            return false;
+        }
+
+        return ! $this->liveFor($studentUserId)
+            ->contains(fn (Subscription $subscription): bool => in_array((int) $subscription->plan_id, $ownPlanIds, true));
+    }
+
     /**
      * The coverage predicate itself, in one place.
      *

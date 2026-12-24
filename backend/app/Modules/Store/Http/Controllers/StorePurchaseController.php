@@ -16,6 +16,7 @@ use App\Modules\Store\Http\Resources\StoreOrderResource;
 use App\Modules\Store\Models\StoreItem;
 use App\Modules\Store\Models\StoreOrder;
 use DomainException;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -117,6 +118,9 @@ class StorePurchaseController extends Controller
                 'message' => 'الملف قيد التجهيز.',
                 'status' => $notReady->getMessage(),
             ], 409);
+        } catch (QueryException $e) {
+            // It extends RuntimeException, and its message is the SQL and the host.
+            throw $e;
         } catch (RuntimeException $refused) {
             return response()->json(['message' => $refused->getMessage()], 403);
         }

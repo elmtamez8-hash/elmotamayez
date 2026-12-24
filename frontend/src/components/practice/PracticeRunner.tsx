@@ -105,7 +105,11 @@ export function PracticeRunner({
                      nothing. Right and wrong were told apart by a number in an
                      unfilled circle. The tones come from TONE_CLASSES, where the
                      rest of the product's statuses already live. */
-                  review.is_correct ? TONE_CLASSES.success : TONE_CLASSES.danger
+                  review.is_correct === null
+                    ? TONE_CLASSES.neutral
+                    : review.is_correct
+                      ? TONE_CLASSES.success
+                      : TONE_CLASSES.danger
                 }`}
               >
                 <bdi>{index + 1}</bdi>
@@ -124,7 +128,11 @@ export function PracticeRunner({
               </div>
               <div>
                 <dt className="text-xs text-ink-muted">الصواب</dt>
-                <dd className="text-sm text-ink">{review.correct_answer.join(" · ")}</dd>
+                <dd className="text-sm text-ink">
+                  {review.answer_withheld
+                    ? "يظهر بعد أن تؤدّي امتحاناً قادماً فيه هذا السؤال."
+                    : review.correct_answer.join(" · ")}
+                </dd>
               </div>
             </dl>
 

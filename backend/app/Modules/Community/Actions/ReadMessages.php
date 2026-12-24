@@ -11,6 +11,7 @@ use App\Modules\Community\Support\ChatRankStamper;
 use App\Modules\Community\Support\CommunitySettings;
 use App\Modules\Community\Support\SenderFaces;
 use App\Shared\Actions\Action;
+use App\Shared\Contracts\CohortDirectory;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -33,7 +34,10 @@ use Illuminate\Support\Facades\Gate;
  */
 class ReadMessages extends Action
 {
-    public function __construct(private readonly ChatRankStamper $ranks) {}
+    public function __construct(
+        private readonly ChatRankStamper $ranks,
+        private readonly CohortDirectory $cohorts,
+    ) {}
 
     /**
      * @return array{0: Conversation, 1: Collection<int, Message>}
@@ -74,6 +78,13 @@ class ReadMessages extends Action
             // which a budget test measuring queries alone reads as an improvement
             // while every picture in the thread stops rendering.
             ->with(['sender', 'mediaAsset']);
+
+        // A group's room outlives the membership; what is said after it does not
+        // belong to somebody who has left.
+        if ($conversation->cohort_id !== null
+            && ($leftAt = $this->cohorts->leftAt($reader, (int) $conversation->cohort_id)) !== null) {
+            $query->where('created_at', '<=', $leftAt);
+        }
 
         if ($before !== null && $before !== '') {
             $cursor = Message::query()

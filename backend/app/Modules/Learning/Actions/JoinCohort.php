@@ -14,6 +14,7 @@ use App\Modules\Learning\Support\CohortRefusal;
 use App\Shared\Actions\Action;
 use App\Shared\Contracts\CohortDirectory;
 use App\Shared\Contracts\EnrollmentDirectory;
+use App\Shared\Contracts\SubscriptionDirectory;
 
 /**
  * The first join, which needs nobody's approval (FR-028د).
@@ -33,6 +34,7 @@ class JoinCohort extends Action
         private readonly EnrollmentDirectory $enrollments,
         private readonly CohortDirectory $cohorts,
         private readonly CohortPricing $pricing,
+        private readonly SubscriptionDirectory $subscriptions,
     ) {}
 
     public function handle(Cohort $cohort, User $student): CohortMembership
@@ -70,6 +72,15 @@ class JoinCohort extends Action
         */
         if (! $this->pricing->stampOne($cohort)->priceReaches()) {
             throw CohortRefusal::notListed();
+        }
+
+        // The purchase door refuses a wider plan for a group priced apart; this
+        // is the same refusal at the door that needs no purchase. Somebody with
+        // no plan still joins, because they pay when they book.
+        if ($this->subscriptions->holdsOnlyWiderPlanFor(
+            (int) $student->getKey(), $courseId, (int) $cohort->workspace_id, (string) $cohort->uuid,
+        )) {
+            throw CohortRefusal::needsOwnPlan();
         }
 
         return CohortMembershipWriter::open(
