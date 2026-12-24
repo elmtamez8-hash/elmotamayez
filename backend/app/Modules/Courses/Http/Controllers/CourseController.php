@@ -19,6 +19,7 @@ use App\Modules\Courses\Http\Requests\ReviewPromoVideoRequest;
 use App\Modules\Courses\Http\Requests\UpdateCourseRequest;
 use App\Modules\Courses\Http\Resources\CourseResource;
 use App\Modules\Courses\Models\Course;
+use App\Modules\Courses\Models\Lesson;
 use App\Modules\Courses\Support\SubjectResolver;
 use App\Modules\Marketplace\Models\Subject;
 use App\Modules\Tenancy\Support\Permissions;
@@ -292,7 +293,7 @@ class CourseController extends Controller
             'subject',
             'sections' => fn ($query) => $query->published()->orderBy('order'),
             'sections.chapters' => fn ($query) => $query->published()->orderBy('order'),
-            'sections.chapters.lessons' => fn ($query) => $query->visibleToStudents()->orderBy('order'),
+            'sections.chapters.lessons' => fn ($query) => $query->select(Lesson::LIST_COLUMNS)->visibleToStudents()->orderBy('order'),
         ]));
 
         return response()->json($this->withReach($request, $course, $resource));

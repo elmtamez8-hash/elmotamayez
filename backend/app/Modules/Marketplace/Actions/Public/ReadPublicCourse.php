@@ -172,7 +172,8 @@ class ReadPublicCourse extends Action
             ->orderBy('course_sections.order')
             ->orderBy('course_chapters.order')
             ->orderBy('lessons.order')
-            ->select('lessons.*')
+            // Never `content`: a lesson's whole text, which this page does not show.
+            ->select(array_map(static fn (string $column): string => 'lessons.'.$column, Lesson::LIST_COLUMNS))
             ->get();
     }
 
