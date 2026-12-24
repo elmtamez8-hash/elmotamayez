@@ -449,7 +449,8 @@ DOMAIN_NAME=$(sed -n 's/^DOMAIN=//p' docker/.env | head -1)
 smoke() {
     local path code failed=0
     for path in "$@"; do
-        code=$(curl -s -o /dev/null -w "%{http_code}" -m 30 --resolve "${DOMAIN_NAME}:443:127.0.0.1" "https://${DOMAIN_NAME}${path}" || echo 000)
+        # The key goes through a file descriptor: an argument is readable in `ps`.
+        code=$(curl -s -o /dev/null -w "%{http_code}" -m 30 -H @<(printf 'X-Origin-Key: %s\n' "$(sed -n 's/^ORIGIN_KEY=//p' docker/.env | head -1)") --resolve "${DOMAIN_NAME}:443:127.0.0.1" "https://${DOMAIN_NAME}${path}" || echo 000)
         case "$code" in
             2*|3*) printf '    ✓ %-28s %s\n' "$path" "$code" ;;
             *)     printf '    ✗ %-28s %s\n' "$path" "$code"; failed=1 ;;
