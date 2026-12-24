@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Contracts;
 
 use App\Models\User;
+use Carbon\CarbonImmutable;
 
 /**
  * "Which group is this student in, and is there one they could join?"
@@ -109,6 +110,13 @@ interface CohortDirectory
      * and not one row read twice.
      */
     public function wasEverMember(User $user, int $cohortId): bool;
+
+    /**
+     * When this person last left the group — null while they are in it, and for
+     * somebody who never was. The old thread stays readable up to this moment:
+     * it is a record of what was said while they were there, not a seat.
+     */
+    public function leftAt(User $user, int $cohortId): ?CarbonImmutable;
 
     /**
      * Whether this person's membership of this group is open RIGHT NOW.

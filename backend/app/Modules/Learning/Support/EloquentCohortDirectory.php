@@ -12,6 +12,7 @@ use App\Modules\Learning\Models\CohortMembership;
 use App\Shared\Contracts\CohortDirectory;
 use App\Shared\Contracts\CohortScheduleDirectory;
 use App\Shared\Support\CountedNoun;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use RuntimeException;
@@ -161,6 +162,20 @@ class EloquentCohortDirectory implements CohortDirectory
             ->where('student_user_id', $user->getKey())
             ->where('cohort_id', $cohortId)
             ->exists();
+    }
+
+    public function leftAt(User $user, int $cohortId): ?CarbonImmutable
+    {
+        $closings = CohortMembership::query()
+            ->withoutWorkspaceScope()
+            ->where('student_user_id', $user->getKey())
+            ->where('cohort_id', $cohortId)
+            ->toBase()
+            ->pluck('closed_at');
+
+        return $closings->isEmpty() || $closings->contains(null)
+            ? null
+            : CarbonImmutable::parse((string) $closings->max());
     }
 
     public function mayHoldSeatIn(User $user, int $cohortId): bool

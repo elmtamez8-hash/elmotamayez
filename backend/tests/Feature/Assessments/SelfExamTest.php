@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 use App\Modules\Assessments\Models\Attempt;
 use App\Modules\Assessments\Models\Concept;
+use App\Modules\Assessments\Models\Exam;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Models\Lesson;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
 /*
@@ -162,4 +165,38 @@ it('refuses to hand the answer key back for a real exam', function (): void {
     // answer of every question, and on a teacher's paper that is the key to
     // something the rest of the class may not have sat.
     $this->getJson("/api/v1/practice/attempts/{$attempt->uuid}/result")->assertNotFound();
+});
+
+it('keeps back the key of a question that has since gone onto an exam still to be sat', function (): void {
+    [$workspace, $owner] = $this->createWorkspaceWithOwner();
+    $this->setCurrentWorkspace($workspace, $owner);
+
+    $student = $this->addWorkspaceMember($workspace);
+    $lesson = enrolledLesson($workspace, $student);
+    practiceQuestion($workspace, 'سؤال سيدخل الامتحان؟', ['lesson_id' => $lesson->getKey(), 'explanation' => 'الشرح.']);
+
+    Sanctum::actingAs($student);
+    $built = $this->postJson('/api/v1/practice/exams', ['count' => 1])->json('data');
+    $questionId = $built['questions'][0]['id'];
+    $this->postJson("/api/v1/attempts/{$built['uuid']}/submit", [
+        'answers' => [['question_id' => $questionId, 'selected_option_ids' => [$built['questions'][0]['options'][0]['id']]]],
+    ])->assertOk();
+
+    $review = fn (): array => $this->getJson("/api/v1/practice/attempts/{$built['uuid']}/result")->assertOk()->json('data.questions.0');
+    expect($review()['correct_answer'])->not->toBe([])->and($review()['answer_withheld'])->toBeFalse();
+
+    $exam = Exam::factory()->published()->create(['workspace_id' => $workspace->getKey(), 'course_id' => $lesson->course_id]);
+    DB::table('exam_items')->insert([
+        'uuid' => (string) Str::uuid(),
+        'workspace_id' => $workspace->getKey(),
+        'exam_id' => $exam->getKey(),
+        'question_id' => $questionId,
+        'order' => 1,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    expect($review())->toMatchArray([
+        'is_correct' => null, 'correct_answer' => [], 'explanation' => null, 'answer_withheld' => true,
+    ]);
 });

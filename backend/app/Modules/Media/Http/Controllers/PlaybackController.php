@@ -24,6 +24,7 @@ use App\Modules\Media\Support\PlaybackGuard;
 use App\Shared\Scopes\WorkspaceScope;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use RuntimeException;
@@ -106,6 +107,9 @@ class PlaybackController extends Controller
                 // have to know which course the file belonged to.
                 'course' => $e->courseUuid,
             ], 402);
+        } catch (QueryException $e) {
+            // It extends RuntimeException, and its message is the SQL and the host.
+            throw $e;
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 403);
         }

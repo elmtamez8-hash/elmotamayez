@@ -8,6 +8,7 @@ use App\Modules\Courses\Enums\CourseVisibility;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Support\CourseStage;
 use App\Modules\Courses\Support\PromoVideoUrl;
+use App\Modules\Payments\Enums\Currency;
 use App\Modules\Tenancy\Support\Permissions;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
@@ -65,7 +66,7 @@ class UpdateCourseRequest extends FormRequest
             // was stored, and the course's public page could never be reached).
             'slug' => ['nullable', 'string', 'max:255', 'not_regex:/[\/\\\\?#%\s]|\.\./u', 'not_regex:/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', Rule::unique('courses', 'slug')->ignore($this->courseBeingEdited())],
             'price_minor' => ['nullable', 'integer', 'min:0'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', Rule::enum(Currency::class)],
             'is_sequential' => ['nullable', 'boolean'],
             // «كورس مجاني» — the only thing that makes a course free.
             'is_free_enrollment' => ['sometimes', 'boolean'],

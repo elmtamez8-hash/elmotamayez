@@ -13,6 +13,8 @@ use App\Modules\Payments\Models\TermsConsent;
 use App\Modules\Payments\Support\ConsentRegistry;
 use App\Shared\Contracts\GuardianDirectory;
 use App\Shared\Support\GuardianPermission;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use RuntimeException;
@@ -81,6 +83,11 @@ class TermsConsentController extends Controller
                 $request->ip(),
                 $request->userAgent(),
             );
+        } catch (UniqueConstraintViolationException) {
+            // The same signature twice in one second: already recorded.
+        } catch (QueryException $e) {
+            // It extends RuntimeException, and its message is the SQL and the host.
+            throw $e;
         } catch (RuntimeException $e) {
             abort(403, $e->getMessage());
         }

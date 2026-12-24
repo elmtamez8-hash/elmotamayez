@@ -18,6 +18,7 @@ use App\Modules\Learning\Models\Enrollment;
 use App\Modules\LiveSessions\Models\Attendance;
 use App\Modules\Payments\Enums\OrderKind;
 use App\Modules\Payments\Models\Order;
+use App\Modules\Payments\Models\TermsConsent;
 use App\Shared\Support\GuardianPermission;
 use App\Shared\Support\WorkspaceContext;
 use Illuminate\Support\Facades\Storage;
@@ -207,4 +208,28 @@ it('gives a guardian the child s messages only with the permission for them', fu
 
     expect($rows(GuardianPermission::Results))->toBe([])
         ->and($rows(GuardianPermission::Messages))->toHaveCount(1);
+});
+
+it('puts a signer s address in the signer s own archive alone', function (): void {
+    $first = guardianWith($this->student, [GuardianPermission::DataRights, GuardianPermission::Payments]);
+    $second = guardianWith($this->student, [GuardianPermission::DataRights, GuardianPermission::Payments]);
+
+    foreach ([[$first, '198.51.100.7'], [$this->student, '198.51.100.9']] as $i => [$signer, $ip]) {
+        TermsConsent::query()->create([
+            'user_id' => $signer->getKey(),
+            'student_user_id' => $this->student->getKey(),
+            'document' => 'deferred_payment_terms',
+            'version' => '1',
+            'ip_address' => $ip,
+            'consented_at' => now()->addSeconds($i),
+            'decision' => 'granted',
+        ]);
+    }
+
+    $addresses = fn ($requester): array => array_values(array_filter(array_column(
+        ExportArchive::rows(scopedExport($requester, $this->student), 'payment_record'), 'ip_address',
+    )));
+
+    expect($addresses($second))->toBe([])
+        ->and($addresses($this->student))->toBe(['198.51.100.9']);
 });

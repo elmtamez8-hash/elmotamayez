@@ -508,11 +508,17 @@ export function isoToLocalDateTime(iso: string | null | undefined): string {
 }
 
 export function formatMoney(amount: number, currency: string): string {
-  return numberFormat("ar", {
-    style: "currency",
-    currency,
-    numberingSystem: "latn",
-  }).format(amount);
+  try {
+    return numberFormat("ar", {
+      style: "currency",
+      currency,
+      numberingSystem: "latn",
+    }).format(amount);
+  } catch {
+    // `Intl` throws on a code that is not three letters, and one bad row would
+    // take the whole public page down with it.
+    return `${amount} ${currency}`;
+  }
 }
 
 /**

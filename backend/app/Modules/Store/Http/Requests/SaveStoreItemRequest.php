@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Store\Http\Requests;
 
+use App\Modules\Payments\Enums\Currency;
 use App\Modules\Store\Enums\StoreItemKind;
 use App\Shared\Support\WorkspaceRules;
 use Illuminate\Foundation\Http\FormRequest;
@@ -34,7 +35,7 @@ class SaveStoreItemRequest extends FormRequest
             // MAJOR units, as typed («150» or «150.50») — the money rule in
             // docs/gotchas/billing.md. `StoreItemData` converts through `MinorUnits`.
             'price' => ['required', 'regex:/^\d{1,9}(\.\d{1,2})?$/'],
-            'currency' => ['sometimes', 'string', 'size:3'],
+            'currency' => ['sometimes', 'string', Rule::enum(Currency::class)],
             // Platform reference data (no workspace), and only an ACTIVE subject —
             // the picker reads `/signup/subjects`, and the door asks what it shows.
             'subject_slug' => ['nullable', 'string', Rule::exists('subjects', 'slug')->where('is_active', true)],
