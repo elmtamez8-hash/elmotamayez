@@ -39,7 +39,7 @@ class CreateCourseRequest extends FormRequest
             | reference data resolved inside the Action instead.
             */
             'subject' => ['required', 'uuid'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:3000'],
             /*
             | ⚠️ THE FIRST WRITER `courses.grade_level` HAS EVER HAD. Fillable
             | since 006, named by the settlement-rate key and by the course

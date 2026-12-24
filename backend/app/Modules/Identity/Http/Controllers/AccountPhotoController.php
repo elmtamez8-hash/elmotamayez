@@ -26,11 +26,12 @@ class AccountPhotoController extends Controller
     public function store(Request $request, SaveAccountPhoto $action): JsonResponse
     {
         $request->validate([
-            'photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096', 'dimensions:max_width=5000,max_height=5000'],
         ], [
             'photo.required' => 'اختر صورة.',
             'photo.image' => 'الملف ليس صورة.',
             'photo.mimes' => 'الصيغ المقبولة: JPG أو PNG أو WEBP.',
+            'photo.dimensions' => 'أبعاد الصورة أكبر من المسموح (5000 × 5000 بكسل).',
             'photo.max' => 'الصورة أكبر من 4 ميغابايت.',
         ]);
 

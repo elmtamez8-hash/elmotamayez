@@ -33,7 +33,7 @@ class UpdateCourseRequest extends FormRequest
             | back into the state this rule exists to end.
             */
             'subject' => ['sometimes', 'uuid'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:3000'],
             // The stage — see {@see CourseStage}. Reaches `update()` as an
             // ordinary fillable column; there is nothing to resolve.
             'grade_level' => CourseStage::rules(),

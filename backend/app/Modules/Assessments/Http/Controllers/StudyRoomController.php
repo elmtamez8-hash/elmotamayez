@@ -56,7 +56,7 @@ class StudyRoomController extends Controller
 
     public function index(Request $request, ListStudyRooms $action): JsonResponse
     {
-        $page = $action->handle($this->currentUser($request), (int) $request->integer('per_page', 20));
+        $page = $action->handle($this->currentUser($request), max(1, min(50, $request->integer('per_page', 20))));
 
         return StudyRoomResource::collection($page)->response();
     }

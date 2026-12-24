@@ -64,7 +64,7 @@ class SaveQuestionRequest extends FormRequest
             // An essay has no options; anything else needs at least two and at
             // least one right answer, checked below because no per-field rule can
             // see the list as a whole.
-            'options' => ['nullable', 'array', 'max:20'],
+            'options' => ['nullable', 'array', 'max:'.Question::MAX_OPTIONS],
             'options.*.content' => ['required_with:options', 'string', 'max:5000'],
             'options.*.is_correct' => ['nullable', 'boolean'],
             'options.*.order' => ['nullable', 'integer', 'min:0'],

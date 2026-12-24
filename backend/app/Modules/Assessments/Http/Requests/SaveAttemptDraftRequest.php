@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Modules\Assessments\Http\Requests;
 
+use App\Modules\Assessments\Models\ExamItem;
+use App\Modules\Assessments\Models\Question;
+use App\Shared\Support\InputSize;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -21,11 +24,16 @@ class SaveAttemptDraftRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        InputSize::refuseOver('answers', $this->input('answers'), ExamItem::MAX_ANSWERS, 'selected_option_ids', Question::MAX_OPTIONS);
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {
         return [
-            'answers' => ['present', 'array', 'max:500'],
+            'answers' => ['present', 'array', 'max:'.ExamItem::MAX_ANSWERS],
             'answers.*.question_id' => ['required', 'integer'],
             'answers.*.selected_option_ids' => ['present', 'array'],
             'answers.*.selected_option_ids.*' => ['integer'],

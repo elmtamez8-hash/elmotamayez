@@ -30,7 +30,7 @@ class UpdateExamRequest extends FormRequest
             */
             'course' => ['nullable', 'uuid', WorkspaceRules::exists('courses', 'uuid')],
             'title' => ['sometimes', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:1000'],
             'duration_minutes' => ['nullable', 'integer', 'min:1'],
             'passing_score' => ['nullable', 'integer', 'min:0', 'max:100'],
             'max_attempts' => ['nullable', 'integer', 'min:1'],

@@ -50,6 +50,8 @@ class StoreDesignRequest extends FormRequest
                 'file',
                 'mimes:'.implode(',', CertificateDesignLimits::formats()),
                 'max:'.CertificateDesignLimits::maxSizeKilobytes(),
+                // A small file can decode to a bitmap that fills the memory.
+                'dimensions:max_width=5000,max_height=5000',
             ],
             'name' => ['nullable', 'string', 'max:80'],
         ];

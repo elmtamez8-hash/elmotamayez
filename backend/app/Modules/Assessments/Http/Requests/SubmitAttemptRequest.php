@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Modules\Assessments\Http\Requests;
 
+use App\Modules\Assessments\Models\ExamItem;
+use App\Modules\Assessments\Models\Question;
+use App\Shared\Support\InputSize;
 use Illuminate\Foundation\Http\FormRequest;
 
 class SubmitAttemptRequest extends FormRequest
@@ -37,6 +40,11 @@ class SubmitAttemptRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        InputSize::refuseOver('answers', $this->input('answers'), ExamItem::MAX_ANSWERS, 'selected_option_ids', Question::MAX_OPTIONS);
     }
 
     /** @return array<string, mixed> */
