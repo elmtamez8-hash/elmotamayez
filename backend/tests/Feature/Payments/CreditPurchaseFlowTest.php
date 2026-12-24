@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Learning\Models\Enrollment;
 use App\Modules\LiveSessions\Enums\ClassSessionType;
+use App\Modules\Payments\Actions\UploadPaymentReceipt;
 use App\Modules\Payments\Data\CreditMovement;
 use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
@@ -435,4 +436,23 @@ it('stops selling a course that never delivered anything for too long', function
 
     $this->postJson('/api/v1/billing/purchases', purchasePayload($this->course->refresh(), $this->package))
         ->assertStatus(422);
+});
+
+it('asks the ceiling again when a new receipt reopens a rejected purchase', function (): void {
+    PlatformSettings::set('billing.max_unredeemed_credits', 6);
+    Sanctum::actingAs($this->student);
+
+    $this->postJson('/api/v1/billing/purchases', purchasePayload($this->course, $this->package))->assertCreated();
+    $first = Order::query()->withoutWorkspaceScope()->where('user_id', $this->student->getKey())->firstOrFail();
+    $first->update(['status' => 'rejected']);
+
+    // The rejected one counted for nothing, so this fits.
+    $this->postJson('/api/v1/billing/purchases', purchasePayload($this->course, $this->package))->assertCreated();
+
+    $answer = fn (): Order => app(UploadPaymentReceipt::class)->handle($first->refresh(), UploadedFile::fake()->image('r.png'), $this->student);
+
+    expect($answer)->toThrow(DomainException::class)->and($first->refresh()->status)->toBe('rejected');
+
+    PlatformSettings::set('billing.max_unredeemed_credits', 8);
+    expect($answer()->status)->toBe('under_review');
 });

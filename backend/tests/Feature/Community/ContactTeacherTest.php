@@ -807,3 +807,21 @@ it('drops the guardian inbox index on rollback and adds it back on migrate, idem
     $migration->up();
     expect(Schema::hasIndex('conversations', 'conversations_student_kind_index'))->toBeTrue();
 });
+
+it('names the recipient to whoever may write to them, and to nobody else', function (): void {
+    $ask = function (User $reader, ?User $student = null): ?string {
+        Sanctum::actingAs($reader);
+        $this->setCurrentWorkspace($this->workspace, $reader);
+
+        return $this->getJson('/api/v1/conversations/recipient?'.http_build_query(array_filter([
+            'workspace' => $this->workspace->uuid,
+            'student' => $student?->uuid,
+        ])))->assertOk()->json('data.name');
+    };
+
+    expect($ask($this->subscriber))->toBe('Nour Academy')
+        ->and($ask($this->owner, $this->subscriber))->toBe($this->subscriber->name)
+        // A classmate, and a teacher asking about a student who never wrote to them.
+        ->and($ask($this->subscriber, $this->prospect))->toBeNull()
+        ->and($ask($this->owner, $this->prospect))->toBeNull();
+});

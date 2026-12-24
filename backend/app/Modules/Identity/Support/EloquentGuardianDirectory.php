@@ -96,7 +96,7 @@ class EloquentGuardianDirectory implements GuardianDirectory
         return User::query()->whereIn('id', $studentIds)->get()->values();
     }
 
-    public function hasRegisteredSibling(User $student): bool
+    public function registeredSiblingIds(User $student): array
     {
         $guardianIds = ParentStudentRelation::query()
             ->forStudent($student)
@@ -104,7 +104,7 @@ class EloquentGuardianDirectory implements GuardianDirectory
             ->pluck('guardian_user_id');
 
         if ($guardianIds->isEmpty()) {
-            return false;
+            return [];
         }
 
         /*
@@ -118,12 +118,15 @@ class EloquentGuardianDirectory implements GuardianDirectory
         | and counting rows to compare against 1 reads a family of nine to answer
         | it. No permission is consulted, deliberately — see the contract.
         */
-        return ParentStudentRelation::query()
+        return array_values(ParentStudentRelation::query()
             ->whereIn('guardian_user_id', $guardianIds)
             ->active()
             ->whereNotNull('student_user_id')
             ->where('student_user_id', '!=', $student->getKey())
-            ->exists();
+            ->distinct()
+            ->pluck('student_user_id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all());
     }
 
     public function signsForThemselves(User $student): bool

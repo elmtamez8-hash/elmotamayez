@@ -4,21 +4,28 @@ declare(strict_types=1);
 
 namespace App\Modules\Assessments\Support;
 
+use App\Modules\Assessments\Models\Accommodation;
 use App\Modules\Assessments\Models\AdaptiveSession;
 use App\Modules\Assessments\Models\Answer;
 use App\Modules\Assessments\Models\Attempt;
 use App\Modules\Assessments\Models\AttemptItem;
 use App\Modules\Assessments\Models\ConceptMastery;
+use App\Modules\Assessments\Models\GradingRecord;
 use App\Modules\Assessments\Models\StudyRoom;
 use App\Modules\Assessments\Models\StudyRoomParticipant;
 use App\Modules\Assessments\Models\StudyRoomQuestion;
+use App\Modules\Assessments\Models\Submission;
+use App\Modules\Assessments\Models\UnlockExemption;
 use App\Shared\Contracts\PersonalDataOwner;
 use App\Shared\Data\DataSubject;
+use App\Shared\Scopes\WorkspaceScope;
 use App\Shared\Support\ErasureMode;
 use App\Shared\Support\ExpiryBehaviour;
 use App\Shared\Support\ExportWalk;
 use App\Shared\Support\GuardianPermission;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\JoinClause;
 
 /**
@@ -55,6 +62,7 @@ class AssessmentsPersonalData implements PersonalDataOwner
         return [
             'exam_attempt', 'exam_answer', 'adaptive_session', 'concept_mastery',
             'study_room', 'study_room_participation',
+            'submission', 'accommodation', 'unlock_exemption',
         ];
     }
 
@@ -126,6 +134,7 @@ class AssessmentsPersonalData implements PersonalDataOwner
                         ->on('attempt_items.question_id', '=', 'exam_answers.question_id');
                 })
                 ->where('exam_answers.student_user_id', $userId)
+                ->with(['gradingRecords' => fn (HasMany $records) => $records->withoutGlobalScope(WorkspaceScope::class)->orderBy('id')])
                 ->select(['exam_answers.*', 'attempt_items.snapshot as item_snapshot']),
             function (Answer $answer): array {
                 /** @var array<string, mixed> $snapshot */
@@ -138,6 +147,9 @@ class AssessmentsPersonalData implements PersonalDataOwner
                     'is_correct' => $answer->is_correct,
                     'points' => $answer->points,
                     'requires_grading' => $answer->requires_grading,
+                    // What the marker wrote about it, oldest first; `grading_records` has
+                    // no student column, so the answer is the only way to it.
+                    'grading_comments' => $answer->gradingRecords->pluck('comment')->filter()->values()->all(),
                     'graded_at' => ExportWalk::at($answer->graded_at),
                     'answered_at' => ExportWalk::at($answer->created_at),
                 ];
@@ -248,6 +260,51 @@ class AssessmentsPersonalData implements PersonalDataOwner
             ],
             column: 'study_room_participants.id',
         );
+
+        yield from ExportWalk::keyed(
+            'submission',
+            Submission::query()
+                ->withoutWorkspaceScope()
+                ->leftJoin('assignments', 'assignments.id', '=', 'submissions.assignment_id')
+                ->where('submissions.student_user_id', $userId)
+                ->with('media')
+                ->select(['submissions.*', 'assignments.title as assignment_title']),
+            fn (Submission $submission): array => [
+                'uuid' => $submission->uuid,
+                'assignment_title' => $submission->getAttribute('assignment_title'),
+                'state' => $submission->state,
+                'answer_text' => $submission->answer_text,
+                'file_name' => $submission->file()?->file_name,
+                'score' => $submission->score,
+                'feedback' => $submission->feedback,
+                'submitted_at' => ExportWalk::at($submission->submitted_at),
+                'graded_at' => ExportWalk::at($submission->graded_at),
+            ],
+            column: 'submissions.id',
+        );
+
+        yield from ExportWalk::keyed(
+            'accommodation',
+            Accommodation::query()->withoutWorkspaceScope()->where('student_user_id', $userId),
+            fn (Accommodation $accommodation): array => [
+                'uuid' => $accommodation->uuid,
+                'extra_time_pct' => $accommodation->extra_time_pct,
+                'extended_days' => $accommodation->extended_days,
+                'reason' => $accommodation->reason,
+                'granted_at' => ExportWalk::at($accommodation->created_at),
+                'revoked_at' => ExportWalk::at($accommodation->revoked_at),
+            ],
+        );
+
+        yield from ExportWalk::keyed(
+            'unlock_exemption',
+            UnlockExemption::query()->withoutWorkspaceScope()->where('student_user_id', $userId),
+            fn (UnlockExemption $exemption): array => [
+                'uuid' => $exemption->uuid,
+                'reason' => $exemption->reason,
+                'granted_at' => ExportWalk::at($exemption->created_at),
+            ],
+        );
     }
 
     /**
@@ -264,6 +321,24 @@ class AssessmentsPersonalData implements PersonalDataOwner
         }
 
         $userId = $subject->user->getKey();
+
+        $homework = 0;
+
+        foreach ([Submission::class, Accommodation::class, UnlockExemption::class] as $model) {
+            $homework += $this->deleteEach($model::query()->withoutWorkspaceScope()->where('student_user_id', $userId), $limit - $homework);
+
+            if ($homework >= $limit) {
+                return $homework;
+            }
+        }
+
+        // The caller stops at a batch smaller than its limit, so what is left has to be
+        // counted in this same answer and never put off to a next call.
+        return $homework + $this->eraseExams($userId, $limit);
+    }
+
+    private function eraseExams(int $userId, int $limit): int
+    {
 
         /*
         | ⚠️ THREE TABLES IN DEPENDENCY ORDER, AND `attempt_items` IS THE ONE THAT
@@ -367,11 +442,9 @@ class AssessmentsPersonalData implements PersonalDataOwner
             return $adaptive;
         }
 
-        $answers = $adaptive + $this->answersDeleted(Answer::query()
+        $answers = $adaptive + $this->deleteAnswers(Answer::query()
             ->withoutWorkspaceScope()
-            ->where('student_user_id', $userId)
-            ->limit($limit - $adaptive)
-            ->delete());
+            ->where('student_user_id', $userId), $limit - $adaptive);
 
         if ($answers >= $limit) {
             return $answers;
@@ -534,7 +607,19 @@ class AssessmentsPersonalData implements PersonalDataOwner
                 $answers->whereNotIn('student_user_id', $exemptUserIds);
             }
 
-            return $this->answersDeleted($answers->limit($limit)->delete());
+            return $this->deleteAnswers($answers, $limit);
+        }
+
+        // An accommodation runs until somebody ends it, so only an ended one ages.
+        $rows = match ($category) {
+            'submission' => Submission::query()->withoutWorkspaceScope()->where('created_at', '<', $cutoff),
+            'accommodation' => Accommodation::query()->withoutWorkspaceScope()->where('revoked_at', '<', $cutoff),
+            'unlock_exemption' => UnlockExemption::query()->withoutWorkspaceScope()->where('created_at', '<', $cutoff),
+            default => null,
+        };
+
+        if ($rows !== null) {
+            return $this->deleteEach($rows->when($exemptUserIds !== [], fn ($query) => $query->whereNotIn('student_user_id', $exemptUserIds)), $limit);
         }
 
         if ($category !== 'exam_attempt') {
@@ -568,11 +653,9 @@ class AssessmentsPersonalData implements PersonalDataOwner
         | `exam_answer`'s retention leaves rows whose foreign key would refuse the
         | DELETE below and kill the whole sweep on its first night.
         */
-        $children = $this->answersDeleted(Answer::query()
+        $children = $this->deleteAnswers(Answer::query()
             ->withoutWorkspaceScope()
-            ->whereIn('attempt_id', $attemptIds)
-            ->limit($limit)
-            ->delete());
+            ->whereIn('attempt_id', $attemptIds), $limit);
 
         if ($children >= $limit) {
             return $children;
@@ -593,6 +676,36 @@ class AssessmentsPersonalData implements PersonalDataOwner
             ->withoutWorkspaceScope()
             ->whereIn('id', $attemptIds)
             ->delete();
+    }
+
+    /**
+     * One model at a time, so a submission's file goes with its row.
+     *
+     * @param  Builder<covariant Submission|Accommodation|UnlockExemption>  $rows
+     */
+    private function deleteEach(Builder $rows, int $limit): int
+    {
+        return $rows->limit($limit)->get()->each(fn ($row) => $row->delete())->count();
+    }
+
+    /**
+     * The marks and comments first: they name their answer and nobody else, so once it is
+     * gone nothing can find them. Through the query builder, because the model refuses a
+     * delete by design.
+     *
+     * @param  Builder<Answer>  $answers
+     */
+    private function deleteAnswers(Builder $answers, int $limit): int
+    {
+        $ids = $answers->limit($limit)->pluck('id')->all();
+
+        if ($ids === []) {
+            return 0;
+        }
+
+        GradingRecord::query()->withoutWorkspaceScope()->whereIn('answer_id', $ids)->toBase()->delete();
+
+        return $this->answersDeleted(Answer::query()->withoutWorkspaceScope()->whereIn('id', $ids)->delete());
     }
 
     /**

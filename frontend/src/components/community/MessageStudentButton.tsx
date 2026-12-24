@@ -63,7 +63,7 @@ export function MessageStudentButton({
       router.push(
         existing !== undefined
           ? `/messages/${existing.uuid}`
-          : composeHref({ workspace, student: studentUuid, name: studentName }),
+          : composeHref({ workspace, student: studentUuid }),
       );
     } catch (error: unknown) {
       setProblem(userMessage(error));

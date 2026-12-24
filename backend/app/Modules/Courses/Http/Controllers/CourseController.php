@@ -416,6 +416,13 @@ class CourseController extends Controller
      */
     private static function changesPricing(array $data, Course $course): bool
     {
+        // The teacher's approved rate is looked up by these two, so moving either one
+        // moves what a student pays and what the teacher earns (2026-12-24).
+        if ((array_key_exists('subject', $data) && $data['subject'] !== $course->subject?->uuid)
+            || (array_key_exists('grade_level', $data) && ($data['grade_level'] ?: null) !== ($course->grade_level ?: null))) {
+            return true;
+        }
+
         if (array_key_exists('is_free_enrollment', $data)
             && (bool) $data['is_free_enrollment'] !== (bool) $course->is_free_enrollment) {
             return true;

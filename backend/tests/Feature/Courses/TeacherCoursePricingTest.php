@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Policies\CoursePolicy;
+use App\Modules\Marketplace\Models\GradeLevel;
 use App\Modules\Marketplace\Models\Subject;
 use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Support\WorkspaceContext;
@@ -171,4 +172,19 @@ it('tells the create screen whether to offer «كورس مجاني»', function 
     app()->forgetInstance(WorkspaceContext::class);
     Sanctum::actingAs($assistant);
     $this->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('can_choose_course_pricing', false);
+});
+
+it('refuses an assistant moving the subject or the stage the rate is read by', function (): void {
+    [$workspace, $owner] = $this->createWorkspaceWithOwner();
+    $course = Course::factory()->create(['workspace_id' => $workspace->getKey(), 'grade_level' => null]);
+    $subject = Subject::factory()->create();
+    $stage = GradeLevel::query()->value('slug') ?? GradeLevel::factory()->create()->slug;
+    $assistant = $this->addWorkspaceMember($workspace, Roles::ASSISTANT_TEACHER);
+
+    Sanctum::actingAs($assistant);
+    $this->putJson("/api/v1/courses/{$course->uuid}", ['subject' => $subject->uuid])->assertForbidden();
+    $this->putJson("/api/v1/courses/{$course->uuid}", ['grade_level' => $stage])->assertForbidden();
+    // Echoing what is stored is not a change.
+    $this->putJson("/api/v1/courses/{$course->uuid}", ['title' => 'عنوان', 'subject' => $course->subject?->uuid, 'grade_level' => ''])
+        ->assertOk();
 });

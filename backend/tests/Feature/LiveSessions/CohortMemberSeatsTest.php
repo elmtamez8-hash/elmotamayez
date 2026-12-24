@@ -283,7 +283,7 @@ it('lets a member give back free a seat taken for them too late to refuse', func
         ->and($seat($soon)->freeCancellationUntil($soon)->equalTo($soon->cancellationDeadline()))->toBeTrue();
 });
 
-it('refuses to shorten a lesson once its seats can no longer be given back', function (): void {
+it('refuses to shorten a lesson once somebody holds a seat', function (): void {
     joinTheGroup(creditPayingStudent());
     $soon = scheduleGroupSession('+2 hours');
     $later = scheduleGroupSession('+3 days');
@@ -291,5 +291,9 @@ it('refuses to shorten a lesson once its seats can no longer be given back', fun
 
     expect(fn () => $edit->handle($soon->refresh(), ['duration_minutes' => 5]))->toThrow(DomainException::class)
         ->and($edit->handle($soon->refresh(), ['duration_minutes' => 90])->duration_minutes)->toBe(90)
-        ->and($edit->handle($later->refresh(), ['duration_minutes' => 45])->duration_minutes)->toBe(45);
+        ->and(fn () => $edit->handle($later->refresh(), ['duration_minutes' => 45]))->toThrow(DomainException::class);
+
+    $empty = scheduleGroupSession('+4 days');
+    $empty->refresh()->forceFill(['seats_taken' => 0])->save();
+    expect($edit->handle($empty->refresh(), ['duration_minutes' => 45])->duration_minutes)->toBe(45);
 });

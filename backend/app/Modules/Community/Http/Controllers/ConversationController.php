@@ -7,6 +7,7 @@ namespace App\Modules\Community\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Community\Actions\ListConversations;
 use App\Modules\Community\Actions\ReadContactOptions;
+use App\Modules\Community\Actions\ReadRecipientName;
 use App\Modules\Community\Actions\StartConversation;
 use App\Modules\Community\Data\StartConversationData;
 use App\Modules\Community\Enums\ConversationKind;
@@ -59,6 +60,19 @@ class ConversationController extends Controller
         return ConversationResource::make($conversation->loadMissing(['lastMessage.sender', ...ConversationResource::counterpartyLoads()]))
             ->response()
             ->setStatusCode(201);
+    }
+
+    /** The name at the top of the compose page. */
+    public function recipient(Request $request, ReadRecipientName $action): JsonResponse
+    {
+        $validated = $request->validate([
+            'workspace' => ['required', 'string', 'uuid'],
+            'student' => ['nullable', 'string', 'uuid'],
+        ]);
+
+        return response()->json(['data' => [
+            'name' => $action->handle($this->currentUser($request), (string) $validated['workspace'], $validated['student'] ?? null),
+        ]]);
     }
 
     /**

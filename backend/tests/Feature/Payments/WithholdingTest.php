@@ -197,3 +197,33 @@ it('blocks at zero in a prepaid workspace even when the switch says remind only'
 
     expect($session->refresh()->seats_taken)->toBe(0);
 });
+
+it('lets a newcomer hold four unpaid lessons in a course and no more', function (): void {
+    $save = fn (string $behaviour) => app(BillingSettings::class)->save($this->workspace, [
+        'mode' => BillingMode::ManualCollection->value,
+        'zero_balance_behavior' => $behaviour,
+    ]);
+    $save('block');
+
+    $newcomer = $this->addWorkspaceMember($this->workspace, Roles::STUDENT);
+    $this->createEnrollment($this->workspace, $this->physics, $newcomer);
+    $this->setCurrentWorkspace($this->workspace, $this->owner);
+
+    $book = function (int $day) use ($newcomer): int {
+        $session = sessionOnCourse($this->physics);
+        $session->forceFill(['starts_at' => now()->addDays($day), 'ends_at' => now()->addDays($day)->addHour()])->save();
+        app(BookSeat::class)->handle($session->refresh(), $newcomer);
+
+        return (int) $session->refresh()->seats_taken;
+    };
+
+    foreach ([1, 2, 3, 4] as $day) {
+        expect($book($day))->toBe(1);
+    }
+
+    expect(fn () => $book(5))->toThrow(DomainException::class);
+
+    // A workspace that only reminds at zero never refuses, here either.
+    $save('remind');
+    expect($book(6))->toBe(1);
+});

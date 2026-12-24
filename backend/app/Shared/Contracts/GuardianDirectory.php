@@ -91,10 +91,10 @@ interface GuardianDirectory
      * purchase.
      *
      * ⚠️ AND IT IS ASKED ABOUT THE STUDENT, NEVER ABOUT THE GUARDIAN. Payments
-     * needs a boolean about its own buyer; enumerating a buyer's guardians to
+     * needs a fact about its own buyer; enumerating a buyer's guardians to
      * count their other children would hand a billing Action a list of named
-     * adults it has no business holding. Nothing about the sibling — not their
-     * name, not their number — leaves this call.
+     * adults it has no business holding. Ids and nothing else leave this call — not
+     * a name, not a number: Payments asks its own orders about them.
      *
      * Children known by name alone are absent, exactly as in
      * {@see self::childrenOf()}: the relation carries `student_name` with no
@@ -105,8 +105,10 @@ interface GuardianDirectory
      * registered, not only to whoever signed up second. «The second child
      * onwards» describes a family, and telling the elder child they missed the
      * family rate by being born first is not what FR-013 asks for.
+     *
+     * @return list<int>
      */
-    public function hasRegisteredSibling(User $student): bool;
+    public function registeredSiblingIds(User $student): array;
 
     /**
      * Whether this student has come of age and signs for themselves

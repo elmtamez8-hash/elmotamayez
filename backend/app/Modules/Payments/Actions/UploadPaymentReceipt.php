@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Payments\Actions;
 
 use App\Models\User;
+use App\Modules\Payments\Enums\OrderKind;
 use App\Modules\Payments\Enums\PaymentMethod;
 use App\Modules\Payments\Events\ReceiptUploaded;
 use App\Modules\Payments\Models\Order;
@@ -34,7 +35,11 @@ class UploadPaymentReceipt extends Action
 {
     use LogsActivity;
 
-    public function __construct(private readonly CouponPlaces $couponPlaces) {}
+    public function __construct(
+        private readonly CouponPlaces $couponPlaces,
+        private readonly PurchaseCredits $credits,
+        private readonly PurchaseSubscription $subscriptions,
+    ) {}
 
     /**
      * @param  PaymentMethod  $method  what the payer actually did. `Gateway` is
@@ -94,6 +99,10 @@ class UploadPaymentReceipt extends Action
         | kept, so a code that ran out in between refuses the upload and leaves
         | nothing behind.
         */
+        if ($order->status === 'rejected') {
+            $this->assertMayReopen($order, $user);
+        }
+
         // Asked whatever the status read above says: a rejection landing
         // between that read and this line has already released the place, and
         // `reclaim()` is a no-op for a place still held.
@@ -132,5 +141,24 @@ class UploadPaymentReceipt extends Action
         ReceiptUploaded::dispatch($order, $user);
 
         return $order;
+    }
+
+    /**
+     * A rejected order may be answered however old it is (owner decision 2026-12-24), but
+     * it counted for nothing while it lay rejected, so what was bought since is asked now.
+     */
+    private function assertMayReopen(Order $order, User $actor): void
+    {
+        $student = $order->user;
+
+        $onBehalf = $student->is($actor) ? null : $actor;
+
+        if ($order->kind === OrderKind::Subscription) {
+            $this->subscriptions->guardNoPendingOrder($student, (int) $order->workspace_id, $onBehalf !== null);
+        }
+
+        if ($order->kind === OrderKind::Credits) {
+            $this->credits->assertMayReopen($order, $student, $onBehalf);
+        }
     }
 }
