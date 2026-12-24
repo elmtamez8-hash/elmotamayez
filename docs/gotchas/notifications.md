@@ -1,6 +1,6 @@
 # Gotchas — Notifications and channels
 
-Moved verbatim from `CLAUDE.md` (the rule headlines stay there). Read this file before changing `Modules/Notifications/`, templates, WhatsApp, push, guardian fan-out. Bullets that say «above» may now point into another file in `docs/gotchas/`.
+The only home of these rules (`CLAUDE.md` holds just the table that leads here). Read this file before changing `Modules/Notifications/`, templates, WhatsApp, push, guardian fan-out. Bullets that say «above» may now point into another file in `docs/gotchas/`.
 
 - **`Notifiable` stays on `User`, and that is deliberate.** Email is an unimplemented *notification channel*, but Laravel's password-reset and email-verification mails still go through `notify()`. They are authentication primitives, not domain notifications — a reset link delivered in-app is unreachable by definition, since the person asking for it cannot sign in to read it. `User::notifications()` is overridden to point at our own model; Laravel's `notifications` table was replaced.
 - **A notification with no template is silently dropped.** `TemplateRenderer` refuses to render a missing or unapproved template (FR-037) and `DispatchNotification` logs it rather than failing the enrollment/payment that triggered it. `NotificationTemplateSeeder` is therefore reference data, not fixtures — `tests/Pest.php` seeds it before every Feature test, or every notification assertion would pass vacuously against zero.

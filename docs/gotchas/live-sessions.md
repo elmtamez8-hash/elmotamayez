@@ -1,6 +1,6 @@
 # Gotchas — Live sessions, the broadcast room and attendance
 
-Moved verbatim from `CLAUDE.md` (the rule headlines stay there). Read this file before changing `Modules/LiveSessions/`, LiveKit, join tickets, the room UI, attendance. Bullets that say «above» may now point into another file in `docs/gotchas/`.
+The only home of these rules (`CLAUDE.md` holds just the table that leads here). Read this file before changing `Modules/LiveSessions/`, LiveKit, join tickets, the room UI, attendance. Bullets that say «above» may now point into another file in `docs/gotchas/`.
 
 - **Attendance never passes through the broadcast provider.** The register is built from a heartbeat hitting our own route and the server does the arithmetic: `stay_seconds += min(now − last_ping_at, 2 × interval)`. Three properties fall out of that one line — two devices do not double the time, leaving and returning aggregates into one stay, and an hour of silence is capped rather than credited. It is also why all of attendance was provable before any broadcast contract existed. A provider that reports its own attendance is a provider you cannot leave.
 - **Seats are claimed by an atomic conditional UPDATE**, never `count()` then `insert()` — that is the definition of the race — and never `lockForUpdate()`, which is a no-op on SQLite, so a test written around it passes locally and proves nothing about the MySQL it will run on. `SeatConcurrencyTest` walks the same path real concurrency does.
