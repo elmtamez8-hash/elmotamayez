@@ -75,6 +75,7 @@ class EloquentSessionCreditHolds implements SessionCreditHolds
             $courseId,
             $session?->starts_at,
             $session?->type?->value,
+            $session?->cohort_id,
         )) {
             return new CreditHoldResult(granted: true);
         }

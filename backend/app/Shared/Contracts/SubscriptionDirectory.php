@@ -49,6 +49,8 @@ interface SubscriptionDirectory
      * this session type, at this moment.
      *
      * @param  list<int>  $studentUserIds
+     * @param  int|null  $cohortId  the session's group: a plan bought for something
+     *                              wider does not reach one that is priced apart
      * @return list<int> the subset that did
      */
     public function subscriberIdsAmong(
@@ -56,6 +58,7 @@ interface SubscriptionDirectory
         int $courseId,
         string $sessionType,
         DateTimeInterface $moment,
+        ?int $cohortId = null,
     ): array;
 
     /**

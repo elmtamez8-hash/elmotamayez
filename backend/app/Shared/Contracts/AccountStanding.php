@@ -80,7 +80,7 @@ interface AccountStanding
      *
      * @return array{withheld: bool, credits_needed: int, other_type?: true}
      */
-    public function refusalFor(User $student, int $courseId, ?string $sessionType = null, ?DateTimeInterface $moment = null): array;
+    public function refusalFor(User $student, int $courseId, ?string $sessionType = null, ?DateTimeInterface $moment = null, ?int $cohortId = null): array;
 
     /**
      * Every course in which this student is currently withheld.

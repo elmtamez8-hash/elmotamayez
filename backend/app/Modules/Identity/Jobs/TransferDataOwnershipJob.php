@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\Identity\Jobs;
 
 use App\Models\User;
+use App\Modules\Identity\Models\ParentStudentRelation;
 use App\Modules\Identity\Models\StudentProfile;
 use App\Modules\Identity\Support\UserStatus;
 use App\Modules\Notifications\Actions\DispatchNotification;
 use App\Modules\Notifications\Data\NotificationRequest;
 use App\Modules\Notifications\Support\NotificationType;
+use App\Shared\Support\GuardianPermission;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,6 +19,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A student who has turned eighteen owns their own data (spec 013 · FR-009).
@@ -105,32 +108,7 @@ class TransferDataOwnershipJob implements ShouldQueue
                     | The seat idiom, and never `lockForUpdate()`, a no-op on
                     | SQLite.
                     */
-                    $claimed = StudentProfile::query()
-                        ->whereKey($profile->getKey())
-                        ->whereNull('ownership_transferred_at')
-                        ->update(['ownership_transferred_at' => now(), 'updated_at' => now()]);
-
-                    if ($claimed === 0) {
-                        continue;
-                    }
-
-                    $student = User::query()->find($profile->user_id);
-
-                    if ($student === null) {
-                        continue;
-                    }
-
-                    $dispatch->handle(new NotificationRequest(
-                        recipient: $student,
-                        type: NotificationType::DataOwnershipTransferred,
-                        // The template's own variable name — a payload key it does
-                        // not declare renders nothing and the message is dropped
-                        // in silence (FR-037), so this is read from the seeder
-                        // rather than guessed.
-                        variables: ['student_name' => $student->first_name],
-                        actionUrl: '/settings/privacy',
-                        subject: $student,
-                    ));
+                    DB::transaction(fn () => $this->transfer($profile, $dispatch));
                 }
             });
 
@@ -158,6 +136,63 @@ class TransferDataOwnershipJob implements ShouldQueue
     }
 
     /**
+     * One student, all or nothing: a claim that survived without the rest would
+     * leave the guardian's authority in place for ever, since the claim is what
+     * stops the next night from trying again.
+     */
+    private function transfer(StudentProfile $profile, DispatchNotification $dispatch): void
+    {
+        $claimed = StudentProfile::query()
+            ->whereKey($profile->getKey())
+            ->whereNull('ownership_transferred_at')
+            ->update(['ownership_transferred_at' => now(), 'updated_at' => now()]);
+
+        if ($claimed === 0) {
+            return;
+        }
+
+        $student = User::query()->find($profile->user_id);
+
+        if ($student === null) {
+            return;
+        }
+
+        $dispatch->handle(new NotificationRequest(
+            recipient: $student,
+            type: NotificationType::DataOwnershipTransferred,
+            // The template's own variable name — a payload key it does
+            // not declare renders nothing and the message is dropped
+            // in silence (FR-037), so this is read from the seeder
+            // rather than guessed.
+            variables: ['student_name' => $student->first_name],
+            actionUrl: '/settings/privacy',
+            subject: $student,
+        ));
+
+        $this->endDataRights($profile);
+    }
+
+    /**
+     * «Yours alone» is what the message says, so the authority over the data ends
+     * here — asking for a full copy, and consenting for them. Everything a
+     * guardian FOLLOWS stays (owner decision 2026-12-24), and the student may
+     * give this one back through `UpdateRelationPermissions`.
+     *
+     * After the notice, which reaches the guardian by this very permission. And
+     * only on links made before the birthday: a later one is the adult's own.
+     */
+    private function endDataRights(StudentProfile $profile): void
+    {
+        ParentStudentRelation::query()
+            ->where('student_user_id', $profile->user_id)
+            ->where('created_at', '<', $this->comesOfAgeOn($profile))
+            ->get()
+            ->each(fn (ParentStudentRelation $relation) => $relation->forceFill([
+                'permissions' => array_values(array_diff($relation->permissions, [GuardianPermission::DataRights->value])),
+            ])->save());
+    }
+
+    /**
      * ⚠️ AN ESTIMATED BIRTH DATE IS SPREAD ACROSS THE YEAR, AND WITHOUT THIS EVERY
      * ONE OF THEM COMES OF AGE ON THE SAME NIGHT.
      *
@@ -174,14 +209,14 @@ class TransferDataOwnershipJob implements ShouldQueue
      */
     private function hasComeOfAge(StudentProfile $profile, CarbonImmutable $today): bool
     {
-        if ($profile->dob_is_estimated !== true) {
-            return true;
-        }
+        return $profile->dob_is_estimated !== true
+            || $this->comesOfAgeOn($profile)->lessThanOrEqualTo($today);
+    }
 
-        $birthday = CarbonImmutable::parse((string) $profile->date_of_birth)
+    private function comesOfAgeOn(StudentProfile $profile): CarbonImmutable
+    {
+        return CarbonImmutable::parse((string) $profile->date_of_birth)
             ->addYears(18)
-            ->addDays((int) $profile->user_id % 365);
-
-        return $birthday->lessThanOrEqualTo($today);
+            ->addDays($profile->dob_is_estimated === true ? (int) $profile->user_id % 365 : 0);
     }
 }

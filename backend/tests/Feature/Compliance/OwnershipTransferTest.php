@@ -3,10 +3,13 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Modules\Identity\Actions\UpdateRelationPermissions;
 use App\Modules\Identity\Jobs\TransferDataOwnershipJob;
+use App\Modules\Identity\Models\ParentStudentRelation;
 use App\Modules\Identity\Models\StudentProfile;
 use App\Modules\Identity\Support\UserStatus;
 use App\Modules\Notifications\Models\Notification;
+use App\Shared\Support\GuardianPermission;
 
 /**
  * FR-009 — a student who turns eighteen owns their own data, and is told once.
@@ -131,4 +134,61 @@ it('opens the account of a student who comes of age while still waiting on a gua
     $this->postJson('/api/v1/auth/login', ['email' => $adult->email, 'password' => 'password'])
         ->assertOk()
         ->assertJsonStructure(['token']);
+});
+
+/** @param array<string, mixed> $attributes */
+function guardianLinkOf(User $student, array $attributes = []): ParentStudentRelation
+{
+    $relation = new ParentStudentRelation;
+    $relation->forceFill([
+        'guardian_user_id' => User::factory()->create(['platform_role' => 'parent'])->getKey(),
+        'student_user_id' => $student->getKey(),
+        'student_name' => 'ابن',
+        'relation_type' => 'parent',
+        'permissions' => ['results', 'data_rights', 'payments'],
+        'status' => 'active',
+        'created_at' => now()->subYear(),
+        ...$attributes,
+    ])->save();
+
+    return $relation;
+}
+
+it('ends a guardian s authority over the data at eighteen, and nothing they follow', function (): void {
+    $student = retentionStudentBorn(now()->subYears(18)->toDateString());
+    $old = guardianLinkOf($student);
+    $chosenAsAdult = guardianLinkOf($student, ['relation_type' => 'guardian', 'created_at' => now()]);
+
+    TransferDataOwnershipJob::dispatchSync();
+
+    expect($old->refresh()->permissions)->toBe(['results', 'payments'])
+        ->and($chosenAsAdult->refresh()->permissions)->toContain('data_rights')
+        // The notice reached the guardian before the permission it travels by went.
+        ->and(Notification::query()->where('recipient_user_id', $old->guardian_user_id)
+            ->where('type', 'data_ownership_transferred')->count())->toBe(1);
+
+    $export = fn () => $this->actingAs($old->guardian()->firstOrFail(), 'sanctum')
+        ->postJson('/api/v1/privacy/requests', ['type' => 'export', 'student_uuid' => $student->uuid]);
+    expect($export()->status())->toBeIn([403, 404, 422]);
+
+    // The student gives it back, and the next night does not take it away.
+    $this->actingAs($student, 'sanctum');
+    app(UpdateRelationPermissions::class)->handle($student, $old, [GuardianPermission::Results, GuardianPermission::DataRights]);
+    TransferDataOwnershipJob::dispatchSync();
+    expect($old->refresh()->permissions)->toBe(['results', 'data_rights']);
+});
+
+it('ends it for those who came of age before the rule', function (): void {
+    $student = retentionStudentBorn(now()->subYears(19)->toDateString());
+    StudentProfile::query()->where('user_id', $student->getKey())->update(['ownership_transferred_at' => now()->subYear()]);
+    $minor = retentionStudentBorn(now()->subYears(15)->toDateString());
+    $old = guardianLinkOf($student, ['created_at' => now()->subYears(2)]);
+    $chosenAsAdult = guardianLinkOf($student, ['relation_type' => 'guardian', 'created_at' => now()->subMonth()]);
+    $ofMinor = guardianLinkOf($minor);
+
+    (require base_path('app/Modules/Identity/Database/Migrations/2026_12_24_000400_end_data_rights_over_adults.php'))->up();
+
+    expect($old->refresh()->permissions)->toBe(['results', 'payments'])
+        ->and($chosenAsAdult->refresh()->permissions)->toContain('data_rights')
+        ->and($ofMinor->refresh()->permissions)->toContain('data_rights');
 });

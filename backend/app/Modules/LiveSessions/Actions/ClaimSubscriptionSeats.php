@@ -326,6 +326,7 @@ class ClaimSubscriptionSeats extends Action
                 $courseId,
                 $session->type->value,
                 $session->starts_at,
+                $session->cohort_id,
             );
 
             /*

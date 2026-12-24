@@ -302,6 +302,7 @@ class UpdateClassSession extends Action
             (int) $session->course_id,
             $session->type->value,
             $previousStart,
+            $session->cohort_id,
         );
 
         if ($coveredBefore === []) {
@@ -313,6 +314,7 @@ class UpdateClassSession extends Action
             (int) $session->course_id,
             $session->type->value,
             $session->starts_at,
+            $session->cohort_id,
         );
 
         foreach ($seats as $seat) {

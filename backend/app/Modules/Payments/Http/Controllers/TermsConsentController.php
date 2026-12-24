@@ -140,6 +140,11 @@ class TermsConsentController extends Controller
         $child = $guardians->childrenOf($signer, $permission)
             ->first(fn (User $student): bool => $student->uuid === $uuid);
 
+        // The same second half `maySignFor()` asks: an adult signs these terms.
+        if ($child !== null && $document === ConsentDocument::DeferredPaymentTerms && $guardians->signsForThemselves($child)) {
+            $child = null;
+        }
+
         abort_if($child === null, 403, 'لا يحقّ لك التوقيع نيابةً عن هذا الطالب.');
 
         return $child;

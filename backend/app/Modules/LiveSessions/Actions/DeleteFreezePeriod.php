@@ -197,6 +197,7 @@ class DeleteFreezePeriod extends Action
                 (int) $session->course_id,
                 $session->type->value,
                 $session->starts_at,
+                $session->cohort_id,
             ) !== []) {
                 continue;
             }
@@ -274,6 +275,7 @@ class DeleteFreezePeriod extends Action
                 (int) $session->course_id,
                 $session->type->value,
                 $session->starts_at,
+                $session->cohort_id,
             ) !== []) {
                 continue;
             }
