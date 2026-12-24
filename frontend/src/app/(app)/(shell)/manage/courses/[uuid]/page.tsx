@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { CoursesIcon } from "@/components/icons";
+import { CourseJoinLink } from "@/components/courses/CourseJoinLink";
 import { CoursePublicReach } from "@/components/courses/CoursePublicReach";
 import { RowsSkeleton } from "@/components/ui/states/LoadingSkeleton";
 import { ErrorState } from "@/components/ui/states/ErrorState";
@@ -123,6 +124,13 @@ export default function CourseDetailPage({
       {/* Published but unreachable is the state a teacher cannot see from here
           otherwise — the badge above says «منشور» either way. */}
       <CoursePublicReach course={course} />
+
+      {/* The way INTO a free course, and the only one when it is private. The
+          server's own answer decides who sees it; a paid course is entered
+          through its plan, and a draft by nobody. */}
+      {course.can_change_visibility === true && course.is_free && course.status === "published" && (
+        <CourseJoinLink courseUuid={course.uuid} />
+      )}
 
       {/*
         Spec 040 — optional, ENCOURAGED (owner decision 2026-10-09): a published

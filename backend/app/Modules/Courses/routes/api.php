@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Modules\Courses\Http\Controllers\ChapterController;
 use App\Modules\Courses\Http\Controllers\CourseController;
+use App\Modules\Courses\Http\Controllers\CourseJoinLinkController;
 use App\Modules\Courses\Http\Controllers\CourseTrialLessonController;
 use App\Modules\Courses\Http\Controllers\LessonController;
 use App\Modules\Courses\Http\Controllers\ReferenceTargetController;
@@ -34,6 +35,10 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::put('/courses/{course}', [CourseController::class, 'update']);
     // Spec 040 — the course's «حصة تجريبية»; the teacher's call (CoursePolicy::chooseTrialLesson).
     Route::put('/courses/{course}/trial-lesson', [CourseTrialLessonController::class, 'update']);
+    // The link a teacher sends their students (CoursePolicy::manageJoinLink).
+    Route::get('/courses/{course}/join-link', [CourseJoinLinkController::class, 'show']);
+    Route::post('/courses/{course}/join-link', [CourseJoinLinkController::class, 'store'])->middleware('throttle:authoring');
+    Route::delete('/courses/{course}/join-link', [CourseJoinLinkController::class, 'destroy'])->middleware('throttle:authoring');
     Route::post('/courses/{course}/publish', [CourseController::class, 'publish']);
     Route::post('/courses/{course}/unpublish', [CourseController::class, 'unpublish']);
     Route::delete('/courses/{course}', [CourseController::class, 'destroy']);

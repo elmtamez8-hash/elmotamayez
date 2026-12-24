@@ -7,7 +7,15 @@ use App\Modules\Learning\Http\Controllers\EnrollmentController;
 use App\Modules\Learning\Http\Controllers\ManageCohortController;
 use Illuminate\Support\Facades\Route;
 
+/*
+| A teacher's join link, opened by a student who may have no account yet: it
+| names the course and nothing else. An unknown, renewed or switched-off link and
+| a course that cannot be joined all answer the same 404.
+*/
+Route::get('/course-invites/{token}', [EnrollmentController::class, 'invite'])->middleware('throttle:public');
+
 Route::middleware('auth:sanctum')->group(function (): void {
+    Route::post('/course-invites/{token}/join', [EnrollmentController::class, 'join'])->middleware('throttle:cohort-write');
     Route::get('/enrollments', [EnrollmentController::class, 'index']);
     Route::post('/courses/{courseUuid}/enroll', [EnrollmentController::class, 'enroll']);
     // The course as a curriculum — the tree with a state and a reason on every

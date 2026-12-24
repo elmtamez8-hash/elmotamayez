@@ -24,6 +24,8 @@ class CoursePolicy extends BasePolicy
     /** The refusal an assistant reads when they try to price a course or make it free. */
     public const PRICING_REFUSAL = 'سعر الكورس وجعله مجانياً يقرّرهما مدرّس الكورس وحده.';
 
+    public const JOIN_LINK_REFUSAL = 'رابط دعوة الطلاب يديره مدرّس الكورس وحده.';
+
     public const TRIAL_REFUSAL = 'اختيار الحصة التجريبية لمدرّس الكورس أو لمن فوّضه.';
 
     public function viewAny(User $user): Response
@@ -140,6 +142,26 @@ class CoursePolicy extends BasePolicy
         return $user->decidesCourseVisibilityIn((int) $course->workspace_id)
             ? Response::allow()
             : Response::deny(self::VISIBILITY_REFUSAL);
+    }
+
+    /**
+     * Reading, renewing or switching off the course's join link — it lets people
+     * INTO the course, so it is the teacher's call exactly like its visibility
+     * (owner decision 2026-12-24), and a colleague's course is not theirs to open.
+     */
+    public function manageJoinLink(User $user, Course $course): Response
+    {
+        if (($workspaceCheck = $this->belongsToCurrentWorkspace($course))->denied()) {
+            return $workspaceCheck;
+        }
+
+        if (($scopeCheck = $this->withinAssistantScope($user, $course))->denied()) {
+            return $scopeCheck;
+        }
+
+        return $user->decidesCourseVisibilityIn((int) $course->workspace_id)
+            ? Response::allow()
+            : Response::deny(self::JOIN_LINK_REFUSAL);
     }
 
     /**

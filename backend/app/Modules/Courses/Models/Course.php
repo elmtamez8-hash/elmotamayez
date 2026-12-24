@@ -231,6 +231,13 @@ class Course extends BaseModel
         'promo_video_id',
     ];
 
+    /**
+     * Whoever reads the token may join the course, so it leaves only through
+     * `CourseJoinLinkController` — never in a serialised model (a Filament edit
+     * form fills from `attributesToArray()`).
+     */
+    protected $hidden = ['join_token'];
+
     /** @return array<string, mixed> */
     protected function casts(): array
     {
