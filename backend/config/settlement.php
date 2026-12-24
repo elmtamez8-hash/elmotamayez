@@ -41,6 +41,12 @@ return [
     'rate_requests_per_window' => 1,
     'rate_request_window_days' => 30,
 
+    // A subscriber's month is one fixed price, so what their seats earn needs a
+    // bound (owner decision 2026-12-24). A shorter lesson, or a seat past the
+    // count, is held for an officer (`HeldForReview`): never refused by itself.
+    'subscriber_min_minutes' => 30,
+    'subscriber_sessions_per_30_days' => 20,
+
     // One currency in the first release. Amounts are stored as integers in the
     // minor unit (1 QAR = 100), never as floats — a ledger that must match a
     // statement to zero cannot rest on a type that rounds.

@@ -595,6 +595,7 @@ enum NotificationType: string
             self::PaymentReversed => 'إعادة دفعة',
             self::ReceiptAwaitingReview => 'إيصال بانتظار المراجعة',
             self::DeliveryReviewPending => 'حصة بانتظار المراجعة',
+            self::HeldPayPending => 'أجر بانتظار المراجعة',
             self::AppointmentReminder => 'تذكير موعد',
             self::ExamResult => 'نتيجة اختبار',
             self::AcademicWarning => 'إنذار أكاديمي',
@@ -760,6 +761,9 @@ enum NotificationType: string
     | Platform staff only, like the one above.
     */
     case DeliveryReviewPending = 'delivery_review_pending';
+
+    /** A teacher's pay started waiting for an officer. Platform staff only. */
+    case HeldPayPending = 'held_pay_pending';
 
     /**
      * A mandatory type cannot be switched off by the user (FR-029) and is never

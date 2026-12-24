@@ -159,6 +159,8 @@ class AccrueTeachingUnits extends Action
         // sent the empty case to `compensateEmptySession()` before any of this ran.
         $noneCharged = $charged !== null && $charged === [];
 
+        $earnedLately = $this->subscriberSeatsEarnedLately($session, $subscriptionSeats);
+
         /*
         | ⚠️ THE FLAG WAS FIRING FOR THE WRONG REASON, on every exempt seat.
         |
@@ -214,6 +216,9 @@ class AccrueTeachingUnits extends Action
                 $mismatch,
                 ($unpriced && ! $bySubscription) || $noneCharged,
                 $bySubscription,
+                $bySubscription && $earns && ($rate->amount_minor ?? 0) > 0
+                    ? $this->holdReason($session, $earnedLately[$studentUserId] ?? 0)
+                    : null,
             );
 
             if ($unit !== null) {
@@ -222,6 +227,60 @@ class AccrueTeachingUnits extends Action
         }
 
         return $units;
+    }
+
+    /**
+     * Why a subscriber's seat waits for an officer, or null when it does not.
+     *
+     * The month was paid once and the timetable is the teacher's to write, so
+     * twelve five-minute lessons would otherwise earn twelve full rates.
+     */
+    private function holdReason(ClassSession $session, int $earnedLately): ?string
+    {
+        $minutes = $this->settings->subscriberMinMinutes();
+        $limit = $this->settings->subscriberSessionsPer30Days();
+
+        return match (true) {
+            $session->duration_minutes < $minutes => 'الحصة أقصر من '.$minutes.' دقيقة، والأجر بانتظار مراجعة الإدارة.',
+            $earnedLately >= $limit => 'تجاوز الطالب '.$limit.' حصة خلال 30 يوماً، والأجر بانتظار مراجعة الإدارة.',
+            default => null,
+        };
+    }
+
+    /**
+     * Seats each subscriber already earned this teacher in the last thirty days.
+     *
+     * ponytail: a count, not a claim — two lessons of one teacher closing in the
+     * same instant may both read 19. The calendar refuses overlapping lessons,
+     * and the cost is one unit that skipped a review.
+     *
+     * @param  array<int, int>  $studentIds
+     * @return array<int, int>
+     */
+    private function subscriberSeatsEarnedLately(ClassSession $session, array $studentIds): array
+    {
+        if ($studentIds === []) {
+            return [];
+        }
+
+        $at = $session->delivered_at ?? now();
+
+        return TeachingUnit::query()
+            ->withoutWorkspaceScope()
+            ->where('teacher_profile_id', $session->teacher_profile_id)
+            ->whereIn('student_user_id', $studentIds)
+            ->where('basis', SettlementBasis::SubscriptionSeat->value)
+            ->where('reversal_of_id', TeachingUnit::NOT_A_REVERSAL)
+            // A held seat has not earned; counting it would hold the next one too.
+            ->where('status', '!=', TeachingUnitStatus::Disputed->value)
+            ->where('amount_minor', '>', 0)
+            ->where('class_session_id', '!=', $session->getKey())
+            ->where('delivered_at', '>', $at->copy()->subDays(30))
+            ->groupBy('student_user_id')
+            ->selectRaw('student_user_id, COUNT(*) as earned')
+            ->pluck('earned', 'student_user_id')
+            ->map(static fn (mixed $count): int => (int) $count)
+            ->all();
     }
 
     /**
@@ -344,6 +403,7 @@ class AccrueTeachingUnits extends Action
         bool $mismatch,
         bool $needsReview,
         bool $bySubscription = false,
+        ?string $hold = null,
     ): ?TeachingUnit {
         // A missing rate must not swallow the work: the hour was taught, and a
         // unit worth nothing that says so is recoverable, while no row at all is
@@ -381,12 +441,16 @@ class AccrueTeachingUnits extends Action
             'attended_seats' => $session->attended_seats,
             'charged_seats' => $session->charged_seats,
             'basis' => $bySubscription ? SettlementBasis::SubscriptionSeat : SettlementBasis::FrozenSeat,
-            'status' => $missing === null ? TeachingUnitStatus::Accrued : TeachingUnitStatus::PendingPackage,
-            'pending_reason' => $missing,
+            'status' => match (true) {
+                $hold !== null => TeachingUnitStatus::Disputed,
+                $missing !== null => TeachingUnitStatus::PendingPackage,
+                default => TeachingUnitStatus::Accrued,
+            },
+            'pending_reason' => $hold ?? $missing,
             'recording_fault' => $missing === null && $this->package->isRecordingFault($session),
-            'needs_review' => $needsReview || $mismatch,
+            'needs_review' => $needsReview || $mismatch || $hold !== null,
             'delivered_at' => $session->delivered_at ?? now(),
-            'accrued_at' => $missing === null ? now() : null,
+            'accrued_at' => $missing === null && $hold === null ? now() : null,
             'reversal_of_id' => TeachingUnit::NOT_A_REVERSAL,
         ];
 
