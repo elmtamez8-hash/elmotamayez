@@ -30,6 +30,9 @@ final class WhiteboardRefusal extends DomainException
         'replace_forbidden' => 403,
         'library_full' => 409,
         'board_files_full' => 409,
+        'workspace_files_full' => 409,
+        'boards_full' => 409,
+        'copies_busy' => 409,
     ];
 
     /** @param array<string, mixed> $extra */

@@ -16,6 +16,7 @@ use App\Modules\Media\Enums\MediaRole;
 use App\Modules\Media\Models\MediaAsset;
 use App\Modules\Media\Support\MediaLimits;
 use App\Modules\Media\Support\MediaProviderResolver;
+use App\Modules\Tenancy\Support\PlatformSettings;
 use App\Shared\Actions\Action;
 use App\Shared\Support\CountedNoun;
 use DomainException;
@@ -101,6 +102,8 @@ class RequestChatAttachment extends Action
 
         $this->assertWithinChatLimits($kind, $declaredSizeBytes, $declaredDurationSeconds);
 
+        $this->assertRoomForUpload($sender, $conversation, $declaredSizeBytes);
+
         $provider = $this->providers->forKind($mediaKind);
 
         $asset = new MediaAsset([
@@ -136,6 +139,37 @@ class RequestChatAttachment extends Action
             'asset' => $asset,
             'ticket' => $provider->createUploadTicket($asset),
         ];
+    }
+
+    private function assertRoomForUpload(User $sender, Conversation $conversation, ?int $sizeBytes): void
+    {
+        $mine = fn () => MediaAsset::query()->withoutWorkspaceScope()
+            ->where('owner_type', Conversation::class)
+            ->where('uploaded_by_user_id', $sender->getKey())
+            ->where('status', '!=', MediaAssetStatus::Failed)
+            ->where('created_at', '>', now()->subDay());
+
+        $ceiling = MediaLimits::maxChatAttachmentBytes();
+        $today = (int) $mine()->selectRaw('SUM(COALESCE(size_bytes, ?)) as held', [$ceiling])->toBase()->value('held');
+
+        if ($today + ($sizeBytes ?? $ceiling) > (int) PlatformSettings::get('media.max_chat_bytes_per_day')) {
+            throw new DomainException('بلغت الحد اليومي لحجم المرفقات في المحادثات. يمكنك الإرسال مرة أخرى غداً.');
+        }
+
+        // A file asked for and not sent yet holds one of the messages still allowed.
+        // One never uploaded is forgiven after an hour, when its link has expired.
+        $remaining = $this->sides->speaksForStudent($sender, $conversation) ? $this->allowance->remaining($conversation) : null;
+        $unsent = $remaining === null ? 0 : $mine()
+            ->where('owner_id', $conversation->getKey())
+            ->where(fn ($query) => $query
+                ->where('status', '!=', MediaAssetStatus::Pending)
+                ->orWhere('created_at', '>', now()->subHour()))
+            ->whereNotExists(fn ($sent) => $sent->from('messages')->whereColumn('messages.media_asset_id', 'media_assets.id'))
+            ->count();
+
+        if ($remaining !== null && $unsent >= $remaining) {
+            throw new DomainException('لديك مرفقات رفعتها ولم ترسلها. أرسل رسالتك نصاً، أو انتظر ردّ المدرّس.');
+        }
     }
 
     /**

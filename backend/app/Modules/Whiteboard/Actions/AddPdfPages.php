@@ -9,6 +9,7 @@ use App\Modules\Media\Enums\MediaAssetStatus;
 use App\Modules\Media\Models\MediaAsset;
 use App\Modules\Whiteboard\Models\Board;
 use App\Modules\Whiteboard\Models\BoardPage;
+use App\Modules\Whiteboard\Support\BoardAllowance;
 use App\Modules\Whiteboard\Support\BoardLock;
 use App\Modules\Whiteboard\Support\BoardPageGate;
 use App\Modules\Whiteboard\Support\BoardScene;
@@ -77,6 +78,7 @@ final class AddPdfPages extends Action
             if ($total + array_sum(array_map('strlen', $scenes)) > WhiteboardSettings::maxBoardBytes()) {
                 throw new WhiteboardRefusal('board_too_large');
             }
+            BoardAllowance::assertRoomForPages((int) $board->workspace_id, array_sum(array_map('strlen', $scenes)));
 
             $ids = BoardPage::query()->where('board_id', $board->getKey())->orderBy('position')->pluck('id')->all();
             $max = (int) BoardPage::query()->where('board_id', $board->getKey())->max('position');

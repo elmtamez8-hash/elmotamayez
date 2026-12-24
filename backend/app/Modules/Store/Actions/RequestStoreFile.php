@@ -12,6 +12,7 @@ use App\Modules\Media\Enums\MediaRole;
 use App\Modules\Media\Models\MediaAsset;
 use App\Modules\Media\Support\MediaLimits;
 use App\Modules\Media\Support\MediaProviderResolver;
+use App\Modules\Media\Support\StorageAllowance;
 use App\Modules\Store\Models\StoreItem;
 use App\Shared\Actions\Action;
 use DomainException;
@@ -43,6 +44,8 @@ class RequestStoreFile extends Action
         if ($declaredSizeBytes !== null && $declaredSizeBytes > MediaLimits::maxSizeBytes(MediaKind::Document)) {
             throw new DomainException(MediaLimits::sizeRefusal(MediaKind::Document));
         }
+
+        StorageAllowance::assertRoomFor((int) $item->workspace_id, $declaredSizeBytes);
 
         $provider = $this->providers->forKind(MediaKind::Document);
 

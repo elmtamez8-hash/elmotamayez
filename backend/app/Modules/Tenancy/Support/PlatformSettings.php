@@ -117,6 +117,8 @@ final class PlatformSettings
         'media.max_duration_seconds' => 'media.max_duration_seconds',
         'media.max_document_size_bytes' => 'media.max_document_size_bytes',
         'media.max_audio_size_bytes' => 'media.max_audio_size_bytes',
+        'media.max_workspace_bytes' => 'media.max_workspace_bytes',
+        'media.max_chat_bytes_per_day' => 'media.max_chat_bytes_per_day',
         'media.max_audio_duration_seconds' => 'media.max_audio_duration_seconds',
         'media.grant_ttl_seconds' => 'media.grant_ttl_seconds',
         'media.max_renewals' => 'media.max_renewals',
@@ -231,6 +233,8 @@ final class PlatformSettings
         'whiteboard.max_board_bytes' => 'whiteboard.max_board_bytes',
         'whiteboard.max_pages_per_board' => 'whiteboard.max_pages_per_board',
         'whiteboard.max_board_file_bytes' => 'whiteboard.max_board_file_bytes',
+        'whiteboard.max_boards_per_workspace' => 'whiteboard.max_boards_per_workspace',
+        'whiteboard.max_workspace_board_bytes' => 'whiteboard.max_workspace_board_bytes',
         /*
         | Subscriptions (spec 011 · FR-027 — «مع إبلاغ الطالب قبله بمهلة
         | معلنة»). The notice period is the «معلنة» half: a number an operator

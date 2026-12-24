@@ -31,4 +31,14 @@ final class WhiteboardSettings
     {
         return max(1, (int) PlatformSettings::get('whiteboard.max_pages_per_board', config('whiteboard.max_pages_per_board')));
     }
+
+    public static function maxBoardsPerWorkspace(): int
+    {
+        return max(1, (int) PlatformSettings::get('whiteboard.max_boards_per_workspace', config('whiteboard.max_boards_per_workspace')));
+    }
+
+    public static function maxWorkspaceBoardBytes(): int
+    {
+        return max(1, (int) PlatformSettings::get('whiteboard.max_workspace_board_bytes', config('whiteboard.max_workspace_board_bytes')));
+    }
 }

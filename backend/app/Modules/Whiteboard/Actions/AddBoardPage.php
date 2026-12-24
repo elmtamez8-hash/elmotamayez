@@ -7,6 +7,7 @@ namespace App\Modules\Whiteboard\Actions;
 use App\Models\User;
 use App\Modules\Whiteboard\Models\Board;
 use App\Modules\Whiteboard\Models\BoardPage;
+use App\Modules\Whiteboard\Support\BoardAllowance;
 use App\Modules\Whiteboard\Support\BoardLock;
 use App\Modules\Whiteboard\Support\BoardPageGate;
 use App\Modules\Whiteboard\Support\BoardScene;
@@ -51,6 +52,7 @@ final class AddBoardPage extends Action
             if ($total + strlen($scene) > WhiteboardSettings::maxBoardBytes()) {
                 throw new WhiteboardRefusal('board_too_large');
             }
+            BoardAllowance::assertRoomForPages((int) $board->workspace_id, strlen($scene));
 
             $ids = array_values(BoardPage::query()->where('board_id', $board->getKey())->orderBy('position')->pluck('id')->all());
             $max = (int) BoardPage::query()->where('board_id', $board->getKey())->max('position');

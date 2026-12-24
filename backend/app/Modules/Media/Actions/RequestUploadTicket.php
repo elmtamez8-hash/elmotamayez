@@ -16,6 +16,7 @@ use App\Modules\Media\Enums\MediaRole;
 use App\Modules\Media\Models\MediaAsset;
 use App\Modules\Media\Support\MediaLimits;
 use App\Modules\Media\Support\MediaProviderResolver;
+use App\Modules\Media\Support\StorageAllowance;
 use App\Shared\Actions\Action;
 use DomainException;
 
@@ -111,6 +112,10 @@ class RequestUploadTicket extends Action
         }
 
         $provider = $this->providers->forKind($kind);
+
+        if ($kind !== MediaKind::Video && $provider->identifier() === 'local') {
+            StorageAllowance::assertRoomFor((int) $lesson->workspace_id, $declaredSizeBytes);
+        }
 
         $asset = new MediaAsset([
             'workspace_id' => $lesson->workspace_id,

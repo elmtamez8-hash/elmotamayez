@@ -43,6 +43,9 @@ class UploadPaymentReceipt extends Action
      *                                 and accepting the claim here would let a
      *                                 payer label a wire as a settled card.
      */
+    /** Every receipt is kept as the record of what was decided on, so their number is bounded. */
+    private const MAX_RECEIPTS = 10;
+
     public function handle(
         Order $order,
         UploadedFile $file,
@@ -75,6 +78,10 @@ class UploadPaymentReceipt extends Action
 
         if (! $order->acceptsReceipt()) {
             throw new DomainException('لا يمكن رفع إيصال على طلب صدر فيه قرار بالفعل.');
+        }
+
+        if ($order->getMedia('receipt')->count() >= self::MAX_RECEIPTS) {
+            throw new DomainException('بلغ هذا الطلب الحد الأقصى من الإيصالات. تواصل مع إدارة المنصة لإكماله.');
         }
 
         if ($method === PaymentMethod::Gateway) {

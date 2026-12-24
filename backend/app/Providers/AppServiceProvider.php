@@ -592,6 +592,9 @@ class AppServiceProvider extends ServiceProvider
          * a title. The contract named this limiter as existing; it did not, and
          * the ticket route carried no limit at all.
          */
+        // Receipts stay on the disk for good, and a day's honest use is a handful.
+        RateLimiter::for('receipt', fn (Request $request) => Limit::perDay(30)
+            ->by('receipt:'.(string) $request->user()?->getKey()));
         RateLimiter::for('upload', fn (Request $request) => Limit::perMinute(20)
             ->by('user:'.(string) $request->user()?->getKey()));
 
