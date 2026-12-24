@@ -9,6 +9,8 @@ use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\CreditPurchase;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
+use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -36,6 +38,11 @@ class CreditPurchasePolicy extends BasePolicy
 
         if (($workspaceCheck = $this->belongsToCurrentWorkspace($purchase))->denied()) {
             return $workspaceCheck;
+        }
+
+        if ($user->can(Permissions::ORDERS_VIEW_ALL)
+            && ! app(AssistantScopeDirectory::class)->mayActOnCourse($user, (int) $purchase->workspace_id, (int) $purchase->course_id)) {
+            return StaffScope::rowRefusal();
         }
 
         /*

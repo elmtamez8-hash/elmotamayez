@@ -88,6 +88,8 @@ export type NavItem = {
   linkOnly?: boolean;
   /** Renders the waiting count beside the label — see `pendingGrading` below. */
   badge?: "grading";
+  /** Work for the whole academy: the owner's (and their assistant's), not a teacher's (spec 043). */
+  academy?: boolean;
   /**
    * الشاشةُ تحتاجُ ملفَّ تدريسٍ لا صلاحيّةً وحدَها.
    *
@@ -391,7 +393,7 @@ export const mainNav: NavItem[] = [
    * owner and the super admin alone — not the assistant — so the ENTRY was
    * right and only its name was not.
    */
-  { href: "/manage/rewards", label: "مكافآت الطلاب", Icon: ShopIcon, permission: P.rewardsManage },
+  { href: "/manage/rewards", label: "مكافآت الطلاب", Icon: ShopIcon, permission: P.rewardsManage, academy: true },
   /*
    * Spec 011 · US1. Three entries, because they are three different people's
    * jobs — and a surface no link reaches is a surface nobody uses.
@@ -545,7 +547,7 @@ export const adminNav: NavItem[] = [
   // Exam season, when nothing is deferred. Its own entry rather than a switch on
   // the settings screen: it is a period on a calendar with a start and an end,
   // not a preference, and it expires by itself.
-  { href: "/manage/billing/exam-mode", label: "وضع الامتحانات", Icon: CreditsIcon, permission: P.billingExamMode },
+  { href: "/manage/billing/exam-mode", label: "وضع الامتحانات", Icon: CreditsIcon, permission: P.billingExamMode, academy: true },
   /*
    * أماكن عملي — وارثةُ «مساحات العمل» (مواصفة ٠٢٥ · FR-014).
    *
@@ -789,6 +791,7 @@ export function allowedNav(items: NavItem[], user: User | null): NavItem[] {
     .filter(
       (item) =>
         can(user, item.permission)
+        && (item.academy !== true || user?.acts_for_whole_academy === true)
         && (!officer || item.officer === true || platformNav.includes(item))
         && (item.audience === undefined || item.audience.includes(who))
         && (item.needsTeacherProfile !== true || user?.teacher_profile_uuid != null)

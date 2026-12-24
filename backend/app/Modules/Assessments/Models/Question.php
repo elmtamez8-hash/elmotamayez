@@ -7,6 +7,7 @@ namespace App\Modules\Assessments\Models;
 use App\Models\BaseModel;
 use App\Modules\Assessments\Enums\BloomLevel;
 use App\Modules\Assessments\Support\BankSearch;
+use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Models\Lesson;
 use App\Shared\Scopes\WorkspaceScope;
 use App\Shared\Traits\BelongsToWorkspace;
@@ -44,6 +45,7 @@ class Question extends BaseModel
     protected $fillable = [
         'workspace_id',
         'concept_id',
+        'course_id',
         'lesson_id',
         'type',
         'difficulty',
@@ -54,6 +56,16 @@ class Question extends BaseModel
         'explanation',
         'is_active',
     ];
+
+    /** The course is written once here: a lesson always answers for its own. */
+    protected static function booted(): void
+    {
+        static::saving(function (self $question): void {
+            if ($question->lesson_id !== null && $question->isDirty(['lesson_id', 'course_id'])) {
+                $question->course_id = Lesson::query()->withoutWorkspaceScope()->whereKey($question->lesson_id)->value('course_id');
+            }
+        });
+    }
 
     /** @return array<string, mixed> */
     protected function casts(): array
@@ -111,6 +123,12 @@ class Question extends BaseModel
     public function concept(): BelongsTo
     {
         return $this->belongsTo(Concept::class);
+    }
+
+    /** @return BelongsTo<Course, $this> */
+    public function course(): BelongsTo
+    {
+        return $this->belongsTo(Course::class);
     }
 
     /** @return BelongsTo<Lesson, $this> */

@@ -6,6 +6,7 @@ namespace App\Modules\Community\Policies;
 
 use App\Models\User;
 use App\Modules\Community\Models\PeriodicReview;
+use App\Modules\Community\Support\ReviewAuthors;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Support\StaffScope;
@@ -67,6 +68,12 @@ class PeriodicReviewPolicy
         $workspaceId = (int) $review->workspace_id;
 
         if (! $assistants->mayActOnStudent($user, $workspaceId, (int) $review->student_user_id)) {
+            return StaffScope::rowRefusal();
+        }
+
+        $authors = ReviewAuthors::for($user, $workspaceId);
+
+        if ($authors !== null && ! in_array((int) $review->teacher_user_id, $authors, true)) {
             return StaffScope::rowRefusal();
         }
 

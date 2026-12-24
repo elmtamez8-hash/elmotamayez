@@ -6,13 +6,16 @@ namespace App\Modules\Assessments\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Assessments\Actions\DisableQuestion;
+use App\Modules\Assessments\Actions\PlaceQuestions;
 use App\Modules\Assessments\Actions\SaveQuestion;
 use App\Modules\Assessments\Data\SaveQuestionData;
+use App\Modules\Assessments\Http\Requests\PlaceQuestionsRequest;
 use App\Modules\Assessments\Http\Requests\SaveQuestionRequest;
 use App\Modules\Assessments\Http\Resources\BankQuestionResource;
 use App\Modules\Assessments\Models\Concept;
 use App\Modules\Assessments\Models\Question;
 use App\Modules\Assessments\Support\BankSearch;
+use App\Modules\Assessments\Support\QuestionPlacement;
 use App\Modules\Courses\Models\Lesson;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Support\WorkspaceContext;
@@ -32,7 +35,7 @@ class BankController extends Controller
      *
      * @var list<string>
      */
-    private const EAGER = ['concept', 'lesson', 'options'];
+    private const EAGER = ['concept', 'course', 'lesson', 'options'];
 
     public function index(Request $request, BankSearch $search, AssistantScopeDirectory $scope): JsonResponse
     {
@@ -46,6 +49,8 @@ class BankController extends Controller
             'q' => $request->string('q')->toString(),
             'concept' => $request->string('concept')->toString(),
             'lesson' => $request->string('lesson')->toString(),
+            'course' => $request->string('course')->toString(),
+            'loose' => $request->boolean('loose'),
             'difficulty' => $request->string('difficulty')->toString(),
             'bloom' => $request->string('bloom')->toString(),
             'active' => $request->query('active'),
@@ -66,6 +71,19 @@ class BankController extends Controller
                 'last_page' => $questions->lastPage(),
             ],
         ]);
+    }
+
+    /** Many questions moved to one course or lesson at once. */
+    public function place(PlaceQuestionsRequest $request, PlaceQuestions $action): JsonResponse
+    {
+        $placed = $action->handle(
+            $this->currentUser($request),
+            array_values((array) $request->validated('questions')),
+            $request->validated('course_id'),
+            $request->validated('lesson_id'),
+        );
+
+        return response()->json(['data' => ['placed' => $placed]]);
     }
 
     public function show(Question $question): JsonResponse
@@ -144,9 +162,11 @@ class BankController extends Controller
             ->where('uuid', $request->string('concept_id')->toString())
             ->valueOrFail('id');
 
-        $payload['lesson_id'] = $request->filled('lesson_id')
-            ? Lesson::query()->where('uuid', $request->string('lesson_id')->toString())->value('id')
-            : null;
+        $payload = [...$payload, ...QuestionPlacement::resolve(
+            $this->currentUser($request),
+            $payload['course_id'] ?? null,
+            $payload['lesson_id'] ?? null,
+        )];
 
         return SaveQuestionData::fromArray($payload);
     }

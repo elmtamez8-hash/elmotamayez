@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Modules\Payments\Models\Subscription;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
+use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -45,6 +47,11 @@ class SubscriptionPolicy extends BasePolicy
         // them — that guard is on the Resource, where the payload is decided.
         if (($workspaceCheck = $this->belongsToCurrentWorkspace($subscription))->denied()) {
             return $workspaceCheck;
+        }
+
+        if ($user->can(Permissions::PLANS_MANAGE)
+            && ! app(AssistantScopeDirectory::class)->mayActOnStudent($user, (int) $subscription->workspace_id, (int) $subscription->student_user_id)) {
+            return StaffScope::rowRefusal();
         }
 
         return $user->can(Permissions::PLANS_MANAGE)

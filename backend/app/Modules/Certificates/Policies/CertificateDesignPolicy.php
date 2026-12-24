@@ -65,7 +65,7 @@ class CertificateDesignPolicy extends BasePolicy
 
     private function mayDesign(User $user): Response
     {
-        return $user->can(Permissions::CERTIFICATES_REGENERATE)
+        return $user->can(Permissions::CERTIFICATES_REGENERATE) && $this->doesAcademyWork($user)
             ? Response::allow()
             : Response::deny();
     }

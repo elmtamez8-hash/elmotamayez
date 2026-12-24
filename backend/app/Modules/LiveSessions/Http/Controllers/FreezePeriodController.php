@@ -13,6 +13,8 @@ use App\Modules\LiveSessions\Http\Resources\ClassSessionResource;
 use App\Modules\LiveSessions\Http\Resources\FreezePeriodResource;
 use App\Modules\LiveSessions\Models\FreezePeriod;
 use App\Modules\LiveSessions\Support\SessionSettings;
+use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Http\JsonResponse;
@@ -29,7 +31,17 @@ class FreezePeriodController extends Controller
     {
         $this->authorize('viewAny', FreezePeriod::class);
 
+        $reader = $this->currentUser($request);
+        $workspaceId = app(WorkspaceContext::class)->id();
+        $students = $workspaceId === null
+            ? null
+            : app(AssistantScopeDirectory::class)->scopedStudentIdsFor($reader, $workspaceId);
+
         $periods = FreezePeriod::query()
+            // The academy's own freezes, and their own students'.
+            ->when($students !== null, fn ($query) => $query->where(
+                fn ($visible) => $visible->whereNull('student_user_id')->orWhereIn('student_user_id', $students ?? []),
+            ))
             ->with(['student', 'creator'])
             ->orderByDesc('starts_on')
             ->get();

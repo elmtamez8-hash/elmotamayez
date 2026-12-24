@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
+use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -32,6 +34,11 @@ class CreditBalancePolicy extends BasePolicy
 
         if (($workspaceCheck = $this->belongsToCurrentWorkspace($balance))->denied()) {
             return $workspaceCheck;
+        }
+
+        if ($user->can(Permissions::BILLING_BALANCE_VIEW)
+            && ! app(AssistantScopeDirectory::class)->mayActOnCourse($user, (int) $balance->workspace_id, (int) $balance->course_id)) {
+            return StaffScope::rowRefusal();
         }
 
         // The teacher and their assistant see credits and withholding — never a

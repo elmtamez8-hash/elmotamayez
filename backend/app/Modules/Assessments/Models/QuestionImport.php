@@ -27,6 +27,7 @@ class QuestionImport extends BaseModel
     protected $fillable = [
         'workspace_id',
         'uploaded_by',
+        'course_id',
         'original_filename',
         'stored_path',
         'duplicate_policy',

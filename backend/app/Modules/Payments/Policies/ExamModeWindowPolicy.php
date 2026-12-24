@@ -50,7 +50,7 @@ class ExamModeWindowPolicy extends BasePolicy
 
     public function create(User $user): Response
     {
-        return $user->can(Permissions::BILLING_EXAM_MODE_MANAGE)
+        return $user->can(Permissions::BILLING_EXAM_MODE_MANAGE) && $this->doesAcademyWork($user)
             ? Response::allow()
             : Response::deny();
     }

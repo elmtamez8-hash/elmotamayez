@@ -11,6 +11,8 @@ use App\Modules\Assessments\Http\Resources\ImportReportResource;
 use App\Modules\Assessments\Jobs\ImportQuestionsJob;
 use App\Modules\Assessments\Models\Question;
 use App\Modules\Assessments\Models\QuestionImport;
+use App\Modules\Assessments\Support\QuestionPlacement;
+use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Support\WorkspaceContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,7 +23,11 @@ class ImportController extends Controller
     {
         $this->authorize('create', Question::class);
 
-        $imports = QuestionImport::query()->latest('id')->paginate(20);
+        $ownOnly = ! $this->seesEveryImport($request);
+
+        $imports = QuestionImport::query()
+            ->when($ownOnly, fn ($query) => $query->where('uploaded_by', $this->currentUser($request)->getKey()))
+            ->latest('id')->paginate(20);
 
         return response()->json([
             'data' => ImportReportResource::collection($imports->items()),
@@ -53,6 +59,7 @@ class ImportController extends Controller
         $import = QuestionImport::create([
             'workspace_id' => $workspaceId,
             'uploaded_by' => $this->currentUser($request)->getKey(),
+            'course_id' => QuestionPlacement::resolve($this->currentUser($request), $request->validated('course_id'), null)['course_id'],
             'original_filename' => (string) $file->getClientOriginalName(),
             // Stored under the workspace so one teacher's uploads never share a
             // directory with another's, whatever the filenames collide on.
@@ -62,10 +69,10 @@ class ImportController extends Controller
 
         ImportQuestionsJob::dispatch((int) $import->getKey());
 
-        return response()->json(['data' => ImportReportResource::make($import)], 202);
+        return response()->json(['data' => ImportReportResource::make($import->refresh())], 202);
     }
 
-    public function show(QuestionImport $import): JsonResponse
+    public function show(Request $request, QuestionImport $import): JsonResponse
     {
         $this->authorize('create', Question::class);
 
@@ -73,7 +80,17 @@ class ImportController extends Controller
         // half, because a list filtered by a query and a record fetched by uuid
         // are two different questions.
         abort_if((int) $import->workspace_id !== app(WorkspaceContext::class)->id(), 404);
+        abort_unless((int) $import->uploaded_by === (int) $this->currentUser($request)->getKey() || $this->seesEveryImport($request), 404);
 
         return response()->json(['data' => ImportReportResource::make($import)]);
+    }
+
+    /** A report quotes the questions of the file: its uploader's, and the academy's own staff's. */
+    private function seesEveryImport(Request $request): bool
+    {
+        $workspaceId = app(WorkspaceContext::class)->id();
+
+        return $workspaceId === null
+            || app(AssistantScopeDirectory::class)->actsForWholeAcademy($this->currentUser($request), $workspaceId);
     }
 }

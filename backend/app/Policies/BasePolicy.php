@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Policies;
 
 use App\Models\User;
+use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Support\WorkspaceContext;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Auth\Access\Response;
@@ -90,5 +91,19 @@ abstract class BasePolicy
         }
 
         return Response::allow();
+    }
+
+    /**
+     * Spec 043, FR-004 — work that belongs to no course (rewards, the certificate
+     * design, the exam window, the public blog) is the owner's, and their own
+     * unconfined assistant's. A teacher holds the same permissions by role, so the
+     * permission alone let one teacher change what every colleague's students see.
+     */
+    protected function doesAcademyWork(User $user, ?int $workspaceId = null): bool
+    {
+        $workspaceId ??= app(WorkspaceContext::class)->id();
+
+        return $workspaceId === null
+            || app(AssistantScopeDirectory::class)->mayActOnCourse($user, $workspaceId, null);
     }
 }

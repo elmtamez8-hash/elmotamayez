@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Assessments\Http\Requests;
 
 use App\Modules\Assessments\Enums\DuplicatePolicy;
+use App\Modules\Assessments\Support\QuestionPlacement;
 use App\Modules\Tenancy\Support\Permissions;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /**
  * The file and the duplicate policy, together, in one request.
@@ -44,7 +46,18 @@ class StartImportRequest extends FormRequest
             // one for a single number is a table for nobody. It moves the day the
             // module needs its second tunable.
             'file' => ['required', 'file', 'mimes:csv,txt', 'max:10240'],
+            'course_id' => QuestionPlacement::rules()['course_id'],
             'duplicate_policy' => ['required', Rule::enum(DuplicatePolicy::class)],
         ];
+    }
+
+    /** @return list<callable> */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            if (! $validator->errors()->has('course_id')) {
+                QuestionPlacement::resolve($this->user(), $this->input('course_id'), null);
+            }
+        }];
     }
 }

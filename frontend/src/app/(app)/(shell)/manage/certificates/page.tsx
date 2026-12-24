@@ -196,7 +196,8 @@ export default function ManageCertificatesPage() {
         description="كلّ شهادة صدرت عندك، والاسم عليها هو الاسم يوم استحقّها."
         actions={
           // The design screen asks `certificates.regenerate` for every read.
-          canRegenerate ? (
+          // One design serves the whole academy, so it is the owner's (spec 043).
+          canRegenerate && user?.acts_for_whole_academy === true ? (
             <Button variant="secondary" href="/manage/certificates/design" iconStart={<PrintIcon />}>
               تصميم الشهادة
             </Button>

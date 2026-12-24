@@ -67,6 +67,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
         Route::middleware('throttle:authoring')->group(function (): void {
             Route::post('/questions', [BankController::class, 'store']);
+            Route::put('/questions/placement', [BankController::class, 'place']);
             Route::patch('/questions/{question}', [BankController::class, 'update']);
             Route::delete('/questions/{question}', [BankController::class, 'destroy']);
 

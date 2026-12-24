@@ -5,7 +5,7 @@ import ManageCertificatesPage from "./page";
 
 const get = vi.fn();
 const post = vi.fn();
-let mockUser: { permissions: string[] } = { permissions: ["certificates.view.all"] };
+let mockUser: { permissions: string[]; acts_for_whole_academy?: boolean } = { permissions: ["certificates.view.all"] };
 
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
@@ -78,7 +78,7 @@ describe("ManageCertificatesPage", () => {
   });
 
   it("links to the design screen, which nothing else reaches", async () => {
-    mockUser = { permissions: ["certificates.view.all", "certificates.regenerate"] };
+    mockUser = { permissions: ["certificates.view.all", "certificates.regenerate"], acts_for_whole_academy: true };
     get.mockResolvedValue({ data: [], meta: { last_page: 1 } });
 
     await act(async () => {
@@ -120,7 +120,7 @@ describe("regenerating a certificate", () => {
   });
 
   it("asks first, then posts once for that certificate", async () => {
-    mockUser = { permissions: ["certificates.view.all", "certificates.regenerate"] };
+    mockUser = { permissions: ["certificates.view.all", "certificates.regenerate"], acts_for_whole_academy: true };
     get.mockResolvedValue({ data: [row(1)], meta: { last_page: 1 } });
     post.mockResolvedValue({});
 

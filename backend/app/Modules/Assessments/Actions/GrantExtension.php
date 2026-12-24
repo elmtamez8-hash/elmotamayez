@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Assessments\Models\Assignment;
 use App\Modules\Assessments\Models\Submission;
 use App\Shared\Actions\Action;
+use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\EnrollmentDirectory;
 use App\Shared\Traits\LogsActivity;
 use Carbon\CarbonImmutable;
@@ -43,7 +44,9 @@ class GrantExtension extends Action
     {
         $workspaceId = (int) $assignment->workspace_id;
 
-        if (! $this->enrollments->hasActiveEnrollmentInWorkspace($student, $workspaceId)) {
+        // A colleague's student answers exactly like nobody (spec 043).
+        if (! $this->enrollments->hasActiveEnrollmentInWorkspace($student, $workspaceId)
+            || ! app(AssistantScopeDirectory::class)->mayActOnStudent($actor, $workspaceId, (int) $student->getKey())) {
             throw new DomainException('لا يوجد طالبٌ بهذا المعرّف.');
         }
 

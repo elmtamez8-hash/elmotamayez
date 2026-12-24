@@ -64,7 +64,11 @@ class ConceptPolicy extends BasePolicy
             return Response::deny('لا يمكن تعديل الفكرة الافتراضية «غير مصنّف».');
         }
 
+        // The name is shared by every teacher's questions: whoever added it renames
+        // it, or whoever runs the academy (spec 043).
         return $user->can(Permissions::QUESTIONS_MANAGE)
+            && ((int) $concept->created_by === (int) $user->getKey()
+                || $this->doesAcademyWork($user, (int) $concept->workspace_id))
             ? Response::allow()
             : Response::deny();
     }

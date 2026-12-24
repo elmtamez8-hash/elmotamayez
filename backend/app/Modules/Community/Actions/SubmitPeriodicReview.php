@@ -7,6 +7,7 @@ namespace App\Modules\Community\Actions;
 use App\Models\User;
 use App\Modules\Community\Data\PeriodicReviewData;
 use App\Modules\Community\Models\PeriodicReview;
+use App\Modules\Community\Support\ReviewAuthors;
 use App\Modules\Tenancy\Models\Workspace;
 use App\Shared\Actions\Action;
 use App\Shared\Contracts\AssistantScopeDirectory;
@@ -74,12 +75,21 @@ class SubmitPeriodicReview extends Action
         | the same period revises rather than colliding — the teacher edits a draft
         | until they publish it.
         */
-        $review = PeriodicReview::query()->firstOrNew([
+        $period = [
             'workspace_id' => $workspace->getKey(),
             'student_user_id' => $student->getKey(),
             'period_start' => $data->periodStart,
             'period_end' => $data->periodEnd,
-        ]);
+        ];
+        $authors = ReviewAuthors::for($teacher, (int) $workspace->getKey());
+
+        // One review per teacher's team; a colleague's own is never found here.
+        $review = PeriodicReview::query()
+            ->where($period)
+            ->when($authors !== null, fn ($query) => $query->whereIn('teacher_user_id', $authors ?? []))
+            ->orderByRaw('CASE WHEN teacher_user_id = ? THEN 0 ELSE 1 END', [$teacher->getKey()])
+            ->orderBy('id')
+            ->first() ?? new PeriodicReview($period);
 
         // ⚠️ A PUBLISHED ROW IS NOT EDITABLE. The student has read it and their
         // guardian has been told; silently rewriting it afterwards would make the

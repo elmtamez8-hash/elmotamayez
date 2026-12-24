@@ -10,6 +10,8 @@ use App\Modules\CMS\Enums\ArticleStatus;
 use App\Modules\CMS\Http\Requests\SaveArticleRequest;
 use App\Modules\CMS\Http\Resources\ArticleResource;
 use App\Modules\CMS\Models\Article;
+use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\WorkspaceContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -70,7 +72,14 @@ class ArticleController extends Controller
         | the page alone. A count that followed the chosen chip would make the
         | other chips read zero the moment one is pressed.
         */
+        $reader = $this->currentUser($request);
+        $workspaceId = app(WorkspaceContext::class)->id();
+        // A teacher manages the articles they wrote; the owner manages them all.
+        $ownOnly = $workspaceId !== null
+            && ! app(AssistantScopeDirectory::class)->mayActOnCourse($reader, $workspaceId, null);
+
         $base = Article::query()
+            ->when($ownOnly, fn (Builder $query): Builder => $query->where('author_id', $reader->getKey()))
             ->when($search !== '', fn (Builder $query): Builder => $query->where('title', 'like', '%'.$search.'%'));
 
         $articles = (clone $base)

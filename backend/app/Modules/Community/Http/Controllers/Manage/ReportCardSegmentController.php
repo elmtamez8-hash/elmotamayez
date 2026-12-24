@@ -41,10 +41,19 @@ class ReportCardSegmentController extends Controller
         abort_if($workspaceId === null, 403);
 
         $students = app(AssistantScopeDirectory::class)->scopedStudentIdsFor($this->currentUser($request), $workspaceId);
+        $courses = app(AssistantScopeDirectory::class)->scopedCourseIdsFor($this->currentUser($request), $workspaceId);
 
         $segments = ReportCardSegment::query()
             ->where('workspace_id', $workspaceId)
             ->when($students !== null, fn ($query) => $query->whereIn('student_user_id', $students ?? []))
+            // One segment mixes every course of the academy, so a student who also
+            // studies with a colleague is the owner's to read here.
+            ->when($courses !== null, fn ($query) => $query->whereNotExists(
+                fn ($elsewhere) => $elsewhere->from('enrollments')
+                    ->whereColumn('enrollments.student_user_id', 'report_card_segments.student_user_id')
+                    ->where('enrollments.workspace_id', $workspaceId)
+                    ->whereNotIn('enrollments.course_id', $courses ?? []),
+            ))
             ->when(
                 $request->query('student') !== null,
                 fn ($query) => $query->whereHas(

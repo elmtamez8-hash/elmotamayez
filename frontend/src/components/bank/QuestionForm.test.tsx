@@ -19,6 +19,19 @@ import { describe, expect, it, vi } from "vitest";
 */
 
 const createConcept = vi.fn();
+const create = vi.fn();
+let mockUser: { acts_for_whole_academy?: boolean } = { acts_for_whole_academy: true };
+
+vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
+vi.mock("@/lib/courses", () => ({
+  courses: {
+    tree: () => Promise.resolve({ sections: [{ chapters: [{ lessons: [{ uuid: "l-1", title: "الدرس الأول" }] }] }] }),
+  },
+}));
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  api: { get: () => Promise.resolve({ data: [{ uuid: "c-1", title: "كورس الجبر" }] }) },
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -35,7 +48,7 @@ vi.mock("@/lib/bank", async (importOriginal) => {
     bank: {
       concepts: () => Promise.resolve({ data: [] }),
       createConcept: (name: string) => createConcept(name),
-      create: vi.fn(),
+      create: (payload: unknown) => create(payload),
       update: vi.fn(),
     },
   };
@@ -157,5 +170,26 @@ describe("QuestionForm, read-only", () => {
 
     await waitFor(() => expect(screen.getByRole("button", { name: "احفظ" })).toBeTruthy());
     expect(screen.getByLabelText(/نصّ السؤال/).matches(":disabled")).toBe(false);
+  });
+});
+
+describe("QuestionForm, the course and the lesson", () => {
+  it("asks a teacher in another's academy for a course, and sends it with the lesson", async () => {
+    mockUser = { acts_for_whole_academy: false };
+    create.mockResolvedValue({ data: { uuid: "q-1" } });
+    render(<QuestionForm />);
+
+    const lesson = screen.getByLabelText(/^الدرس/) as HTMLSelectElement;
+    expect(lesson.required).toBe(false);
+    expect((screen.getByLabelText(/^الكورس/) as HTMLSelectElement).required).toBe(true);
+
+    await screen.findByRole("option", { name: "كورس الجبر" });
+    fireEvent.change(screen.getByLabelText(/^الكورس/), { target: { value: "c-1" } });
+    await screen.findByRole("option", { name: "الدرس الأول" });
+    fireEvent.change(lesson, { target: { value: "l-1" } });
+    fireEvent.click(screen.getByRole("button", { name: /حفظ|أضف السؤال|إضافة السؤال/ }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ course_id: "c-1", lesson_id: "l-1" })));
+    mockUser = { acts_for_whole_academy: true };
   });
 });

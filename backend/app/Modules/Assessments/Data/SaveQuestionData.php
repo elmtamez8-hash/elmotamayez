@@ -31,6 +31,7 @@ final class SaveQuestionData extends DataTransferObject
         public readonly string $content,
         public readonly int $points,
         public readonly ?int $lessonId = null,
+        public readonly ?int $courseId = null,
         public readonly ?string $explanation = null,
         public readonly bool $isActive = true,
         public readonly ?array $options = null,
@@ -68,6 +69,7 @@ final class SaveQuestionData extends DataTransferObject
             content: (string) $data['content'],
             points: (int) ($data['points'] ?? 1),
             lessonId: isset($data['lesson_id']) ? (int) $data['lesson_id'] : null,
+            courseId: isset($data['course_id']) ? (int) $data['course_id'] : null,
             explanation: isset($data['explanation']) ? (string) $data['explanation'] : null,
             isActive: (bool) ($data['is_active'] ?? true),
             options: $options,
@@ -83,6 +85,7 @@ final class SaveQuestionData extends DataTransferObject
     {
         return [
             'concept_id' => $this->conceptId,
+            'course_id' => $this->courseId,
             'lesson_id' => $this->lessonId,
             'type' => $this->type,
             'difficulty' => $this->difficulty,
