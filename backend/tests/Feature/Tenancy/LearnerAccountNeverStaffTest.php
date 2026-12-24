@@ -36,9 +36,26 @@ function pendingInvitation(mixed $workspace, string $email, string $role): Invit
 }
 
 describe('InviteMember', function (): void {
-    it('refuses a staff invitation to a student or parent account', function (PlatformRole $role): void {
+    it('answers a stranger\'s learner address exactly as an unknown one', function (PlatformRole $role): void {
         [$workspace, $owner] = $this->createWorkspaceWithOwner();
         User::factory()->create(['email' => 'learner@example.test', 'platform_role' => $role]);
+
+        Sanctum::actingAs($owner);
+
+        // The refusal stands at the acceptance, below — never here, where any
+        // self-registered teacher could read it (2026-12-24).
+        foreach (['learner@example.test', 'nobody@example.test'] as $email) {
+            $this->postJson("/api/v1/workspaces/{$workspace->uuid}/invitations", [
+                'email' => $email,
+                'role' => Roles::ASSISTANT_TEACHER,
+            ])->assertCreated()->assertJsonStructure(['token']);
+        }
+    })->with([PlatformRole::Student, PlatformRole::Parent]);
+
+    it('refuses a staff invitation to a learner who is already a member here', function (PlatformRole $role): void {
+        [$workspace, $owner] = $this->createWorkspaceWithOwner();
+        $learner = User::factory()->create(['email' => 'learner@example.test', 'platform_role' => $role]);
+        $workspace->members()->attach($learner->getKey(), ['role' => Roles::STUDENT, 'joined_at' => now()]);
 
         Sanctum::actingAs($owner);
 

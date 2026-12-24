@@ -69,7 +69,7 @@ export default function MembersPage() {
   const [inviting, setInviting] = useState(false);
   const [error, setError] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
-  const [invite, setInvite] = useState<{ email: string; link: string } | null>(
+  const [invite, setInvite] = useState<{ email: string; role: string; link: string } | null>(
     null,
   );
   const [copied, setCopied] = useState(false);
@@ -130,6 +130,7 @@ export default function MembersPage() {
 
       // No mail is sent yet — hand the inviter the link to pass on themselves.
       setInvite({
+        role,
         email,
         link: `${window.location.origin}/invitations/${token}`,
       });
@@ -341,6 +342,12 @@ export default function MembersPage() {
                 أرسل له هذا الرابط — تنتهي صلاحيته بعد سبعة أيام ولا يعمل إلا
                 لهذا البريد.
               </p>
+              {invite.role !== "student" && (
+                <p className="text-sm text-ink-muted">
+                  إن كان هذا البريد لحساب طالب أو وليّ أمر فلن تُقبَل الدعوة، ويلزمه
+                  حساب ببريد آخر.
+                </p>
+              )}
             </div>
             <button
               type="button"
