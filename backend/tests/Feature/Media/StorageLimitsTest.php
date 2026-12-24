@@ -119,20 +119,22 @@ it('stops a person who reached the day\'s chat uploads, until the next day', fun
     expect(MediaAsset::query()->where('owner_type', Conversation::class)->count())->toBe(2);
 });
 
-it('sweeps a file nothing uses after a day, and leaves the one in use and the new one', function (): void {
-    $this->travelTo('2027-01-10 12:00:00');
-    $old = ['created_at' => now()->subDays(2)];
+it('sweeps what nothing uses — a chat file after a day, a product file thirty days after it was replaced', function (): void {
+    $this->travelTo('2027-03-10 12:00:00');
+    $old = ['created_at' => now()->subDays(2), 'updated_at' => now()->subDays(2)];
+    $month = ['created_at' => now()->subDays(40), 'updated_at' => now()->subDays(31)];
+    $justReplaced = storedFile($this, ['owner_type' => StoreItem::class, ...$month, 'updated_at' => now()->subDays(29)]);
     $unsent = storedFile($this, ['owner_type' => Conversation::class, ...$old]);
-    $replaced = storedFile($this, ['owner_type' => StoreItem::class, ...$old]);
-    $sold = storedFile($this, ['owner_type' => StoreItem::class, ...$old]);
+    $replaced = storedFile($this, ['owner_type' => StoreItem::class, ...$month]);
+    $sold = storedFile($this, ['owner_type' => StoreItem::class, ...$month]);
     StoreItem::factory()->create(['workspace_id' => $this->workspace->getKey(), 'media_asset_id' => $sold->getKey()]);
     $draft = storedFile($this, ['owner_type' => Conversation::class]);
     $lesson = storedFile($this, $old);
-    $before = storedFile($this, ['owner_type' => Conversation::class, 'created_at' => '2026-12-01 00:00:00']);
+    $before = storedFile($this, ['owner_type' => Conversation::class, 'created_at' => '2026-12-01 00:00:00', 'updated_at' => '2026-12-01 00:00:00']);
 
     app()->call([new PruneUnusedUploadsJob, 'handle']);
 
     expect(MediaAsset::query()->pluck('id')->sort()->values()->all())
-        ->toBe([$sold->id, $draft->id, $lesson->id, $before->id])
+        ->toBe([$justReplaced->id, $sold->id, $draft->id, $lesson->id, $before->id])
         ->not->toContain($unsent->id, $replaced->id);
 });

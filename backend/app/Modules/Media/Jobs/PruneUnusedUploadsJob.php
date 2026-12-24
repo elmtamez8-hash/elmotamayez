@@ -17,7 +17,9 @@ use Illuminate\Queue\InteractsWithQueue;
 /**
  * Files uploaded and then never used: a chat picture no message carries, and a
  * product file no product names (buyers are always served the product's current
- * file). A day old, so a draft being written is never touched.
+ * file). A chat picture goes after a day, so a draft being written is never touched.
+ * A product file stays thirty days from the moment it was replaced
+ * (`SaveStoreItem` stamps `updated_at`), so a wrong replacement can be undone.
  */
 class PruneUnusedUploadsJob implements ShouldQueue
 {
@@ -28,11 +30,11 @@ class PruneUnusedUploadsJob implements ShouldQueue
 
     public function handle(DeleteMediaAsset $delete): void
     {
-        foreach ([Conversation::class => 'messages', StoreItem::class => 'store_items'] as $owner => $table) {
+        foreach ([[Conversation::class, 'messages', 1], [StoreItem::class, 'store_items', 30]] as [$owner, $table, $days]) {
             MediaAsset::query()->withoutWorkspaceScope()
                 ->where('owner_type', $owner)
                 ->where('created_at', '>=', self::SINCE)
-                ->where('created_at', '<', now()->subDay())
+                ->where('updated_at', '<', now()->subDays($days))
                 ->whereNotExists(fn ($used) => $used->from($table)->whereColumn("{$table}.media_asset_id", 'media_assets.id'))
                 ->lazyById()
                 ->each(fn (MediaAsset $asset) => $delete->handle($asset));
