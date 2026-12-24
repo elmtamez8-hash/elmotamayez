@@ -372,8 +372,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     {
         $token = $this->currentAccessToken();
 
-        // `Sanctum::actingAs()` holds a mock whose key is `false`: null, never token 0.
-        return $token instanceof PersonalAccessToken && $token->getKey() ? (int) $token->getKey() : null;
+        return $token instanceof PersonalAccessToken ? (int) $token->getKey() : null;
     }
 
     public function isSuperAdmin(): bool

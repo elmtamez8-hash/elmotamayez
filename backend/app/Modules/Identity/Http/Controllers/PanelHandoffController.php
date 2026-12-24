@@ -165,7 +165,8 @@ class PanelHandoffController extends Controller
         $held = Cache::pull(self::PREFIX.$ticket);
         $userId = is_array($held) ? ($held['user'] ?? null) : null;
         $to = is_array($held) && is_string($held['to'] ?? null) ? $held['to'] : null;
-        $token = is_array($held) && is_int($held['token'] ?? null) ? $held['token'] : null;
+        // 0 is `Sanctum::actingAs()`'s mock, which has no row to ask about.
+        $token = is_array($held) && is_int($held['token'] ?? null) && $held['token'] > 0 ? $held['token'] : null;
 
         /*
         | `whereKey(...)->first()` لا `find()`: الثانيةُ تقبلُ مصفوفةً فيتّسعُ
