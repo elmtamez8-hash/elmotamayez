@@ -111,7 +111,7 @@ class ImportQuestionsJob implements ShouldQueue
             ->where('status', ImportStatus::Running->value)
             ->update([
                 'status' => ImportStatus::Failed->value,
-                'failure_reason' => $exception?->getMessage() ?? 'توقّفت المعالجة.',
+                'failure_reason' => $exception instanceof \DomainException ? $exception->getMessage() : 'توقّفت المعالجة. ارفع الملف مرة أخرى.',
                 'finished_at' => now(),
             ]);
     }

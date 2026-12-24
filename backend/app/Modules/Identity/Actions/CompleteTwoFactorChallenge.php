@@ -30,13 +30,7 @@ class CompleteTwoFactorChallenge extends Action
 
     public function handle(string $challenge, ?string $code, ?string $recoveryCode): User
     {
-        $userId = TwoFactorChallenges::userId($challenge);
-
-        if ($userId === null) {
-            throw new DomainException('انتهت مهلة التحقق. سجّل الدخول من جديد.');
-        }
-
-        $user = User::query()->find($userId);
+        $user = TwoFactorChallenges::user($challenge);
 
         if ($user === null || ! $user->hasTwoFactorEnabled()) {
             TwoFactorChallenges::forget($challenge);

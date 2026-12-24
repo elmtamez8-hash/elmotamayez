@@ -176,7 +176,9 @@ class LocalMediaProvider implements MediaProviderInterface
         } catch (Throwable $e) {
             // A provider that is down must degrade uploading, not break every
             // screen that lists a lesson.
-            return AssetStatusReport::failed('تعذّر الوصول إلى مزوّد الفيديو: '.$e->getMessage());
+            report($e);
+
+            return AssetStatusReport::failed('تعذّر الوصول إلى مزوّد الفيديو.');
         }
     }
 

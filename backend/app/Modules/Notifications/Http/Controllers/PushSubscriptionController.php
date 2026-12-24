@@ -40,6 +40,7 @@ class PushSubscriptionController extends Controller
             $data['keys']['p256dh'],
             $data['keys']['auth'],
             $data['user_agent'] ?? $request->userAgent(),
+            $this->currentTokenId($request),
         );
 
         return response()->noContent();

@@ -15,6 +15,7 @@ use App\Modules\Community\Support\TeacherStanding;
 use App\Modules\Community\Support\WriteBanReader;
 use App\Modules\Courses\Models\Lesson;
 use App\Modules\Identity\Support\PlatformRole;
+use App\Modules\Learning\Models\Cohort;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\CohortDirectory;
@@ -209,6 +210,14 @@ class ConversationPolicy
                 && ! $moderatesHere
                 && ! $this->cohorts->isCurrentMember($user, (int) $conversation->cohort_id)) {
                 return Response::deny('انتقلت إلى مجموعة أخرى، وهذا النقاش صار للقراءة فقط.');
+            }
+
+            // The place in the group outlives a lapsed subscription; the writing does not.
+            if ($conversation->cohort_id !== null
+                && ! $moderatesHere
+                && ! $this->enrollments->hasActiveEnrollment($user, (int) Cohort::query()
+                    ->withoutWorkspaceScope()->whereKey($conversation->cohort_id)->value('course_id'))) {
+                return Response::deny('انتهى اشتراكك في هذا الكورس، فالنقاش للقراءة فقط.');
             }
 
             /*

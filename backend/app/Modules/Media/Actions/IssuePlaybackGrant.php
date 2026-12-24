@@ -183,8 +183,8 @@ class IssuePlaybackGrant extends Action
             // ⛔ The administrative arm is a staff branch, so a confined
             // assistant runs it for their own courses only — or the lesson page
             // (which asks the scope) refuses what this video still serves.
-            return $this->sessionContent
-                ->mayOpenSessionContent($viewer, (int) $lesson->class_session_id)
+            return ($lesson->isVisibleChain() && $this->sessionContent
+                ->mayOpenSessionContent($viewer, (int) $lesson->class_session_id))
                 || ($this->managesSessionsOf($viewer, (int) $lesson->workspace_id) && $this->inAssistantScope($viewer, $lesson));
         }
 
@@ -374,7 +374,7 @@ class IssuePlaybackGrant extends Action
                 );
                 $mayManageSessions[(int) $lesson->workspace_id] ??= $this->managesSessionsOf($viewer, (int) $lesson->workspace_id);
 
-                $allowed[$lessonId] = isset($openSessionIds[(int) $lesson->class_session_id])
+                $allowed[$lessonId] = (isset($visibleIds[$lessonId]) && isset($openSessionIds[(int) $lesson->class_session_id]))
                     || ($mayManageSessions[(int) $lesson->workspace_id] && $this->inAssistantScope($viewer, $lesson));
             } elseif (isset($workspaceIds[$lesson->workspace_id]) && $this->inAssistantScope($viewer, $lesson)) {
                 // The author, who may watch their own unfinished work.

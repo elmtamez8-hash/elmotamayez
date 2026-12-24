@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Modules\Media\Jobs;
 
+use App\Modules\Community\Models\Conversation;
 use App\Modules\Media\Actions\CompleteMediaUpload;
 use App\Modules\Media\Enums\MediaAssetStatus;
 use App\Modules\Media\Models\MediaAsset;
+use App\Modules\Media\Support\MediaLimits;
 use App\Modules\Tenancy\Models\Workspace;
 use App\Modules\Tenancy\Support\PlatformSettings;
 use App\Shared\Support\WorkspaceContext;
@@ -108,7 +110,10 @@ class ReconcileAssetStatus implements ShouldQueue
                         // the same worker picks up next.
                         app(WorkspaceContext::class)->forWorkspace(
                             $workspace,
-                            fn () => $complete->handle($asset),
+                            // A chat file keeps the chat's own list of kinds, never the lesson's.
+                            fn () => $complete->handle($asset, $asset->owner_type === Conversation::class
+                                ? MediaLimits::chatAllowedMimeTypes($asset->kind)
+                                : null),
                         );
                     } catch (Throwable $e) {
                         report($e);

@@ -50,7 +50,8 @@ Route::middleware('throttle:public')->group(function (): void {
     | being absent from the request so nobody can assert the size of an incident
     | into our own record of it ({@see ReportBreachRequest}).
     */
-    Route::post('/privacy/breach-reports', [BreachReportController::class, 'store']);
+    Route::post('/privacy/breach-reports', [BreachReportController::class, 'store'])
+        ->middleware('throttle:breach-report');
 });
 
 Route::middleware('auth:sanctum')->group(function (): void {
@@ -124,8 +125,10 @@ Route::middleware('auth:sanctum')->group(function (): void {
     */
     Route::prefix('manage/compliance')->group(function (): void {
         Route::get('/requests', [ComplianceRequestController::class, 'index']);
-        Route::post('/requests/{dataRequest}/execute', [ComplianceRequestController::class, 'execute']);
-        Route::post('/requests/{dataRequest}/refuse', [ComplianceRequestController::class, 'refuse']);
+        Route::post('/requests/{dataRequest}/execute', [ComplianceRequestController::class, 'execute'])
+            ->middleware('2fa.required');
+        Route::post('/requests/{dataRequest}/refuse', [ComplianceRequestController::class, 'refuse'])
+            ->middleware('2fa.required');
 
         /*
         | A teacher's exit, finalised (FR-032 · SC-013).
@@ -137,7 +140,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
         | complete button would be signing off on their own settlement.
         */
         Route::get('/offboardings', [OffboardingController::class, 'index']);
-        Route::post('/offboardings/{teacherOffboarding}/execute', [OffboardingController::class, 'execute']);
+        Route::post('/offboardings/{teacherOffboarding}/execute', [OffboardingController::class, 'execute'])
+            ->middleware('2fa.required');
 
         /*
         | The breach queue (FR-040 · SC-020).
@@ -154,10 +158,12 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::patch('/breach-reports/{breachReport}', [BreachController::class, 'update'])
             ->middleware('2fa.required');
 
-        Route::post('/holds', [ComplianceRequestController::class, 'hold']);
+        Route::post('/holds', [ComplianceRequestController::class, 'hold'])
+            ->middleware('2fa.required');
         // A release, not a destruction — the row is the record that an erasure was
         // suspended. See `LegalHoldPolicy::delete()`.
-        Route::delete('/holds/{legalHold}', [ComplianceRequestController::class, 'release']);
+        Route::delete('/holds/{legalHold}', [ComplianceRequestController::class, 'release'])
+            ->middleware('2fa.required');
     });
 });
 

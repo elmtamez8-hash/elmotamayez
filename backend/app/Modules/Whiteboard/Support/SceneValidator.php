@@ -40,6 +40,8 @@ final class SceneValidator
 
     private const REFUSED_TYPES = ['embeddable', 'iframe'];
 
+    private const MAX_MEASURE = 100_000;
+
     private const FILE_MIMES = ['image/png', 'image/jpeg'];
 
     /** @param  array<mixed>  $node */
@@ -193,6 +195,15 @@ final class SceneValidator
         foreach ($elements as $element) {
             if (! is_array($element) || ! is_string($element['type'] ?? null) || in_array($element['type'], self::REFUSED_TYPES, true)) {
                 throw new WhiteboardRefusal('bad_element');
+            }
+
+            // Every colleague's tab draws this shape, and a height of a billion never finishes.
+            foreach (['x', 'y', 'width', 'height', 'strokeWidth', 'fontSize'] as $measure) {
+                $value = $element[$measure] ?? 0;
+
+                if ((! is_int($value) && ! is_float($value)) || abs($value) > self::MAX_MEASURE) {
+                    throw new WhiteboardRefusal('bad_element');
+                }
             }
 
             $link = $element['link'] ?? null;

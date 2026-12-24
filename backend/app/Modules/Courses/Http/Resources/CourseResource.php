@@ -9,6 +9,7 @@ use App\Modules\Courses\Models\Lesson;
 use App\Modules\Courses\Support\MarkdownRenderer;
 use App\Modules\Courses\Support\TrialLessonRule;
 use App\Modules\Learning\Http\Resources\CohortResource;
+use App\Modules\Tenancy\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Str;
@@ -143,6 +144,9 @@ class CourseResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
+        // A video still waiting for review, or refused, is between its author and the platform.
+        $edits = $request->user()?->can(Permissions::COURSES_UPDATE) ?? false;
+
         return [
             'uuid' => $this->uuid,
             'title' => $this->title,
@@ -238,8 +242,8 @@ class CourseResource extends JsonResource
             | told it exists. Two resources, two audiences — and this one is not
             | walked by `PublicFieldAllowlist`.
             */
-            'promo_video_id' => $this->promo_video_id,
-            'promo_video_status' => $this->promo_video_status,
+            'promo_video_id' => $edits || $this->resource->hasApprovedPromoVideo() ? $this->promo_video_id : null,
+            'promo_video_status' => $edits ? $this->promo_video_status : null,
             'is_free' => $this->isFree(),
             'is_free_enrollment' => (bool) $this->is_free_enrollment,
             'language' => $this->language,

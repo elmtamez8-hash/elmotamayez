@@ -6,6 +6,7 @@ namespace App\Modules\Identity\Listeners;
 
 use App\Models\User;
 use App\Modules\Compliance\Events\TeacherOffboardingCompleted;
+use App\Modules\Identity\Actions\TerminateAuthSession;
 use App\Modules\Identity\Models\AuthSession;
 use App\Modules\Identity\Support\SessionEndReason;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -25,6 +26,8 @@ use Laravel\Sanctum\PersonalAccessToken;
  */
 class RevokeTeacherSessions
 {
+    public function __construct(private readonly TerminateAuthSession $terminate) {}
+
     public function handle(TeacherOffboardingCompleted $event): void
     {
         $teacherId = (int) $event->offboarding->teacher_user_id;
@@ -44,11 +47,8 @@ class RevokeTeacherSessions
         AuthSession::query()
             ->where('user_id', $teacherId)
             ->whereNull('ended_at')
-            ->update([
-                'status' => AuthSession::STATUS_ENDED,
-                'ended_at' => now(),
-                'ended_reason' => SessionEndReason::Offboarding->value,
-                'updated_at' => now(),
-            ]);
+            ->get()
+            // One by one: a panel session has no token, and only this Action destroys it.
+            ->each(fn (AuthSession $session) => $this->terminate->handle($session, SessionEndReason::Offboarding));
     }
 }

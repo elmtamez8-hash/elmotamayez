@@ -112,7 +112,8 @@ Route::middleware(['auth:sanctum', 'throttle:billing'])->group(function (): void
     // ran, and this is the surface where a total is invertible back to a
     // teacher's approved settlement rate.
     Route::get('/billing/packages', [CreditPurchaseController::class, 'index']);
-    Route::post('/billing/purchases', [CreditPurchaseController::class, 'store']);
+    Route::post('/billing/purchases', [CreditPurchaseController::class, 'store'])
+        ->middleware('throttle:coupon');
 
     /*
     | The picker's two sources (031 · FR-012 · FR-018) — «who may I pay for» and

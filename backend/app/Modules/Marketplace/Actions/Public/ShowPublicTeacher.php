@@ -10,6 +10,7 @@ use App\Modules\Marketplace\Models\Review;
 use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Shared\Actions\Action;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -44,10 +45,7 @@ class ShowPublicTeacher extends Action
                 'gradeLevels',
                 'availabilitySlots',
             ])
-            ->where(function ($query) use ($key): void {
-                $query->where('teacher_profiles.slug', $key)
-                    ->orWhere('teacher_profiles.uuid', $key);
-            })
+            ->where('teacher_profiles.'.(Str::isUuid($key) ? 'uuid' : 'slug'), $key)
             ->first();
 
         if ($teacher === null) {

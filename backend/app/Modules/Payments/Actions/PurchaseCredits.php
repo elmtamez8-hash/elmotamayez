@@ -102,56 +102,60 @@ class PurchaseCredits extends Action
 
         $balance = $this->accounts->balanceFor($student, $course, CreditSessionType::forSession($package->session_type));
 
-        /*
-        | The unredeemed ceiling (FR-021ي · Q-11).
-        |
-        | The platform holds this money until the sessions are delivered, and
-        | getting money back from a teacher who stopped delivering is a human
-        | negotiation (Q-11) rather than a transaction. So the worst case is
-        | capped by a number instead of by intent: a student may hold this many
-        | undelivered sessions on one course and no more.
-        |
-        | Measured on `remaining_credits`, not on lifetime purchases — credits
-        | already consumed are sessions already delivered and are nobody's
-        | exposure.
-        |
-        | ⚠️ AND ON PENDING PURCHASES BESIDE IT, which the first version missed.
-        | Nothing mints until approval (FR-018), so `remaining_credits` is still
-        | zero while an order awaits its receipt: a student at zero with a
-        | ceiling of 6 could post two purchases of 6 back to back, pass both —
-        | each measured against an untouched balance — and end up holding 12 when
-        | the payments were approved days apart. The mint path has no ceiling
-        | check either, by design: refusing there would take the money and refuse
-        | the credits. So the count has to include what is already promised.
-        */
-        $ceiling = $this->settings->maxUnredeemedCredits();
-        // One ceiling for the course, whatever the types on it (spec 044).
-        $rows = $this->accounts->creditsFor($student, (int) $course->getKey())->rows;
-        $held = (int) $rows->sum(fn (CreditBalance $row): int => max(0, $row->remaining_credits)) + $this->pendingCreditsOn($rows->modelKeys());
-
-        if ($held + $package->credits > $ceiling) {
+        $assertRoom = function () use ($student, $course, $package, $grantedBy): void {
             /*
-            | ⚠️ «لديك» IS WRONG FOR EVERY PROXY, AND A PROXY IS NOW THE ORDINARY
-            | CASE. A guardian topping up their child reads a refusal about a
-            | balance that is not theirs — and the number is the one fact they
-            | need in order to pick a smaller package, so a sentence that
-            | misattributes it sends them looking at their own account. The
-            | student is NAMED rather than called «الطالب»: a guardian with two
-            | children cannot act on a refusal that does not say which one.
+            | The unredeemed ceiling (FR-021ي · Q-11).
+            |
+            | The platform holds this money until the sessions are delivered, and
+            | getting money back from a teacher who stopped delivering is a human
+            | negotiation (Q-11) rather than a transaction. So the worst case is
+            | capped by a number instead of by intent: a student may hold this many
+            | undelivered sessions on one course and no more.
+            |
+            | Measured on `remaining_credits`, not on lifetime purchases — credits
+            | already consumed are sessions already delivered and are nobody's
+            | exposure.
+            |
+            | ⚠️ AND ON PENDING PURCHASES BESIDE IT, which the first version missed.
+            | Nothing mints until approval (FR-018), so `remaining_credits` is still
+            | zero while an order awaits its receipt: a student at zero with a
+            | ceiling of 6 could post two purchases of 6 back to back, pass both —
+            | each measured against an untouched balance — and end up holding 12 when
+            | the payments were approved days apart. The mint path has no ceiling
+            | check either, by design: refusing there would take the money and refuse
+            | the credits. So the count has to include what is already promised.
             */
-            throw new DomainException($grantedBy === null
-                ? sprintf(
-                    'الحد الأقصى للأرصدة غير المستهلَكة على هذا الكورس %d، ولديك %d (بما في ذلك طلبات لم تُعتمَد بعد). اشترِ حزمة أصغر أو استهلك ما لديك أولاً.',
-                    $ceiling,
-                    $held,
-                )
-                : sprintf(
-                    'الحد الأقصى للأرصدة غير المستهلَكة على هذا الكورس %d، ولدى %s %d (بما في ذلك طلبات لم تُعتمَد بعد). اشترِ حزمة أصغر أو انتظر استهلاك ما لديه أولاً.',
-                    $ceiling,
-                    $student->name,
-                    $held,
-                ));
-        }
+            $ceiling = $this->settings->maxUnredeemedCredits();
+            // One ceiling for the course, whatever the types on it (spec 044).
+            $rows = $this->accounts->creditsFor($student, (int) $course->getKey())->rows;
+            $held = (int) $rows->sum(fn (CreditBalance $row): int => max(0, $row->remaining_credits)) + $this->pendingCreditsOn($rows->modelKeys());
+
+            if ($held + $package->credits > $ceiling) {
+                /*
+                | ⚠️ «لديك» IS WRONG FOR EVERY PROXY, AND A PROXY IS NOW THE ORDINARY
+                | CASE. A guardian topping up their child reads a refusal about a
+                | balance that is not theirs — and the number is the one fact they
+                | need in order to pick a smaller package, so a sentence that
+                | misattributes it sends them looking at their own account. The
+                | student is NAMED rather than called «الطالب»: a guardian with two
+                | children cannot act on a refusal that does not say which one.
+                */
+                throw new DomainException($grantedBy === null
+                    ? sprintf(
+                        'الحد الأقصى للأرصدة غير المستهلَكة على هذا الكورس %d، ولديك %d (بما في ذلك طلبات لم تُعتمَد بعد). اشترِ حزمة أصغر أو استهلك ما لديك أولاً.',
+                        $ceiling,
+                        $held,
+                    )
+                    : sprintf(
+                        'الحد الأقصى للأرصدة غير المستهلَكة على هذا الكورس %d، ولدى %s %d (بما في ذلك طلبات لم تُعتمَد بعد). اشترِ حزمة أصغر أو انتظر استهلاك ما لديه أولاً.',
+                        $ceiling,
+                        $student->name,
+                        $held,
+                    ));
+            }
+        };
+
+        $assertRoom();
 
         $price = $this->pricing->price($package, (int) $course->getKey(), now());
 
@@ -183,7 +187,11 @@ class PurchaseCredits extends Action
             (string) $package->uuid,
         );
 
-        return DB::transaction(function () use ($student, $course, $package, $balance, $price, $discount, $grantedBy): CreditPurchase {
+        return DB::transaction(function () use ($student, $course, $package, $balance, $price, $discount, $grantedBy, $assertRoom): CreditPurchase {
+            // Asked again under a lock, so purchases sent together cannot all pass it.
+            CreditBalance::query()->withoutWorkspaceScope()->whereKey($balance->getKey())->lockForUpdate()->first(['id']);
+            $assertRoom();
+
             $order = Order::create([
                 'workspace_id' => $course->workspace_id,
                 'user_id' => $student->getKey(),

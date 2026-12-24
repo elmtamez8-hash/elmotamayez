@@ -86,7 +86,8 @@ class SaveAccountPhoto extends Action
                 // ⚠️ والامتدادُ `jpg` دائماً لا `$file->extension()`: ما يُخزَّنُ
                 // بعدَ سطرٍ من هنا JPEG مهما وصلَ، واسمٌ ينتهي بـ`.png` فوقَ
                 // بايتاتِ JPEG هو النوعُ الذي يخمّنُه كلُّ خادمٍ ثابتٍ من الاسم.
-                $user->uuid.'-'.Str::random(8).'.jpg',
+                // Random alone: the name is in a public address, and the account's id is not.
+                Str::random(40).'.jpg',
                 'public',
             );
 

@@ -35,6 +35,7 @@ class JoinEnforcer
     public function __construct(
         private readonly RoomRevocation $revocation,
         private readonly BroadcastProviderResolver $providers,
+        private readonly RoomMediaRights $media,
     ) {}
 
     /** @return bool whether the participant was removed */
@@ -52,6 +53,8 @@ class JoinEnforcer
         }
 
         if ($this->admits($session, $user)) {
+            $this->restateMute($session, $user);
+
             return false;
         }
 
@@ -66,6 +69,26 @@ class JoinEnforcer
         }
 
         return true;
+    }
+
+    /**
+     * A ticket minted before the teacher muted somebody still carries the microphone,
+     * so coming back in with it is answered with the rights as they are now. Hosts are
+     * not in the list this reads.
+     */
+    private function restateMute(ClassSession $session, User $user): void
+    {
+        $rights = $this->media->forStudentsOf($session)[(string) $user->uuid] ?? null;
+
+        if ($rights === null || $rights->microphone) {
+            return;
+        }
+
+        try {
+            $this->providers->for($session)->applyPublishRights($session, [(string) $user->uuid => $rights]);
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     /** The shared admission rule, asked under the session's own workspace team. */

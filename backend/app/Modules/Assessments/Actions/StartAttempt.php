@@ -158,23 +158,20 @@ class StartAttempt extends Action
         | «لمن هذا العنصرُ ومتى يظهر»: اختبارٌ مقصورٌ على مجموعةٍ أو مربوطٌ
         | بحصّةٍ لم تُعقَدْ لا يحملُ حصّةً لِيَحمِلَها هذا العمود.
         */
-        $lesson = Lesson::query()
+        $placements = Lesson::query()
             // الطالبُ سياقُه فارغٌ أو مساحةٌ أخرى، والنطاقُ يُرجِعُ صفراً له.
             ->withoutWorkspaceScope()
             ->referencing(LessonType::Exam->value, (int) $exam->getKey())
-            ->first();
-
-        if ($lesson === null) {
-            return;
-        }
+            ->get();
 
         /*
         | ٠٣٥ · FR-008 — محتوى الحصّةِ أوّلاً، بترتيبِ `LessonGate::for()` نفسِه:
         | بابانِ يسألانِ السؤالَينِ بترتيبَينِ مختلفَينِ جوابانِ مختلفانِ لحالةٍ
         | واحدة.
         */
-        if ($lesson->class_session_id !== null
-            && ! app(SessionContentAccess::class)->mayOpenSessionContent($student, (int) $lesson->class_session_id)) {
+        $sessionIds = array_values(array_map(intval(...), $placements->pluck('class_session_id')->filter()->unique()->all()));
+
+        if ($sessionIds !== [] && app(SessionContentAccess::class)->openableSessionIds($student, $sessionIds) === []) {
             throw new DomainException('محتوى هذه الحصة مقفول — افتحه بخصم حصة من رصيدك.');
         }
 
@@ -187,7 +184,7 @@ class StartAttempt extends Action
         | لمجموعةٍ أخرى» تُخبِرُه بوجودِ ورقةٍ ما كانَ ليعرفَها، و«افتحه بخصمِ
         | حصّة» تعليمةٌ تدلُّه على بابٍ سيُرفَضُ عندَه.
         */
-        if (LessonAudience::hiddenFor($student, $lesson) !== null) {
+        if (LessonAudience::hidesAny($student, $placements)) {
             throw new DomainException('هذا الاختبار غير متاح حالياً.');
         }
     }

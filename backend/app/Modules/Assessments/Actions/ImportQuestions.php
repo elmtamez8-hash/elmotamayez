@@ -119,10 +119,17 @@ class ImportQuestions extends Action
                 $outcome = $this->importRow($import, $header, $row, $concepts, $seen);
             } catch (Throwable $exception) {
                 $failed++;
+                $ours = $exception instanceof DomainException;
+
+                // A database error carries the query and the server's address.
+                if (! $ours) {
+                    report($exception);
+                }
+
                 if (count($report) < self::MAX_REPORT) {
                     $report[] = [
                         'line' => $line,
-                        'reason' => $exception->getMessage(),
+                        'reason' => $ours ? $exception->getMessage() : 'تعذّر حفظ هذا الصف. راجع القيم المكتوبة فيه.',
                         'content' => $this->preview($header, $row),
                     ];
                 }

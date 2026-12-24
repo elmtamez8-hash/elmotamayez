@@ -65,7 +65,7 @@ class SavePushSubscription extends Action
         ];
     }
 
-    public function handle(User $user, string $endpoint, string $p256dh, string $auth, ?string $userAgent): void
+    public function handle(User $user, string $endpoint, string $p256dh, string $auth, ?string $userAgent, ?int $tokenId = null): void
     {
         $now = now();
 
@@ -73,6 +73,7 @@ class SavePushSubscription extends Action
             [[
                 'uuid' => (string) Str::orderedUuid(),
                 'user_id' => $user->getKey(),
+                'token_id' => $tokenId,
                 'endpoint' => $endpoint,
                 'endpoint_hash' => PushSubscription::hashOf($endpoint),
                 'p256dh' => $p256dh,
@@ -88,7 +89,7 @@ class SavePushSubscription extends Action
             // the uuid would break anything that ever referenced it, and rewriting
             // `created_at` would make a two-year-old subscription permanently
             // invisible to the retention sweep.
-            ['endpoint', 'p256dh', 'auth', 'user_agent', 'updated_at'],
+            ['token_id', 'endpoint', 'p256dh', 'auth', 'user_agent', 'updated_at'],
         );
 
         // Every delivery goes to each device in turn, so the ones not seen longest leave.

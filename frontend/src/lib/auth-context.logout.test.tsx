@@ -19,6 +19,7 @@ vi.mock("@/lib/api", () => ({
 }));
 
 vi.mock("@/lib/push", () => ({
+  renewPush: () => Promise.resolve(),
   unsubscribeFromPush: () => (calls.push("unsubscribe"), Promise.reject(new Error("offline"))),
   currentSubscription: () => Promise.resolve({ unsubscribe }),
 }));

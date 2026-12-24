@@ -121,7 +121,9 @@ class GenerateSessionsFromAvailability extends Action
         | which is what «generate from the 1st to the 30th» means to the person
         | pressing it.
         */
-        $first = $from->toDateString();
+        // A past day opens nothing, and a start in the year 1 is a walk of 700,000 days.
+        // Yesterday, because a slot keeps its own time zone.
+        $first = max($from->toDateString(), now()->subDay()->toDateString());
         $last = $to->toDateString();
 
         foreach ($slots as $slot) {

@@ -87,7 +87,10 @@ final class TwoFactorCodes
         $cacheKey = 'filament.app_authentication_codes.'.md5($secret);
 
         $verify = function () use ($cacheKey, $secret, $code): bool {
-            $timestamp = $this->google2FA->verifyKeyNewer($secret, $code, Cache::get($cacheKey), self::WINDOW);
+            // Never null: without a last step the library answers `true`, and a code from a
+            // phone running fast was then remembered as an older step and accepted again.
+            $last = Cache::get($cacheKey) ?? $this->google2FA->getTimestamp() - self::WINDOW - 1;
+            $timestamp = $this->google2FA->verifyKeyNewer($secret, $code, $last, self::WINDOW);
 
             if ($timestamp === false) {
                 return false;

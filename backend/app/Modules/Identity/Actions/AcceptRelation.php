@@ -7,6 +7,7 @@ namespace App\Modules\Identity\Actions;
 use App\Models\User;
 use App\Modules\Identity\Models\ParentStudentRelation;
 use App\Modules\Identity\Support\RelationStatus;
+use App\Modules\Identity\Support\RelationType;
 use App\Modules\Notifications\Actions\DispatchNotification;
 use App\Modules\Notifications\Data\NotificationRequest;
 use App\Modules\Notifications\Support\NotificationType;
@@ -69,6 +70,12 @@ class AcceptRelation extends Action
         | returns an empty string, so a test written around a lock passes locally
         | and proves nothing about the MySQL this ships to.
         */
+        $student = $relation->student;
+
+        if ($relation->relationType() === RelationType::Parent && $student !== null && ParentStudentRelation::hasActiveParent($student)) {
+            throw new DomainException('لهذا الطالب وليّ أمر مسجَّل. يمكن إضافة وصيّ بدلاً من ذلك.');
+        }
+
         $claimed = ParentStudentRelation::query()
             ->whereKey($relation->getKey())
             ->where('status', RelationStatus::Pending->value)

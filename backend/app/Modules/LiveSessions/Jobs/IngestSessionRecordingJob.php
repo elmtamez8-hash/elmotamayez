@@ -237,11 +237,11 @@ class IngestSessionRecordingJob implements ShouldQueue
 
                 $this->giveUpOrRetry($session, $settings, $notify, $e->getMessage(), permanent: true);
             } catch (Throwable $e) {
-                // The reason is carried into the notification, and logged: a
-                // silent retry loop tells nobody why the fifth attempt failed.
+                // Logged: a silent retry loop tells nobody why the fifth attempt failed.
                 report($e);
 
-                $this->giveUpOrRetry($session, $settings, $notify, $e->getMessage());
+                // Its own text can hold the recording's signed address.
+                $this->giveUpOrRetry($session, $settings, $notify, 'تعذّر الوصول إلى التسجيل.');
             }
         });
     }

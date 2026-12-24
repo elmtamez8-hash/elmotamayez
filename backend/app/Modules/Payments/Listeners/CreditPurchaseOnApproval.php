@@ -43,6 +43,11 @@ class CreditPurchaseOnApproval implements ShouldQueueAfterCommit
             return;
         }
 
+        // Taken back while this waited in the queue.
+        if ($order->wasWithdrawn()) {
+            return;
+        }
+
         $this->record->handle($order);
     }
 }

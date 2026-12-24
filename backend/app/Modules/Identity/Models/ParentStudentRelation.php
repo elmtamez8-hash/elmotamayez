@@ -212,6 +212,16 @@ class ParentStudentRelation extends BaseModel
         return $query->where('student_user_id', $student->getKey());
     }
 
+    /** Whether a parent this student ACCEPTED is already linked. */
+    public static function hasActiveParent(User $student): bool
+    {
+        return self::query()
+            ->forStudent($student)
+            ->where('relation_type', RelationType::Parent->value)
+            ->where('status', RelationStatus::Active->value)
+            ->exists();
+    }
+
     /**
      * Does this student already have a PARENT link that is live (pending or
      * active)? «One parent per student» (FR-019) — ONE spelling, read by

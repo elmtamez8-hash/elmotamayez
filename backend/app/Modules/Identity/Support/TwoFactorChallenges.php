@@ -36,12 +36,13 @@ final class TwoFactorChallenges
     {
         $challenge = (string) Str::orderedUuid();
 
-        Cache::put(self::PREFIX.$challenge, $user->getKey(), now()->addMinutes(self::TTL_MINUTES));
+        Cache::put(self::PREFIX.$challenge, [$user->getKey(), self::passwordMark($user)], now()->addMinutes(self::TTL_MINUTES));
 
         return $challenge;
     }
 
-    public static function userId(string $challenge): ?int
+    /** The account this challenge still signs in: none once its password has changed. */
+    public static function user(string $challenge): ?User
     {
         // The guard is here and not only in the form request: the rate limiter asks
         // this before validation runs.
@@ -49,9 +50,20 @@ final class TwoFactorChallenges
             return null;
         }
 
-        $id = Cache::get(self::PREFIX.$challenge);
+        $stored = Cache::get(self::PREFIX.$challenge);
 
-        return $id === null ? null : (int) $id;
+        if (! is_array($stored)) {
+            return null;
+        }
+
+        $user = User::query()->whereKey((int) $stored[0])->first();
+
+        return $user !== null && hash_equals((string) $stored[1], self::passwordMark($user)) ? $user : null;
+    }
+
+    private static function passwordMark(User $user): string
+    {
+        return hash('sha256', (string) $user->password);
     }
 
     /**

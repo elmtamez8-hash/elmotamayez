@@ -378,7 +378,7 @@ it('burns the challenge after five wrong answers', function (): void {
         expect(fn () => $action->handle($challenge, $code, $recovery))->toThrow(DomainException::class);
     }
 
-    expect(TwoFactorChallenges::userId($challenge))->toBeNull();
+    expect(TwoFactorChallenges::user($challenge)?->getKey())->toBeNull();
 
     // The right code no longer opens anything: the challenge is gone.
     expect(fn () => $action->handle($challenge, currentCode($user), null))
@@ -502,8 +502,8 @@ it('never reads the failure counter as somebody\'s challenge', function (): void
         TwoFactorChallenges::recordFailure($challenge);
     }
 
-    expect(TwoFactorChallenges::userId($challenge.':failures'))->toBeNull()
-        ->and(TwoFactorChallenges::userId($challenge))->toBe($victim->getKey());
+    expect(TwoFactorChallenges::user($challenge.':failures')?->getKey())->toBeNull()
+        ->and(TwoFactorChallenges::user($challenge)?->getKey())->toBe($victim->getKey());
 
     // The victim's own valid code, so nothing but the challenge can refuse it.
     $this->postJson('/api/v1/auth/2fa/challenge', [
