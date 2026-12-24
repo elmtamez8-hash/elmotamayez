@@ -586,7 +586,6 @@ export default function ManageSessionsPage() {
             type="datetime-local"
             value={oneOff.startsAt}
             onChange={(startsAt) => setOneOff({ ...oneOff, startsAt })}
-            hint={oneOff.cohortUuid === "" ? undefined : SHORT_NOTICE_HINT}
             error={oneOffErrors.starts_at}
           />
           <NumberField
@@ -640,6 +639,7 @@ export default function ManageSessionsPage() {
                 required
               />
             )}
+            <p className="mt-3 text-xs text-ink-muted">{SHORT_NOTICE_HINT}</p>
           </div>
         )}
 

@@ -442,7 +442,6 @@ export default function ManageCohortPage({
                 type="datetime-local"
                 value={oneOff.startsAt}
                 onChange={(startsAt) => setOneOff({ ...oneOff, startsAt })}
-                hint={SHORT_NOTICE_HINT}
               />
               <NumberField
                 id="one-off-duration"
@@ -452,6 +451,7 @@ export default function ManageCohortPage({
                 onChange={(duration) => setOneOff({ ...oneOff, duration })}
               />
             </div>
+            <p className="mt-3 text-xs text-ink-muted">{SHORT_NOTICE_HINT}</p>
             <div className="mt-4">
               <Button
                 variant="secondary"

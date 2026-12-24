@@ -62,6 +62,11 @@ class ReviewHeldUnits extends Page implements AwaitsDecision, HasTable
         return self::getNavigationLabel();
     }
 
+    public function getSubheading(): string
+    {
+        return 'مقاعد مشتركين في حصص قصيرة، أو تجاوز فيها الطالب العدد المعتاد خلال 30 يوماً. حضر الطالب الحصة ولا يتأثر بقرارك؛ المنتظر هو أجر المدرّس وحده.';
+    }
+
     /** @return Builder<TeachingUnit> */
     private static function held(): Builder
     {
@@ -188,6 +193,9 @@ class ReviewHeldUnits extends Page implements AwaitsDecision, HasTable
 
             return;
         }
+
+        // The menu's number is drawn by another component.
+        $this->dispatch('refresh-sidebar');
 
         Notification::make()->success()->title($accepted ? 'اعتُمد الأجر' : 'لم يُحتسب الأجر')->send();
     }
