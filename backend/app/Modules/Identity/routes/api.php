@@ -132,7 +132,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     // Own devices only. A teacher never reads these, enrolment or not.
     Route::get('/auth/sessions', [SessionController::class, 'index']);
     Route::delete('/auth/sessions/{uuid}', [SessionController::class, 'destroy']);
-    Route::post('/auth/email/verification-notification', [AuthController::class, 'sendVerificationEmail']);
+    Route::post('/auth/email/verification-notification', [AuthController::class, 'sendVerificationEmail'])
+        ->middleware('throttle:verification-mail');
     // Same path as the mailed GET, so the link's own signature covers it.
     Route::post('/auth/email/verify/{id}/{hash}', [AuthController::class, 'confirmEmail'])
         ->middleware('throttle:public');

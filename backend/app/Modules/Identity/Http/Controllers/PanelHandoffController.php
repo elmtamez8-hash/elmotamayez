@@ -165,7 +165,8 @@ class PanelHandoffController extends Controller
         $held = Cache::pull(self::PREFIX.$ticket);
         $userId = is_array($held) ? ($held['user'] ?? null) : null;
         $to = is_array($held) && is_string($held['to'] ?? null) ? $held['to'] : null;
-        $token = is_array($held) && is_int($held['token'] ?? null) ? $held['token'] : null;
+        // 0 is `Sanctum::actingAs()`'s mock, which has no row to ask about.
+        $token = is_array($held) && is_int($held['token'] ?? null) && $held['token'] > 0 ? $held['token'] : null;
 
         /*
         | `whereKey(...)->first()` لا `find()`: الثانيةُ تقبلُ مصفوفةً فيتّسعُ
@@ -174,7 +175,11 @@ class PanelHandoffController extends Controller
         */
         $user = $userId === null ? null : User::query()->whereKey($userId)->first();
 
-        if ($user === null || ! $user->mayAccessAdminPanel()) {
+        // Signing out, ending the device or changing the password deletes the token
+        // that asked — and must take the unspent ticket with it.
+        $revoked = $token !== null && $user !== null && ! $user->tokens()->whereKey($token)->exists();
+
+        if ($user === null || $revoked || ! $user->mayAccessAdminPanel()) {
             // واحدةٌ لكلِّ الأسباب: انتهت، أو صُرِفَت، أو لم توجدْ قطّ، أو سُحبت
             // الصلاحيّة. جوابٌ يميّزُ بينَها يخبرُ مَن يجرّبُ متى يقتربُ.
             abort(403, 'انتهت صلاحيّة هذا الرابط أو استُخدم من قبل. افتح اللوحة من حسابك مرّة أخرى.');
