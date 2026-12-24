@@ -273,7 +273,7 @@ final class AuthSessionRetention
         $done = 0;
 
         DB::table('users')
-            ->where('email', 'like', 'anonymised+%')
+            ->where('email', 'like', Anonymiser::EMAIL_LIKE)
             ->select('id')
             ->orderBy('id')
             ->chunkById(200, function (iterable $users) use (&$done, $holds): void {

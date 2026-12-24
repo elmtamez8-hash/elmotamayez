@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Compliance\Support;
 
 use App\Modules\Identity\Support\IdentityPersonalData;
+use Illuminate\Support\Str;
 
 /**
  * Neutral values that replace a person, irreversibly (FR-022 · SC-008).
@@ -24,6 +25,18 @@ use App\Modules\Identity\Support\IdentityPersonalData;
  */
 final class Anonymiser
 {
+    private const PREFIX = 'anonymised+';
+
+    private const DOMAIN = '@deleted.invalid';
+
+    /** Every address `email()` writes, as a SQL `LIKE`. */
+    public const EMAIL_LIKE = self::PREFIX.'%'.self::DOMAIN;
+
+    public static function isAnonymised(string $email): bool
+    {
+        return str_starts_with($email, self::PREFIX) && str_ends_with($email, self::DOMAIN);
+    }
+
     /** What a name becomes. Readable, so a screen showing it is not blank. */
     public function name(): string
     {
@@ -36,9 +49,12 @@ final class Anonymiser
      * The `anonymised+` prefix is also how {@see IdentityPersonalData}
      * recognises an already-erased row — so a repeated erasure is a no-op rather
      * than a second pass that reports work it did not do.
+     *
+     * ⛔ AND A RANDOM PART: built from the id alone, anybody could sign up with the
+     * address first, and the unique index then failed that person's erasure.
      */
     public function email(int|string $rowId): string
     {
-        return 'anonymised+'.$rowId.'@deleted.invalid';
+        return self::PREFIX.$rowId.'.'.Str::lower(Str::random(12)).self::DOMAIN;
     }
 }

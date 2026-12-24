@@ -174,7 +174,11 @@ class PanelHandoffController extends Controller
         */
         $user = $userId === null ? null : User::query()->whereKey($userId)->first();
 
-        if ($user === null || ! $user->mayAccessAdminPanel()) {
+        // Signing out, ending the device or changing the password deletes the token
+        // that asked — and must take the unspent ticket with it.
+        $revoked = $token !== null && $user !== null && ! $user->tokens()->whereKey($token)->exists();
+
+        if ($user === null || $revoked || ! $user->mayAccessAdminPanel()) {
             // واحدةٌ لكلِّ الأسباب: انتهت، أو صُرِفَت، أو لم توجدْ قطّ، أو سُحبت
             // الصلاحيّة. جوابٌ يميّزُ بينَها يخبرُ مَن يجرّبُ متى يقتربُ.
             abort(403, 'انتهت صلاحيّة هذا الرابط أو استُخدم من قبل. افتح اللوحة من حسابك مرّة أخرى.');

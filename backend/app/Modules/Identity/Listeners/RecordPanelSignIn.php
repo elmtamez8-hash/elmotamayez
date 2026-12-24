@@ -25,6 +25,9 @@ use Illuminate\Auth\Events\Login;
  */
 class RecordPanelSignIn
 {
+    /** Which `auth_sessions` row this web session is — read by `PanelLogin`. */
+    public const ROW_KEY = 'auth_session.panel_row';
+
     public function __construct(private readonly RecordPanelSession $record) {}
 
     public function handle(Login $event): void
@@ -42,6 +45,8 @@ class RecordPanelSignIn
             return;
         }
 
-        $this->record->handle($event->user, $request, $request->session()->getId());
+        $row = $this->record->handle($event->user, $request, $request->session()->getId());
+
+        $request->session()->put(self::ROW_KEY, $row->getKey());
     }
 }

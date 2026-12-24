@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Modules\Identity\Actions;
 
+use App\Models\User;
 use App\Modules\Identity\Models\AuthSession;
 use App\Modules\Identity\Support\SessionEndReason;
 use App\Shared\Actions\Action;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
@@ -56,6 +58,10 @@ class TerminateAuthSession extends Action
         */
         if ($session->session_id !== null) {
             Session::getHandler()->destroy($session->session_id);
+
+            // A «تذكّرني» cookie issued before `PanelLogin` dropped the option
+            // signs the same browser straight back in.
+            User::query()->whereKey($session->user_id)->update(['remember_token' => Str::random(60)]);
         }
 
         $session->forceFill([
