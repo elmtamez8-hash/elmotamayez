@@ -45,8 +45,11 @@ export function referralSignupLink(origin: string, code: string): string {
  * `wa.me` with no number opens WhatsApp's own contact picker with the text
  * already written — the inviter chooses who, not us.
  */
-export function whatsAppShareHref(link: string): string {
-  const message = `انضمّ إليّ على المنصّة وتعلّم مع مدرّسين تختارهم بنفسك. أنشئ حسابك من هذا الرابط:\n${link}`;
+export function whatsAppShareHref(
+  link: string,
+  text = "انضمّ إليّ على المنصّة وتعلّم مع مدرّسين تختارهم بنفسك. أنشئ حسابك من هذا الرابط:",
+): string {
+  const message = `${text}\n${link}`;
 
   return `https://wa.me/?text=${encodeURIComponent(message)}`;
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Learning\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Modules\Courses\Enums\LessonType;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Models\Lesson;
@@ -162,6 +163,68 @@ class EnrollmentController extends Controller
             return response()->json(['message' => 'Course is not available for enrollment.'], 422);
         }
 
+        return $this->enrolFree($course, $this->currentUser($request), $action, $cohorts);
+    }
+
+    /** What a join link opens, for a reader who may have no account yet. */
+    public function invite(string $token): JsonResponse
+    {
+        $course = $this->courseByJoinToken($token);
+
+        return response()->json(['data' => [
+            'title' => $course->title,
+            'teacher_name' => $course->teacherUser()?->name,
+        ]]);
+    }
+
+    /**
+     * Joining through the teacher's link (owner decision 2026-12-24) — the way
+     * into a free PRIVATE course, which `enroll()` refuses to everybody outside it.
+     *
+     * ⛔ THE TOKEN STANDS IN FOR `CoursePolicy::view()` AND FOR NOTHING ELSE: the
+     * course must still be published and free, and the teaching-account and
+     * full-course refusals are the ones `enroll()` asks.
+     */
+    public function join(
+        Request $request,
+        string $token,
+        EnrollStudent $action,
+        CohortDirectory $cohorts,
+    ): JsonResponse {
+        $course = $this->courseByJoinToken($token);
+        $enrollment = $this->enrolmentIn($request, $course);
+
+        // Pressing the link again is not a refusal, even once the course is full.
+        if ($enrollment?->grantsContentAccess() === true) {
+            return response()->json(EnrollmentResource::make($enrollment));
+        }
+
+        /*
+        | ⛔ A FREE ENROLMENT THE PLATFORM CLOSED IS NOT REOPENED BY A LINK the
+        | student still holds — `EnrollStudent::handOver()` would make it active
+        | again. A lapsed subscription or purchase is another matter: the course
+        | is free now and they may come in like anybody else.
+        */
+        if ($enrollment !== null && $enrollment->source === 'manual') {
+            return response()->json(['message' => 'أُغلِق تسجيلك في هذا الكورس. تواصل مع المدرّس.'], 422);
+        }
+
+        return $this->enrolFree($course, $this->currentUser($request), $action, $cohorts);
+    }
+
+    /** The course a live join link opens, or 404 — published and free, asked now. */
+    private function courseByJoinToken(string $token): Course
+    {
+        $course = Course::query()->withoutWorkspaceScope()->where('join_token', $token)->firstOrFail();
+
+        abort_unless($course->isPublished() && $course->isFree(), 404);
+
+        return $course;
+    }
+
+    /** The refusals and the write both free doors share. */
+    private function enrolFree(Course $course, User $student, EnrollStudent $action, CohortDirectory $cohorts): JsonResponse
+    {
         /*
         | ⛔ A TEACHER NEVER ENROLS — IN ANY COURSE, THEIRS INCLUDED.
         |
@@ -178,7 +241,7 @@ class EnrollmentController extends Controller
         | at fulfilment strands a paid order in `failed_jobs` instead of stopping
         | a purchase.
         */
-        if ($this->currentUser($request)->teachesOnPlatform()) {
+        if ($student->teachesOnPlatform()) {
             return response()->json(['message' => 'هذا الحسابُ حسابُ مدرّسٍ على المنصّة، والمدرّسُ لا يشتركُ في الكورسات.'], 422);
         }
 
@@ -208,7 +271,7 @@ class EnrollmentController extends Controller
             ], 422);
         }
 
-        $enrollment = $action->handle($course, $this->currentUser($request));
+        $enrollment = $action->handle($course, $student);
 
         return response()->json(EnrollmentResource::make($enrollment), 201);
     }

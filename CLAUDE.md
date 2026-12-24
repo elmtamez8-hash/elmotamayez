@@ -161,6 +161,7 @@ _Read before touching `Modules/Courses/`, `Modules/Learning/`, cohorts, lesson d
 - «Who is this course's teacher» is `Course::teacherUser()`: the creator when they TEACH in the workspace (owner/co-teacher, no assistant assignment), else the `teacher_profile_id` person — never that profile first (its owner fallback is for pricing only); lists call `Course::primeCreatorTeaches()`, and the marketplace SQL uses `creatorTeachesClause()`.
 - The tree's three delete doors ask `CoursePolicy::deleteLessons()` (`lessons.delete` + scope), not `manageLessons()` — the default assistant no longer deletes sections, chapters or lessons.
 - A published PRIVATE or hidden course is read by its enrolled students and its own staff alone (owner decision 2026-12-23) — `CoursePolicy::view()`, both course lists, the credit picker, self-enrolment and `Lesson::liveCourseIds()`; a guest never gets an open embed narrowed to a group or tied to a session.
+- A free private course is entered through the teacher's JOIN LINK (`courses.join_token`, hidden, one live link): `CoursePolicy::manageJoinLink()` is the teacher's alone, and `/course-invites/{token}/join` shares every refusal with self-enrolment through `EnrollmentController::enrolFree()`.
 
 ### Exams, questions, practice and grading → [`docs/gotchas/assessments.md`](docs/gotchas/assessments.md)
 _Read before touching `Modules/Assessments/`, exams, the question bank, practice, study rooms._
