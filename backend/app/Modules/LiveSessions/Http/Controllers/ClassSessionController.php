@@ -22,6 +22,7 @@ use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Support\CohortNames;
 use App\Modules\LiveSessions\Support\CohortSessionVisibility;
 use App\Modules\Tenancy\Support\Permissions;
+use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\CohortDirectory;
 use App\Shared\Contracts\SessionContentAccess;
@@ -152,7 +153,15 @@ class ClassSessionController extends Controller
              */
             ->when(
                 ! $this->currentUser($request)->can(Permissions::SESSIONS_MANAGE),
-                fn ($query) => CohortSessionVisibility::apply($query, $this->currentUser($request)),
+                fn ($query) => CohortSessionVisibility::apply(
+                    $query,
+                    $this->currentUser($request),
+                    // Staff with no `sessions.manage` study nothing here, and keep their list.
+                    ownCoursesOnly: $this->currentUser($request)->workspaces()
+                        ->wherePivot('role', '!=', Roles::STUDENT)
+                        ->where('workspaces.id', app(WorkspaceContext::class)->id())
+                        ->doesntExist(),
+                ),
             )
             // Eager-loaded so a month of sessions is a fixed number of queries
             // rather than one per row (SC-011). `recordingLesson` belongs in the

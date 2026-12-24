@@ -37,7 +37,7 @@ final class CohortSessionVisibility
      * @param  Builder<ClassSession>  $query
      * @return Builder<ClassSession>
      */
-    public static function apply(Builder $query, User $student): Builder
+    public static function apply(Builder $query, User $student, bool $ownCoursesOnly = false): Builder
     {
         $cohorts = app(CohortDirectory::class);
 
@@ -45,7 +45,8 @@ final class CohortSessionVisibility
         // single row is known, so it cannot ask course by course. Both come
         // through the contract — this module never imports a `Cohort`.
         $mine = $cohorts->openMembershipCohortIdsFor($student);
-        $gated = $cohorts->coursesWithCohorts(app(EnrollmentDirectory::class)->activeCourseIdsFor($student));
+        $active = app(EnrollmentDirectory::class)->activeCourseIdsFor($student);
+        $gated = $cohorts->coursesWithCohorts($active);
 
         return $query->where(fn (Builder $inner): Builder => $inner
             // Fails toward EMPTY: `whereIn(…, [])` matches nothing, so a student
@@ -62,6 +63,9 @@ final class CohortSessionVisibility
                  */
                 ->where(fn (Builder $course): Builder => $course
                     ->whereNull('course_id')
-                    ->orWhereNotIn('course_id', $gated))));
+                    ->orWhere(fn (Builder $open): Builder => $open
+                        ->whereNotIn('course_id', $gated)
+                        // A student member reads the timetable of the courses they study only.
+                        ->when($ownCoursesOnly, fn (Builder $own): Builder => $own->whereIn('course_id', $active))))));
     }
 }

@@ -96,6 +96,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     | write bucket; the workspace is a query string resolved inside the Action.
     */
     Route::get('/conversations/contact-options', [ConversationController::class, 'contactOptions']);
+    Route::get('/conversations/recipient', [ConversationController::class, 'recipient']);
 
     /*
     | The teacher's «استقبال رسائل من غير المشتركين». `settings.update` inside the

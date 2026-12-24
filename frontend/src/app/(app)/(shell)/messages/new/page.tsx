@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -22,7 +22,7 @@ import { counted } from "@/lib/labels";
  * one already exists, writes into it — then this view steps aside for the
  * thread itself.
  *
- * The query carries only identifiers and a display name: who may write is the
+ * The query carries only identifiers: the name is asked of the server, and who may write is the
  * server's question, asked on the send, and its refusal is shown as a sentence.
  */
 export default function ComposePage() {
@@ -39,7 +39,8 @@ function Compose() {
 
   const workspace = params.get("workspace");
   const student = params.get("student");
-  const name = params.get("name");
+  // The server's answer, never the address: a link could name one person and send to another.
+  const [name, setName] = useState<string | null>(null);
   const remainingRaw = params.get("remaining");
   const remaining = remainingRaw === null ? null : Number.parseInt(remainingRaw, 10);
 
@@ -47,6 +48,25 @@ function Compose() {
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [bodyError, setBodyError] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (!workspace) return;
+
+    let current = true;
+    conversations
+      .recipient(workspace, student)
+      .then((answer) => {
+        if (current) setName(answer.data.name);
+      })
+      // The heading stays «رسالة جديدة»; the send has its own refusal.
+      .catch(() => {
+        if (current) setName(null);
+      });
+
+    return () => {
+      current = false;
+    };
+  }, [workspace, student]);
 
   if (workspace === null || workspace === "") {
     return (
