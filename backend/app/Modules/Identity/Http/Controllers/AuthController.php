@@ -224,7 +224,7 @@ class AuthController extends Controller
         $user = $this->currentUser($request);
         $user->update(['password' => $request->validated('password')]);
         // A reset link mailed before this change could still replace the new password.
-        Password::broker()->deleteToken($user);
+        Password::deleteToken($user);
 
         // Every other session goes (FR-031). If the password was changed because
         // it leaked, leaving the intruder signed in defeats the change.
