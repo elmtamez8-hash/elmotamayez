@@ -53,6 +53,8 @@ export interface ManagedStoreItem extends StoreItem {
   /** For the subject picker; the public store's subject filter. */
   subject_slug?: string | null;
   file?: { uuid: string; name: string | null; status: string } | null;
+  /** The replaced file, while it can still be brought back (thirty days). */
+  previous_file?: { uuid: string; name: string | null; kept_until: string | null } | null;
 }
 
 export interface Shipment {

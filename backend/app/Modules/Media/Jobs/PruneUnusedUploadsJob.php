@@ -30,7 +30,7 @@ class PruneUnusedUploadsJob implements ShouldQueue
 
     public function handle(DeleteMediaAsset $delete): void
     {
-        foreach ([[Conversation::class, 'messages', 1], [StoreItem::class, 'store_items', 30]] as [$owner, $table, $days]) {
+        foreach ([[Conversation::class, 'messages', 1], [StoreItem::class, 'store_items', StoreItem::REPLACED_FILE_DAYS]] as [$owner, $table, $days]) {
             MediaAsset::query()->withoutWorkspaceScope()
                 ->where('owner_type', $owner)
                 ->where('created_at', '>=', self::SINCE)
