@@ -330,9 +330,12 @@ class CloseClassSession extends Action
             |    the cancellation deadline — and the session moved EARLIER onto a
             |    deadline that had already passed. Both live in
             |    `notifiedSeatHolderIds()`, with the reasoning.
+            |  · a seat the group's timetable took after the free cancellation
+            |    had passed: its holder could not have said no — unless they came.
             */
             $exempt = $seat->excused_at !== null
                 || $attendance->removed_at !== null
+                || ($seat->seatedPastDeadline($session) && $attendance->first_joined_at === null)
                 || in_array((int) $seat->student_user_id, $notified, true);
 
             // ⛔ AND NOT ONE SEAT IS CHARGED ON A SESSION THAT WAS NOT
@@ -405,6 +408,8 @@ class CloseClassSession extends Action
 
         $pending = DB::table('session_reschedule_requests')
             ->where('class_session_id', $session->getKey())
+            // Asked in time, or it is the free cancellation door above.
+            ->where('created_at', '<', $deadline)
             ->where(function ($query) use ($deadline): void {
                 $query->where('status', SessionRescheduleRequest::PENDING)
                     ->orWhere('decided_at', '>=', $deadline);

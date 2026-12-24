@@ -56,6 +56,8 @@ class SettlementAuditLog extends Page implements HasTable
     /** Arabic for what was decided. Unmapped falls through as its slug, never as a blank. */
     public const EVENT_LABELS = [
         'settlement.unit.reversed' => 'عكس وحدة تدريس',
+        'settlement.unit.hold_accepted' => 'اعتماد أجر معلّق',
+        'settlement.unit.hold_refused' => 'رفض أجر معلّق',
         'settlement.payout.executed' => 'صرف مستحقّ',
         'settlement.period.closed' => 'إغلاق فترة',
         'settlement.deduction.recorded' => 'تسجيل خصم',

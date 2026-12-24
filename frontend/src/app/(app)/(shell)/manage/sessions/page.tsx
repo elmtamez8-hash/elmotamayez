@@ -21,6 +21,7 @@ import {
   type GenerateResult,
   type WorkspaceTeacher,
 } from "@/lib/class-sessions";
+import { SHORT_NOTICE_HINT } from "@/lib/short-notice";
 import { api, fieldErrors } from "@/lib/api";
 import { localDateTimeToIso, counted, NOUNS } from "@/lib/labels";
 import type { CourseOption } from "@/lib/types";
@@ -585,6 +586,7 @@ export default function ManageSessionsPage() {
             type="datetime-local"
             value={oneOff.startsAt}
             onChange={(startsAt) => setOneOff({ ...oneOff, startsAt })}
+            hint={oneOff.cohortUuid === "" ? undefined : SHORT_NOTICE_HINT}
             error={oneOffErrors.starts_at}
           />
           <NumberField

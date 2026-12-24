@@ -36,6 +36,7 @@ use App\Modules\Notifications\Channels\InAppChannel;
 use App\Modules\Notifications\Channels\WebPushChannel;
 use App\Modules\Notifications\Channels\WhatsAppChannel;
 use App\Modules\Notifications\Listeners\NotifyDeliveryReviewPending;
+use App\Modules\Notifications\Listeners\NotifyHeldPayPending;
 use App\Modules\Notifications\Listeners\NotifyImportReady;
 use App\Modules\Notifications\Listeners\NotifyOffboardingStudents;
 use App\Modules\Notifications\Listeners\NotifyOnRewardRedeemed;
@@ -64,6 +65,7 @@ use App\Modules\Notifications\Listeners\NotifyTeacherPrivateSessionRequested;
 use App\Modules\Notifications\Listeners\NotifyTeacherRejected;
 use App\Modules\Notifications\Listeners\NotifyTeacherSessionRescheduleRequested;
 use App\Modules\Notifications\Support\NotificationsPersonalData;
+use App\Modules\Settlement\Events\TeachingUnitsHeld;
 use App\Modules\Tenancy\Events\WorkspaceMemberAdded;
 use App\Shared\Modules\Module;
 use Illuminate\Support\Facades\Event;
@@ -136,6 +138,7 @@ class NotificationsServiceProvider extends Module
         Event::listen(EnrollmentCreated::class, NotifyStudentEnrolled::class);
         Event::listen(WorkspaceMemberAdded::class, NotifyOwnerMemberJoined::class);
         Event::listen(DeliveryReviewRequested::class, NotifyDeliveryReviewPending::class);
+        Event::listen(TeachingUnitsHeld::class, NotifyHeldPayPending::class);
 
         /*
         | Spec 013 · FR-033 — the students of a departing teacher, and their

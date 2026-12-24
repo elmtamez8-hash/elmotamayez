@@ -101,6 +101,18 @@ class UpdateClassSession extends Action
                 : CarbonImmutable::instance($session->starts_at);
             $duration = (int) ($attributes['duration_minutes'] ?? $session->duration_minutes);
 
+            /*
+            | ⛔ NOT SHORTER ONCE THE SEATS ARE COMMITTED. The delivery bar is a
+            | share of the duration, so an hour cut to five minutes after the
+            | free cancellation closed is a full charge for a lesson nobody
+            | agreed to. Before the deadline a holder can still give the seat back.
+            */
+            if ($duration < $session->duration_minutes
+                && $session->seats_taken > 0
+                && ! $session->cancellationDeadline()->isFuture()) {
+                throw new DomainException('انتهت مهلة الإلغاء المجاني لهذه الحصة، فلا يمكن تقصير مدتها.');
+            }
+
             $attributes['starts_at'] = $startsAt;
             $attributes['ends_at'] = $startsAt->addMinutes($duration);
             $attributes['duration_minutes'] = $duration;

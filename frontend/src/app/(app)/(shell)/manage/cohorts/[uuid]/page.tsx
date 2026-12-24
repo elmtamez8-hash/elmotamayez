@@ -28,6 +28,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { StatTile } from "@/components/ui/StatTile";
 import { classSessions, type ClassSession } from "@/lib/class-sessions";
+import { SHORT_NOTICE_HINT } from "@/lib/short-notice";
 import {
   cohortEventLabel,
   manageCohorts,
@@ -441,6 +442,7 @@ export default function ManageCohortPage({
                 type="datetime-local"
                 value={oneOff.startsAt}
                 onChange={(startsAt) => setOneOff({ ...oneOff, startsAt })}
+                hint={SHORT_NOTICE_HINT}
               />
               <NumberField
                 id="one-off-duration"

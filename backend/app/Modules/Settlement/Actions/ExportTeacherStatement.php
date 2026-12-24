@@ -58,13 +58,13 @@ class ExportTeacherStatement extends Action
             fwrite($handle, "\xEF\xBB\xBF");
 
             foreach ($this->summaryRows($statement) as $row) {
-                fputcsv($handle, $row);
+                fputcsv($handle, $row, escape: '');
             }
 
             // A blank line between the summary and the ledger of units — one file,
             // two shapes, which is how every accounting export reads.
-            fputcsv($handle, []);
-            fputcsv($handle, TeacherFieldAllowlist::EXPORT_COLUMNS);
+            fputcsv($handle, [], escape: '');
+            fputcsv($handle, TeacherFieldAllowlist::EXPORT_COLUMNS, escape: '');
 
             $units = TeachingUnit::query()
                 ->where('teacher_profile_id', $teacherId)
@@ -73,7 +73,7 @@ class ExportTeacherStatement extends Action
                 ->lazy();
 
             foreach ($units as $unit) {
-                fputcsv($handle, $this->unitRow($unit));
+                fputcsv($handle, $this->unitRow($unit), escape: '');
             }
         };
     }

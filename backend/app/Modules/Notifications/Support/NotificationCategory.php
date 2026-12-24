@@ -182,6 +182,7 @@ enum NotificationCategory: string
                 NotificationType::OrderLapsed,
                 NotificationType::ReceiptAwaitingReview,
                 NotificationType::DeliveryReviewPending,
+                NotificationType::HeldPayPending,
                 NotificationType::CreditBalanceLow,
                 NotificationType::CreditBalanceCritical,
                 NotificationType::CreditBalanceDormant,

@@ -147,6 +147,8 @@ class ReverseTeachingUnits extends Page implements HasTable
                     // corrected once. The Action refuses both anyway; hiding the
                     // button is what keeps a second press from being offered.
                     ->visible(fn (TeachingUnit $record): bool => ! $record->isReversal()
+                        // Held pay is answered on its own screen.
+                        && $record->status !== TeachingUnitStatus::Disputed
                         && ! (bool) $record->getAttribute('has_reversal'))
                     // السياسةُ نفسُها التي يسألُها مسارُ الـAPI — لا `can()` معادُ الاشتقاق.
                     ->authorize(fn (TeachingUnit $record): bool => Gate::allows('reverse', $record))

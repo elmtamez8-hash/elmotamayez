@@ -69,7 +69,7 @@ const STATUS_LABELS: Record<string, string> = {
   // getting paid for this": earned, and already paid out.
   pending_package: "بانتظار اكتمال الحزمة",
   accrued: "مستحقّة",
-  disputed: "متنازع عليها",
+  disputed: "بانتظار مراجعة الإدارة",
   settled: "مسوّاة",
   reversed: "عكسية",
   open: "مفتوحة",
@@ -125,7 +125,7 @@ const STATUS_TONES: Record<string, StatusTone> = {
   settled: "success",
   paid: "success",
   pending_package: "warning",
-  disputed: "danger",
+  disputed: "warning",
   reversed: "neutral",
   open: "info",
   closed: "neutral",

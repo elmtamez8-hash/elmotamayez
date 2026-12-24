@@ -146,7 +146,7 @@ class ClassSessionResource extends JsonResource
                 'uuid' => $booking->uuid,
                 'status' => $booking->status->value,
                 'status_label' => $booking->status->label(),
-                'may_cancel_until' => $this->cancellationDeadline()->toIso8601String(),
+                'may_cancel_until' => $booking->freeCancellationUntil($this->resource)->toIso8601String(),
             ],
             // A session may have no course at all — it can hang off a subject
             // alone — so the loaded relation is legitimately null.

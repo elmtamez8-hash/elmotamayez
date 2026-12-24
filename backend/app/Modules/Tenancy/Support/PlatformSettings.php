@@ -177,6 +177,8 @@ final class PlatformSettings
         'settlement.rate_requests_per_window' => 'settlement.rate_requests_per_window',
         'settlement.rate_request_window_days' => 'settlement.rate_request_window_days',
         'settlement.currency' => 'settlement.currency',
+        'settlement.subscriber_min_minutes' => 'settlement.subscriber_min_minutes',
+        'settlement.subscriber_sessions_per_30_days' => 'settlement.subscriber_sessions_per_30_days',
         // Billing (spec 006). The platform's half of the price and of the credit
         // policy; the workspace's half lives in `workspaces.settings.billing`.
         'billing.operating_fee_minor.individual' => 'billing.operating_fee_minor.individual',

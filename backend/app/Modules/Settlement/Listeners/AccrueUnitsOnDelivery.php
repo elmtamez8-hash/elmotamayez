@@ -6,7 +6,10 @@ namespace App\Modules\Settlement\Listeners;
 
 use App\Modules\LiveSessions\Events\SessionDelivered;
 use App\Modules\Settlement\Actions\AccrueTeachingUnits;
+use App\Modules\Settlement\Enums\TeachingUnitStatus;
 use App\Modules\Settlement\Events\TeachingUnitAccrued;
+use App\Modules\Settlement\Events\TeachingUnitsHeld;
+use App\Modules\Settlement\Models\TeachingUnit;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Support\Facades\DB;
 
@@ -98,6 +101,36 @@ class AccrueUnitsOnDelivery implements ShouldQueueAfterCommit
                     TeachingUnitAccrued::dispatch($unit);
                 }
             }
+
+            $this->announceHeld($units);
         });
+    }
+
+    /**
+     * One notice when a teacher's pay STARTS waiting, not one per seat per lesson.
+     *
+     * @param  array<int, TeachingUnit>  $units
+     */
+    private function announceHeld(array $units): void
+    {
+        $held = array_values(array_filter(
+            $units,
+            static fn (TeachingUnit $unit): bool => $unit->status === TeachingUnitStatus::Disputed,
+        ));
+
+        if ($held === []) {
+            return;
+        }
+
+        $alreadyWaiting = TeachingUnit::query()
+            ->withoutWorkspaceScope()
+            ->where('teacher_profile_id', $held[0]->teacher_profile_id)
+            ->where('status', TeachingUnitStatus::Disputed->value)
+            ->where('class_session_id', '!=', $held[0]->class_session_id)
+            ->exists();
+
+        if (! $alreadyWaiting) {
+            TeachingUnitsHeld::dispatch($held[0]);
+        }
     }
 }

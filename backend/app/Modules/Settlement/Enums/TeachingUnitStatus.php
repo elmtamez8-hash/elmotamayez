@@ -16,6 +16,7 @@ enum TeachingUnitStatus: string
 {
     case PendingPackage = 'pending_package';
     case Accrued = 'accrued';
+    /** Held for an officer: `AccrueTeachingUnits::holdReason()` writes it, `DecideHeldUnit` ends it. */
     case Disputed = 'disputed';
     case Settled = 'settled';
     case Reversed = 'reversed';
@@ -25,7 +26,7 @@ enum TeachingUnitStatus: string
         return match ($this) {
             self::PendingPackage => 'بانتظار اكتمال الحزمة',
             self::Accrued => 'مستحقّة',
-            self::Disputed => 'متنازع عليها',
+            self::Disputed => 'بانتظار مراجعة الإدارة',
             self::Settled => 'مسوّاة',
             self::Reversed => 'عكسية',
         };
