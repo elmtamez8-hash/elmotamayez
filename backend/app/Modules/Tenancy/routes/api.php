@@ -55,7 +55,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::delete('/workspaces/{workspace}/members/{member}', [WorkspaceController::class, 'removeMember'])
         ->middleware('2fa.required');
     Route::post('/workspaces/{workspace}/invitations', [WorkspaceController::class, 'invite'])
-        ->middleware('2fa.required');
+        ->middleware(['2fa.required', 'throttle:invitations']);
     Route::post('/workspaces/invitations/{token}/accept', [WorkspaceController::class, 'acceptInvitation']);
 
     // What every assistant of this workspace may do (owner decision 2026-10-21).

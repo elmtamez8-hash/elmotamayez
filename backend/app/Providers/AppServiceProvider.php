@@ -261,6 +261,11 @@ class AppServiceProvider extends ServiceProvider
         // Account creation — costlier than a login and worth a wider window.
         RateLimiter::for('registration', fn (Request $request) => Limit::perMinute(10)->by((string) $request->ip()));
 
+        // Inviting somebody to a workspace. An hour, not a minute: a teacher adds a
+        // class in one sitting, and nobody walks a list of addresses at this rate.
+        RateLimiter::for('invitations', fn (Request $request) => Limit::perHour(60)
+            ->by('user:'.(string) $request->user()?->getKey()));
+
         // Public browsing. Generous: a visitor opening several teacher profiles in
         // a row is the behaviour the marketplace exists for.
         //

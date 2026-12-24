@@ -84,6 +84,12 @@ class AuthController extends Controller
     {
         $user = User::where('email', $request->validated('email'))->first();
 
+        // An unknown address costs one hash too: without it the refusal came back
+        // faster and said by its timing what the sentence hides.
+        if ($user === null) {
+            Hash::make((string) $request->validated('password'));
+        }
+
         if ($user === null || ! Hash::check($request->validated('password'), $user->password)) {
             throw ValidationException::withMessages([
                 'email' => __('The provided credentials are incorrect.'),
@@ -311,7 +317,11 @@ class AuthController extends Controller
 
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
-        Password::sendResetLink(['email' => $request->validated('email')]);
+        $email = $request->validated('email');
+
+        // After the response has left: the mail is sent in this request, so a
+        // known address used to answer slower than an unknown one.
+        defer(fn () => Password::sendResetLink(['email' => $email]));
 
         /*
         | ⛔ ONE ANSWER WHATEVER HAPPENED. `__($status)` said «لا يوجد حساب بهذا
@@ -361,7 +371,8 @@ class AuthController extends Controller
         );
 
         if ($status !== Password::PASSWORD_RESET) {
-            throw ValidationException::withMessages(['email' => [__($status)]]);
+            // «No such account» and «bad token» are one answer, as in `forgotPassword()`.
+            throw ValidationException::withMessages(['email' => [__('passwords.token')]]);
         }
 
         return response()->json(['message' => __($status)]);

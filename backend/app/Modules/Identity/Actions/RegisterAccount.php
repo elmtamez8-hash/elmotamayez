@@ -13,6 +13,7 @@ use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Actions\Action;
 use DomainException;
 use Illuminate\Auth\Events\Registered;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The invitation door: somebody a workspace invited onto its staff.
@@ -53,6 +54,13 @@ class RegisterAccount extends Action
     public function handle(RegisterAccountData $data): User
     {
         $this->resolveInvitation($data->invitationToken, $data->email);
+
+        // Only a caller holding a live invitation to this address hears it is taken.
+        if (User::query()->where('email', $data->email)->exists()) {
+            throw ValidationException::withMessages([
+                'email' => 'هذا البريد الإلكتروني مسجّل بالفعل. سجّل الدخول ثم اقبل الدعوة.',
+            ]);
+        }
 
         $user = new User;
 

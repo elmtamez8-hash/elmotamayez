@@ -6,6 +6,7 @@ namespace App\Modules\Identity\Http\Requests;
 
 use App\Models\User;
 use App\Modules\Identity\Actions\UpdateAccountDetails;
+use App\Modules\Identity\Http\Requests\Concerns\RefusesTakenEmailLast;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -25,6 +26,8 @@ use Illuminate\Validation\Validator;
  */
 class UpdateProfileRequest extends FormRequest
 {
+    use RefusesTakenEmailLast;
+
     public function authorize(): bool
     {
         return $this->user() !== null;
@@ -33,12 +36,10 @@ class UpdateProfileRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        $userId = $this->user()?->getKey();
-
         return [
             'first_name' => ['sometimes', 'string', 'max:100'],
             'last_name' => ['nullable', 'string', 'max:100'],
-            'email' => ['sometimes', 'string', 'email', 'max:255', "unique:users,email,{$userId}"],
+            'email' => ['sometimes', 'string', 'email', 'max:255'],
             'current_password' => [Rule::requiredIf(fn (): bool => $this->changesEmail()), 'nullable', 'string'],
         ];
     }
@@ -61,6 +62,12 @@ class UpdateProfileRequest extends FormRequest
 
                 if (! $user instanceof User || ! Hash::check((string) $this->input('current_password'), $user->password)) {
                     $validator->errors()->add('current_password', __('validation.current_password'));
+                }
+            },
+            // Last, so an address is never tested without the password.
+            function (Validator $validator): void {
+                if ($this->changesEmail()) {
+                    $this->refuseTakenEmail($validator, (int) $this->user()?->getKey());
                 }
             },
         ];

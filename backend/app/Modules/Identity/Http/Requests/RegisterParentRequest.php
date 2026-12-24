@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\Identity\Http\Requests;
 
+use App\Modules\Identity\Http\Requests\Concerns\RefusesTakenEmailLast;
 use Illuminate\Foundation\Http\FormRequest;
 
 class RegisterParentRequest extends FormRequest
 {
+    use RefusesTakenEmailLast;
+
     public function authorize(): bool
     {
         return true;
@@ -19,7 +22,7 @@ class RegisterParentRequest extends FormRequest
         return [
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['nullable', 'string', 'max:100'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'email' => ['required', 'string', 'email', 'max:255'],
             // No `confirmed` (owner decision 2026-10-10, as the student form): the
             // form shows the password behind an eye toggle instead of asking twice.
             'password' => ['required', 'string', 'min:8'],
@@ -37,7 +40,6 @@ class RegisterParentRequest extends FormRequest
         return [
             'required' => 'هذا الحقل مطلوب.',
             'email.email' => 'أدخل بريداً إلكترونياً صحيحاً.',
-            'email.unique' => 'هذا البريد الإلكتروني مسجّل بالفعل.',
             'password.min' => 'كلمة المرور يجب ألا تقل عن 8 أحرف.',
             'phone.regex' => 'رقم الجوال غير صحيح. اختر رمز الدولة، ثم اكتب الرقم وحده، مثل 55512345.',
             'country.size' => 'اختر الدولة.',
