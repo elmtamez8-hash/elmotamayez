@@ -180,6 +180,15 @@ it('lets the officer decide the re-opened order exactly as before', function ():
     expect($this->order->refresh()->status)->toBe('approved');
 });
 
+it('stops taking receipts on one order after ten', function (): void {
+    foreach (range(1, 10) as $_) {
+        uploadReceipt($this->order);
+    }
+
+    expect(fn () => uploadReceipt($this->order))->toThrow(DomainException::class)
+        ->and($this->order->refresh()->getMedia('receipt'))->toHaveCount(10);
+});
+
 it('refuses a receipt claiming it was paid by gateway', function (): void {
     // A gateway payment mints its own transaction and needs no receipt at all,
     // so accepting the claim would let a payer label a wire as a settled card.

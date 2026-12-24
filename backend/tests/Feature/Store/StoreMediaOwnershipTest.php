@@ -137,3 +137,14 @@ it('keeps the stock and the postage when an edit does not mention them', functio
         ->and((int) $edited->shipping_fee_minor)->toBe(1500)
         ->and((int) $edited->price_minor)->toBe(6000);
 });
+
+it('stamps the replaced file, so its keeping time starts at the replacement', function (): void {
+    $item = hiddenDigital();
+    $old = fileOf($item, ['updated_at' => now()->subMonths(3)]);
+    $new = fileOf($item);
+    shelfSave(['kind' => 'digital', 'media_asset_uuid' => $old->uuid], $item);
+    expect($old->refresh()->updated_at->lt(now()->subMonth()))->toBeTrue();
+
+    shelfSave(['kind' => 'digital', 'media_asset_uuid' => $new->uuid], $item);
+    expect($old->refresh()->updated_at->isToday())->toBeTrue();
+});

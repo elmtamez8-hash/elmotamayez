@@ -303,7 +303,8 @@ Route::middleware(['auth:sanctum', 'throttle:billing'])->group(function (): void
     // gone (owner decision 2026-09-25): a course is sold through a plan and
     // nothing else. `CreateOrder` stays as the internal Action the seeder and
     // the reversal fixtures build a historical course order with.
-    Route::post('/orders/{orderUuid}/receipt', [OrderController::class, 'uploadReceipt']);
+    Route::post('/orders/{orderUuid}/receipt', [OrderController::class, 'uploadReceipt'])
+        ->middleware('throttle:receipt');
     // Money moves and an enrolment is granted — sensitive by any reading, so
     // the second factor is required here once the account's grace period is up.
     Route::post('/orders/{orderUuid}/approve', [OrderController::class, 'approve'])->middleware('2fa.required');

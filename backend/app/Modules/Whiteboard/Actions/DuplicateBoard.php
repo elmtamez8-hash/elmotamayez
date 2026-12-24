@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Modules\Whiteboard\Enums\BoardPendingOperation;
 use App\Modules\Whiteboard\Jobs\DuplicateBoardJob;
 use App\Modules\Whiteboard\Models\Board;
+use App\Modules\Whiteboard\Models\BoardPage;
+use App\Modules\Whiteboard\Support\BoardAllowance;
 use App\Modules\Whiteboard\Support\BoardPlacement;
 use App\Modules\Whiteboard\Support\WhiteboardRefusal;
 use App\Shared\Actions\Action;
@@ -38,6 +40,16 @@ final class DuplicateBoard extends Action
             (int) $original->workspace_id,
             $actor,
         );
+
+        $workspaceId = (int) $original->workspace_id;
+        // A copy's bytes are written by a job, so two running at once is as many as may be uncounted.
+        if (Board::query()->withoutWorkspaceScope()->where('workspace_id', $workspaceId)
+            ->where('pending_operation', BoardPendingOperation::Building)->count() >= 2) {
+            throw new WhiteboardRefusal('copies_busy');
+        }
+        BoardAllowance::assertRoomForBoard($workspaceId);
+        BoardAllowance::assertRoomForPages($workspaceId, (int) BoardPage::query()->withoutWorkspaceScope()->where('board_id', $original->id)->sum('scene_bytes'));
+        BoardAllowance::assertRoomForFiles($workspaceId, RequestBoardFile::heldBytes($original));
 
         return DB::transaction(function () use ($original, $actor, $courseId, $lessonId): Board {
             $claimed = DB::update(

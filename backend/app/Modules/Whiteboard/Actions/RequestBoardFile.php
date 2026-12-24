@@ -13,6 +13,7 @@ use App\Modules\Media\Models\MediaAsset;
 use App\Modules\Media\Support\MediaLimits;
 use App\Modules\Media\Support\MediaProviderResolver;
 use App\Modules\Whiteboard\Models\Board;
+use App\Modules\Whiteboard\Support\BoardAllowance;
 use App\Modules\Whiteboard\Support\BoardLock;
 use App\Modules\Whiteboard\Support\WhiteboardRefusal;
 use App\Modules\Whiteboard\Support\WhiteboardSettings;
@@ -47,6 +48,7 @@ final class RequestBoardFile extends Action
         if (self::heldBytes($board) + $sizeBytes > WhiteboardSettings::maxBoardFileBytes()) {
             throw new WhiteboardRefusal('board_files_full');
         }
+        BoardAllowance::assertRoomForFiles((int) $board->workspace_id, $sizeBytes);
 
         $provider = $this->providers->forKind(MediaKind::Document);
 

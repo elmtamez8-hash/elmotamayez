@@ -9,6 +9,7 @@ use App\Modules\Whiteboard\Data\BoardData;
 use App\Modules\Whiteboard\Enums\BoardBackground;
 use App\Modules\Whiteboard\Models\Board;
 use App\Modules\Whiteboard\Models\BoardPage;
+use App\Modules\Whiteboard\Support\BoardAllowance;
 use App\Modules\Whiteboard\Support\BoardPlacement;
 use App\Modules\Whiteboard\Support\BoardScene;
 use App\Shared\Actions\Action;
@@ -29,6 +30,9 @@ final class CreateBoard extends Action
 
     public function handle(BoardData $data, int $workspaceId, User $creator): Board
     {
+        BoardAllowance::assertRoomForBoard($workspaceId);
+        BoardAllowance::assertRoomForPages($workspaceId, 0);
+
         $session = $this->placement->session($data->sessionUuid, $workspaceId, $creator);
         // A board made from a live class hangs on that class's course unless told otherwise.
         $courseUuid = $data->courseUuid ?? ($data->lessonUuid === null ? $session?->course?->uuid : null);

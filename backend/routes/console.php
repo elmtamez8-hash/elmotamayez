@@ -23,6 +23,7 @@ use App\Modules\LiveSessions\Jobs\RetryPendingRecordingsJob;
 use App\Modules\LiveSessions\Jobs\SendSessionRemindersJob;
 use App\Modules\Marketplace\Jobs\SyncResponseRatesJob;
 use App\Modules\Media\Jobs\PruneExpiredGrantsJob;
+use App\Modules\Media\Jobs\PruneUnusedUploadsJob;
 use App\Modules\Media\Jobs\ReconcileAssetStatus;
 use App\Modules\Payments\Jobs\ChargeUnbilledDeliveriesJob;
 use App\Modules\Payments\Jobs\EvaluateCreditLimitsJob;
@@ -633,6 +634,9 @@ Schedule::job(new SweepWhiteboardJob, 'maintenance')->everyFiveMinutes();
 // A board's files no page names any more, on boards idle two days (owner, 2026-12-09:
 // 100 MB of files per board, so what is unused must stop counting).
 Schedule::job(new PruneBoardFilesJob, 'maintenance')->dailyAt('03:05');
+
+// Chat pictures never sent and product files no product names any more, a day old.
+Schedule::job(new PruneUnusedUploadsJob, 'maintenance')->dailyAt('03:15');
 
 // Spec 041 · SC-007 — a school-book file no row names (an hour old), and panel
 // uploads a form never submitted (a day old). `onOneServer()`: the files sit on
