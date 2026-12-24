@@ -1,6 +1,6 @@
 # Gotchas — Database, migrations, MySQL vs SQLite, catalogues
 
-Moved verbatim from `CLAUDE.md` (the rule headlines stay there). Read this file before changing any migration, seeder, raw query, Eloquent relation or runtime catalogue. Bullets that say «above» may now point into another file in `docs/gotchas/`.
+The only home of these rules (`CLAUDE.md` holds just the table that leads here). Read this file before changing any migration, seeder, raw query, Eloquent relation or runtime catalogue. Bullets that say «above» may now point into another file in `docs/gotchas/`.
 
 - **A Resource runs once per row, so a query inside one is an N+1 by construction.** `ClassSessionResource` asked every published session where its recording went — one `lessons` SELECT per row, on both the teacher's calendar and every student's timetable. The fix is the `recordingLesson` relation plus eager loading at each call site; the fallback query stays as the last branch, because a caller who forgets would otherwise publish a recording with no way in, silently. `QueryBudgetTest` fails if the eager load is dropped.
 - **`whereDate()` costs the index the column was given.** MySQL cannot use `(workspace_id, starts_on, ends_on)` once a function wraps the column, and `FreezePeriod::covering()` is consulted on every booking, every schedule and every absentee sweep. Compare against a date string instead. When the column is a *timestamp* and the bound is a date, the upper bound is the START of the next day — `<= ends_on` silently drops everything after midnight on the last day.
