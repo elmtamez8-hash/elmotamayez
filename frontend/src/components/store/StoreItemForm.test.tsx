@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StoreItemForm } from "./StoreItemForm";
 import { StoreItemCard } from "./StoreItemCard";
-import type { ManagedStoreItem } from "@/lib/store";
+import { store, type ManagedStoreItem } from "@/lib/store";
 
 /*
 | ⚠️ NEITHER OF THESE IS REACHABLE FROM THE BACKEND SUITE. «Does this component
@@ -109,6 +109,22 @@ describe("StoreItemForm", () => {
 });
 
 describe("majorToMinor", () => {
+  it("brings the previous file back with the save, and only when asked", async () => {
+    const save = vi.spyOn(store, "updateItem").mockResolvedValue(digital);
+    const previous_file = { uuid: "old-1", name: "v1.pdf", kept_until: "2027-01-20T00:00:00Z" };
+    render(
+      <StoreItemForm item={{ ...digital, previous_file }} commissionBps={1000} onSaved={vi.fn()} onCancel={vi.fn()} />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "استرجاع" }));
+    expect(screen.getByText(/ستعود النسخة السابقة/)).toBeTruthy();
+    fireEvent.submit(screen.getByLabelText(/ملف المنتج/).closest("form")!);
+
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save.mock.calls[0][1]).toMatchObject({ media_asset_uuid: "old-1" });
+    save.mockRestore();
+  });
+
   it("parses the typed amount as text, never by multiplying a float", async () => {
     const { majorToMinor } = await import("@/lib/store");
 

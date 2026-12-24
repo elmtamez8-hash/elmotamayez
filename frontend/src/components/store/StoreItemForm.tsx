@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/Field";
 import { api, fieldErrors } from "@/lib/api";
 import { userMessage } from "@/lib/errors";
-import { formatMinorMoney } from "@/lib/labels";
+import { formatDate, formatMinorMoney } from "@/lib/labels";
 import { media } from "@/lib/media";
 import {
   majorToMinor,
@@ -65,6 +65,7 @@ export function StoreItemForm({
   const [subjectSlug, setSubjectSlug] = useState(item?.subject_slug ?? "");
   const [subjects, setSubjects] = useState<Array<{ value: string; label: string }>>([]);
   const [file, setFile] = useState<File | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const [cover, setCover] = useState<File | null>(null);
   const [isActive, setIsActive] = useState(item?.is_active ?? true);
 
@@ -95,6 +96,7 @@ export function StoreItemForm({
   const netMinor = priceMinor === null ? null : teacherNetMinor(priceMinor, commissionBps);
   const currency = item?.currency ?? "QAR";
   const hasFile = item?.file != null;
+  const previous = item?.previous_file ?? null;
 
   async function uploadFile(target: ManagedStoreItem, chosen: File): Promise<string> {
     setStep("جارٍ رفع الملف… لا تغلق الصفحة.");
@@ -128,13 +130,14 @@ export function StoreItemForm({
       // `null` for the other type, never zero: `null` is «cannot run out».
       stock: kind === "physical" ? Number.parseInt(stock, 10) : null,
       shipping_fee: kind === "physical" ? shipping : null,
+      ...(kind === "digital" && restoring && previous ? { media_asset_uuid: previous.uuid } : {}),
     };
 
     const needsUpload = kind === "digital" && file !== null;
 
     // Nothing to sell yet: refused here, under the field, rather than saved
     // hidden behind the teacher's back.
-    if (kind === "digital" && !needsUpload && !hasFile && isActive) {
+    if (kind === "digital" && !needsUpload && !hasFile && !restoring && isActive) {
       setErrors({ media_asset_uuid: "اختر ملف المنتج قبل عرضه للبيع." });
       return;
     }
@@ -297,7 +300,10 @@ export function StoreItemForm({
             type="file"
             accept={FILE_ACCEPT}
             disabled={step !== null}
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            onChange={(event) => {
+              setFile(event.target.files?.[0] ?? null);
+              setRestoring(false);
+            }}
             className="w-full rounded-xl border border-line bg-surface-raised p-2 text-sm text-ink file:me-3 file:rounded-lg file:border-0 file:bg-primary-soft file:px-3 file:py-1.5 file:text-sm file:text-primary-ink disabled:opacity-60"
           />
           <p className="text-xs text-ink-muted">
@@ -305,6 +311,24 @@ export function StoreItemForm({
               ? `الملف الحالي: ${item?.file?.name ?? "مرفوع"}. اختر ملفاً آخر لاستبداله.`
               : "PDF أو ملف عرض. يُسلَّم للطالب بعد اعتماد دفعته."}
           </p>
+          {previous && file === null && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-2">
+              <p className="text-xs text-ink-muted">
+                {restoring
+                  ? `ستعود النسخة السابقة «${previous.name ?? "بلا اسم"}» لكل المشترين عند الحفظ.`
+                  : `النسخة السابقة: ${previous.name ?? "بلا اسم"}. يمكن استرجاعها حتى ${formatDate(previous.kept_until)}.`}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={step !== null}
+                onClick={() => setRestoring(!restoring)}
+              >
+                {restoring ? "تراجع" : "استرجاع"}
+              </Button>
+            </div>
+          )}
           {errors.media_asset_uuid && (
             <p role="alert" className="text-xs font-medium text-danger-ink">
               {errors.media_asset_uuid}

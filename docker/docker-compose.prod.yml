@@ -391,6 +391,8 @@ services:
       # قالبٌ لا ملفٌّ ثابت: `envsubst` يملأُ اسمَ النطاقِ عندَ الإقلاع، فالنطاقُ
       # يعيشُ في `.env` مع بقيّةِ الإعداداتِ بدلاً من نسخةٍ معدَّلةٍ باليد.
       DOMAIN: ${DOMAIN}
+      # Empty is allowed and refuses nobody; UNSET would leave the literal in the template.
+      ORIGIN_KEY: ${ORIGIN_KEY:-}
     networks: [elmotamayez]
     depends_on:
       backend: { condition: service_started }

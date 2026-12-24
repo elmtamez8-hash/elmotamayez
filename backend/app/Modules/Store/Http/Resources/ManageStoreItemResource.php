@@ -37,6 +37,17 @@ class ManageStoreItemResource extends StoreItemResource
                 'name' => $this->mediaAsset->original_filename,
                 'status' => $this->mediaAsset->status->value,
             ] : null),
+            // The file before this one, while it can still be brought back: saving the
+            // product with this uuid as `media_asset_uuid` restores it.
+            'previous_file' => $this->whenLoaded('keptFiles', function (): ?array {
+                $previous = $this->keptFiles->firstWhere('id', '!==', $this->media_asset_id);
+
+                return $previous === null ? null : [
+                    'uuid' => $previous->uuid,
+                    'name' => $previous->original_filename,
+                    'kept_until' => $previous->updated_at?->copy()->addDays(StoreItem::REPLACED_FILE_DAYS)->toIso8601String(),
+                ];
+            }),
         ];
     }
 }
