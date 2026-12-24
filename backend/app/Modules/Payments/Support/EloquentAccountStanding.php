@@ -103,7 +103,7 @@ class EloquentAccountStanding implements AccountStanding
      *
      * @return array{withheld: bool, credits_needed: int, other_type?: true}
      */
-    public function refusalFor(User $student, int $courseId, ?string $sessionType = null, ?DateTimeInterface $moment = null): array
+    public function refusalFor(User $student, int $courseId, ?string $sessionType = null, ?DateTimeInterface $moment = null, ?int $cohortId = null): array
     {
         /*
         | ⚠️ A LIVE SUBSCRIPTION LIFTS WITHHOLDING FOR WHAT IT COVERS (011 ·
@@ -118,7 +118,7 @@ class EloquentAccountStanding implements AccountStanding
         | Asked FIRST, before the balance is read: for a subscriber it is also the
         | cheaper question, and this is the hottest path in the product.
         */
-        if ($this->subscriptions->coversCourse((int) $student->getKey(), $courseId, $moment, $sessionType)) {
+        if ($this->subscriptions->coversCourse((int) $student->getKey(), $courseId, $moment, $sessionType, $cohortId)) {
             return ['withheld' => false, 'credits_needed' => 0];
         }
 
