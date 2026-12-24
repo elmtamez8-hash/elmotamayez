@@ -6,6 +6,7 @@ namespace App\Modules\Identity\Support;
 
 use App\Models\User;
 use App\Modules\Identity\Models\ParentStudentRelation;
+use App\Modules\Identity\Models\StudentProfile;
 use App\Shared\Contracts\GuardianDirectory;
 use App\Shared\Support\GuardianPermission;
 use Illuminate\Support\Collection;
@@ -122,6 +123,14 @@ class EloquentGuardianDirectory implements GuardianDirectory
             ->active()
             ->whereNotNull('student_user_id')
             ->where('student_user_id', '!=', $student->getKey())
+            ->exists();
+    }
+
+    public function signsForThemselves(User $student): bool
+    {
+        return StudentProfile::query()
+            ->where('user_id', $student->getKey())
+            ->whereNotNull('ownership_transferred_at')
             ->exists();
     }
 }

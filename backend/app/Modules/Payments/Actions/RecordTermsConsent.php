@@ -157,6 +157,13 @@ class RecordTermsConsent extends Action
             ? GuardianPermission::DataRights
             : GuardianPermission::Payments;
 
+        // The debt these terms open is the student's own, so an adult agrees to it
+        // (owner decision 2026-12-24). Paying and buying for them stay with the
+        // `Payments` permission; so does whatever was signed before the birthday.
+        if ($document === ConsentDocument::DeferredPaymentTerms && $this->guardians->signsForThemselves($student)) {
+            return false;
+        }
+
         return $this->guardians->isAuthorised($signer, $student, $permission);
     }
 

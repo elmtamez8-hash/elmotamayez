@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Identity\Models\ParentStudentRelation;
+use App\Modules\Identity\Models\StudentProfile;
+use App\Modules\Payments\Actions\RecordTermsConsent;
 use App\Modules\Payments\Enums\BillingMode;
 use App\Modules\Payments\Enums\ConsentDocument;
 use App\Modules\Payments\Models\TermsConsent;
@@ -161,4 +163,26 @@ it('still answers a signer about themselves, both documents, when no student is 
     $this->getJson('/api/v1/billing/consents')
         ->assertOk()
         ->assertJsonCount(count(ConsentDocument::cases()), 'data');
+});
+
+it('leaves the terms to a student who has come of age, and keeps what was signed before', function (): void {
+    $guardian = consentChildGuardian($this->student, [GuardianPermission::Payments]);
+    $payload = ['document' => ConsentDocument::DeferredPaymentTerms->value, 'student' => $this->student->uuid];
+
+    actAsConsentGuardian($guardian);
+    $this->postJson('/api/v1/billing/consents', $payload)->assertSuccessful();
+
+    $profile = StudentProfile::query()->firstOrNew(['user_id' => $this->student->getKey()]);
+    $profile->forceFill(['ownership_transferred_at' => now()])->save();
+
+    $this->getJson('/api/v1/billing/consents?student='.$this->student->uuid)->assertForbidden();
+    $this->postJson('/api/v1/billing/consents', $payload)->assertForbidden();
+    expect(fn () => app(RecordTermsConsent::class)->handle($guardian, $this->student, ConsentDocument::DeferredPaymentTerms))
+        ->toThrow(RuntimeException::class);
+
+    // The earlier signature stands, and the student signs from here on.
+    expect(TermsConsent::query()->where('user_id', $guardian->getKey())->count())->toBe(1);
+    $this->travel(1)->minutes();
+    Sanctum::actingAs($this->student);
+    $this->postJson('/api/v1/billing/consents', ['document' => ConsentDocument::DeferredPaymentTerms->value])->assertSuccessful();
 });

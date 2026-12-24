@@ -107,4 +107,10 @@ interface GuardianDirectory
      * family rate by being born first is not what FR-013 asks for.
      */
     public function hasRegisteredSibling(User $student): bool;
+
+    /**
+     * Whether this student has come of age and signs for themselves
+     * (`TransferDataOwnershipJob`). False for anybody with no student profile.
+     */
+    public function signsForThemselves(User $student): bool;
 }
