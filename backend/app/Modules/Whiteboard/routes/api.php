@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/boards', [BoardController::class, 'index']);
     Route::post('/boards', [BoardController::class, 'store'])->middleware('throttle:authoring');
-    Route::get('/boards/{board}', [BoardController::class, 'show']);
+    Route::get('/boards/{board}', [BoardController::class, 'show'])->middleware('throttle:whiteboard-open');
     Route::patch('/boards/{board}', [BoardController::class, 'update'])->middleware('throttle:authoring');
     Route::post('/boards/{board}/duplicate', [BoardController::class, 'duplicate'])->middleware('throttle:authoring');
     Route::delete('/boards/{board}', [BoardController::class, 'destroy'])->middleware(['2fa.required', 'throttle:authoring']);

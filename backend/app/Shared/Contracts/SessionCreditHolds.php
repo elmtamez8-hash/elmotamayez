@@ -84,7 +84,7 @@ interface SessionCreditHolds
      *
      * @return array{held: int, available: int, first_release_at: string|null}
      */
-    public function heldFor(User $student, int $courseId): array;
+    public function heldFor(User $student, int $courseId, ?string $sessionType = null): array;
 
     /**
      * What is left to spend: owned minus frozen, in ONE query.
@@ -104,8 +104,11 @@ interface SessionCreditHolds
      * whole of ٠٣٥'s booking rule: a credit frozen against Tuesday's seat is not
      * available for Wednesday's, and a door reading `remaining` alone lets one
      * credit hold two seats.
+     *
+     * `$sessionType` is the kind of lesson being paid for (spec 044): a group
+     * credit is not available for a one-to-one lesson. Null asks for the better.
      */
-    public function availableFor(User $student, int $courseId): int;
+    public function availableFor(User $student, int $courseId, ?string $sessionType = null): int;
 
     /**
      * Which of these sessions this student holds an OPEN credit hold on.

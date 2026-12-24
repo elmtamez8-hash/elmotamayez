@@ -816,6 +816,16 @@ class NotificationTemplateSeeder extends Seeder
                 'رفع {{ payer }} إيصال تحويل عن «{{ order }}». راجعه واعتمده أو ارفضه من شاشة الطلبات.',
                 ['payer', 'order'],
             ],
+            NotificationType::DeliveryReviewPending->value => [
+                'حصة بانتظار مراجعتك',
+                'حصة «{{ course }}» مع {{ teacher_name }} لم تسجّل خدمة البث دخول المدرّس إليها. لن يُخصم من طالب ولن يُحتسب أجر حتى تقرّر من شاشة «حصص تنتظر المراجعة».',
+                ['course', 'teacher_name'],
+            ],
+            NotificationType::HeldPayPending->value => [
+                'أجر بانتظار مراجعتك',
+                'أجر {{ teacher_name }} عن مقاعد مشتركين معلّق لأن الحصة قصيرة أو لأن الطالب تجاوز العدد المعتاد. راجعه من شاشة «أجور تنتظر المراجعة».',
+                ['teacher_name'],
+            ],
             NotificationType::ReceiptRejected->value => [
                 'لم يُعتمد الإيصال',
                 'لم يُعتمد الإيصال المرفوع عن «{{ course }}». السبب: {{ reason }}. يمكنك رفع إيصال آخر من صفحة الطلب.',

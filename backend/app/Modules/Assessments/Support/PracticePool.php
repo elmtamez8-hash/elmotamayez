@@ -61,7 +61,9 @@ class PracticePool
             // Repeated on the lessons: `activeCourseIdsFor` answers across every
             // teacher the student studies with, and one paper is one bank.
             ->where('workspace_id', $workspaceId)
-            ->whereIn('course_id', $courseIds === [] ? [0] : $courseIds);
+            ->whereIn('course_id', $courseIds === [] ? [0] : $courseIds)
+            // A draft or withdrawn lesson is not practised from.
+            ->visibleToStudents();
 
         if ($courseUuid !== null && $courseUuid !== '') {
             $lessons->whereHas('course', fn ($course) => $course->where('uuid', $courseUuid));
@@ -95,6 +97,12 @@ class PracticePool
             | ضيَّقَها المدرّسُ أو أجَّلَها، مسلَّمةً من بابٍ آخر.
             */
             ->whereNotIn('lesson_id', $this->hiddenLessonIds($workspaceId, $student));
+    }
+
+    /** Whether this question now sits on a published exam the student has not finished: mark it, show no key. */
+    public function isWithheld(int $workspaceId, int $studentId, int $questionId): bool
+    {
+        return $this->withheldQuestionIdsQuery($workspaceId, $studentId)->where('i.question_id', $questionId)->exists();
     }
 
     /**

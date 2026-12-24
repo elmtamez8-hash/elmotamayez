@@ -50,6 +50,7 @@ class FulfilStorePurchase extends Action
             ->withoutWorkspaceScope()
             ->whereKey($purchase->getKey())
             ->whereNull('fulfilled_at')
+            ->whereNull('refunded_at')
             ->update(['fulfilled_at' => now()]);
 
         if ($claimed === 0) {

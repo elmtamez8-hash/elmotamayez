@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Modules\Payments\Http\Resources;
 
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Models\CreditBalance;
+use App\Modules\Payments\Support\CourseCredits;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use LogicException;
@@ -22,14 +24,20 @@ use LogicException;
  * `is_withheld` is derived and sent as a boolean rather than as a hold record,
  * because there is no hold record — see CreditLedger.
  *
- * @property CreditBalance $resource
+ * One row per course on the screen, however many types the student holds there
+ * (spec 044): `by_type` says what can be booked with it.
+ *
+ * @property CourseCredits $resource
  */
 class CreditBalanceResource extends JsonResource
 {
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
-        $withheld = $this->resource->getAttribute('is_withheld');
+        $rows = $this->resource->rows;
+        /** @var CreditBalance $first */
+        $first = $rows->first();
+        $withheld = $first->getAttribute('is_withheld');
 
         // Refused rather than defaulted. `(bool) null` is false, so a caller who
         // forgets WithholdingReader::stamp() would show a withheld student as
@@ -43,15 +51,15 @@ class CreditBalanceResource extends JsonResource
         }
 
         return [
-            'uuid' => $this->resource->uuid,
+            'uuid' => $first->uuid,
             'course' => [
-                'uuid' => $this->resource->course->uuid,
-                'title' => $this->resource->course->title,
-                'teacher_name' => $this->resource->workspace->name,
+                'uuid' => $first->course->uuid,
+                'title' => $first->course->title,
+                'teacher_name' => $first->workspace->name,
             ],
-            'purchased_credits' => $this->resource->purchased_credits,
-            'consumed_credits' => $this->resource->consumed_credits,
-            'remaining_credits' => $this->resource->remaining_credits,
+            'purchased_credits' => (int) $rows->sum('purchased_credits'),
+            'consumed_credits' => (int) $rows->sum('consumed_credits'),
+            'remaining_credits' => (int) $rows->sum('remaining_credits'),
             /*
             | ٠٣٥ · T064 — OWNED AND AVAILABLE ARE TWO NUMBERS, AND THE STUDENT
             | READS BOTH.
@@ -73,9 +81,15 @@ class CreditBalanceResource extends JsonResource
             | what their student has frozen with OTHER teachers. That decision is
             | not taken here, and it is not taken by accident.
             */
-            'held_credits' => (int) $this->resource->held_credits,
-            'available_credits' => (int) $this->resource->remaining_credits - (int) $this->resource->held_credits,
-            'credit_limit_credits' => $this->resource->credit_limit_credits,
+            'held_credits' => (int) $rows->sum('held_credits'),
+            // The better of the two types, never their sum less a debt: «6» made
+            // of 8 one-to-one lessons and a debt of 2 group ones books neither 6.
+            'available_credits' => $this->resource->availableFor(null),
+            'by_type' => [
+                'individual' => $this->resource->availableFor(CreditSessionType::Individual),
+                'group' => $this->resource->availableFor(CreditSessionType::Group),
+            ],
+            'credit_limit_credits' => $first->credit_limit_credits,
             'is_withheld' => $withheld,
             /*
             | ⚠️ SENT, NOT LEFT TO THE BROWSER. The client cannot compute this and
@@ -91,7 +105,7 @@ class CreditBalanceResource extends JsonResource
             | wrong. It is a count of sessions, like every other number here —
             | there is no money in it to leak.
             */
-            'credits_needed' => (int) ($this->resource->getAttribute('credits_needed') ?? 0),
+            'credits_needed' => (int) ($first->getAttribute('credits_needed') ?? 0),
         ];
     }
 }

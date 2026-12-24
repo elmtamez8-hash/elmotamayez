@@ -82,6 +82,7 @@ class SaveStoreItem extends Action
         $this->guardTypeRules($data, $assetId, $stock, $shipping);
 
         $item ??= new StoreItem;
+        $previousAssetId = $item->media_asset_id;
 
         $item->fill([
             'workspace_id' => $workspaceId,
@@ -111,6 +112,12 @@ class SaveStoreItem extends Action
         $item->stock = $data->kind->isStocked() ? $stock : null;
 
         $item->save();
+
+        // The replaced file is kept for a while from NOW (`PruneUnusedUploadsJob`),
+        // however long ago it was uploaded.
+        if ($previousAssetId !== null && $previousAssetId !== $item->media_asset_id) {
+            MediaAsset::query()->withoutWorkspaceScope()->whereKey($previousAssetId)->update(['updated_at' => now()]);
+        }
 
         return $item;
     }

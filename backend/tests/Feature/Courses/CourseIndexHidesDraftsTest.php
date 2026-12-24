@@ -23,6 +23,7 @@ beforeEach(function (): void {
         'workspace_id' => $this->workspace->id,
         'created_by' => $this->owner->id,
         'status' => 'published',
+        'visibility' => 'public',
         'title' => 'PUBLISHED-COURSE',
     ]);
 

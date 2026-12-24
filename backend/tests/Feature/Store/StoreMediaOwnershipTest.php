@@ -6,6 +6,7 @@ use App\Modules\Media\Models\MediaAsset;
 use App\Modules\Store\Actions\SaveStoreItem;
 use App\Modules\Store\Data\StoreItemData;
 use App\Modules\Store\Models\StoreItem;
+use Laravel\Sanctum\Sanctum;
 
 /*
 | A digital product's file is the product's OWN upload, and finished.
@@ -136,4 +137,35 @@ it('keeps the stock and the postage when an edit does not mention them', functio
     expect((int) $edited->stock)->toBe(9)
         ->and((int) $edited->shipping_fee_minor)->toBe(1500)
         ->and((int) $edited->price_minor)->toBe(6000);
+});
+
+it('stamps the replaced file, so its keeping time starts at the replacement', function (): void {
+    $item = hiddenDigital();
+    $old = fileOf($item, ['updated_at' => now()->subMonths(3)]);
+    $new = fileOf($item);
+    shelfSave(['kind' => 'digital', 'media_asset_uuid' => $old->uuid], $item);
+    expect($old->refresh()->updated_at->lt(now()->subMonth()))->toBeTrue();
+
+    shelfSave(['kind' => 'digital', 'media_asset_uuid' => $new->uuid], $item);
+    expect($old->refresh()->updated_at->isToday())->toBeTrue();
+});
+
+it('offers the replaced file back for thirty days, and restoring it swaps the two', function (): void {
+    $item = hiddenDigital();
+    [$old, $new] = [fileOf($item, ['original_filename' => 'v1.pdf']), fileOf($item, ['original_filename' => 'v2.pdf'])];
+    shelfSave(['kind' => 'digital', 'media_asset_uuid' => $old->uuid], $item);
+    $this->travel(1)->minutes();
+    shelfSave(['kind' => 'digital', 'media_asset_uuid' => $new->uuid], $item);
+    Sanctum::actingAs($this->owner);
+    $previous = fn (): ?string => $this->getJson('/api/v1/store/items')->assertOk()->json('data.0.previous_file.name');
+
+    expect($previous())->toBe('v1.pdf');
+
+    $this->travel(1)->minutes();
+    $this->putJson("/api/v1/store/items/{$item->uuid}", [
+        'kind' => 'digital', 'title' => 'مذكّرة', 'price' => '50.00', 'is_active' => true, 'media_asset_uuid' => $old->uuid,
+    ])->assertOk()->assertJsonPath('file.name', 'v1.pdf')->assertJsonPath('previous_file.name', 'v2.pdf');
+
+    $this->travel(31)->days();
+    expect($previous())->toBeNull();
 });

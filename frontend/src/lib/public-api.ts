@@ -605,9 +605,16 @@ async function get<T>(
     if (value !== undefined && value !== "") url.searchParams.set(key, value);
   }
 
+  // Next keeps one file on disk per distinct URL and never deletes it, so only
+  // the plain addresses are kept: a visitor can invent filters and page numbers
+  // without end. Page one is the plain listing.
+  const plain = [...url.searchParams].every(
+    ([key, value]) => key === "per_page" || (key === "page" && value === "1"),
+  );
+
   const response = await fetch(url, {
     headers: { Accept: "application/json" },
-    next: { revalidate: REVALIDATE_SECONDS },
+    ...(plain ? { next: { revalidate: REVALIDATE_SECONDS } } : { cache: "no-store" as const }),
   });
 
   if (response.status === 404) {

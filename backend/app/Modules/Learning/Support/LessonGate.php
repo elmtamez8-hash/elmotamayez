@@ -515,7 +515,12 @@ final class LessonGate
                 // block there for why: `is_free` and `is_preview` are one
                 // question, and reading half of it opened an embedded lesson to a
                 // stranger while refusing it to a lapsed student.
-                if ($lesson->isOpen()) {
+                // Before «open»: a free lesson of another group is still another group's.
+                if (isset($hiddenAmong[$id])) {
+                    return LessonAccess::deny($hiddenAmong[$id], 'هذا الدرس غير متاح حالياً.');
+                }
+
+                if ($lesson->isOpen() && $lesson->class_session_id === null) {
                     return LessonAccess::allow();
                 }
 

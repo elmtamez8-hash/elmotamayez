@@ -492,6 +492,14 @@ function SubscribeScreen() {
             ))}
           </ul>
         )}
+
+        {/* Said before the money moves: the server covers a group priced apart
+            with its own plan alone (`SubscriptionEligibility::reachesCohort`). */}
+        {mode === "cohort" && chosenPlan !== null && chosenPlan.coverage_type !== "cohort" && (
+          <p className="mt-3 text-xs text-ink-muted">
+            لا تغطّي هذه الباقة حصص أي مجموعة لها باقة خاصة بها، حتى لو كنت عضواً فيها.
+          </p>
+        )}
       </Card>
 
       <Card as="section">

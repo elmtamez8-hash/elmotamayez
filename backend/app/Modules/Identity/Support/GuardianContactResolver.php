@@ -35,6 +35,16 @@ use App\Modules\Notifications\Support\CodeDeliveringChannels;
  */
 final class GuardianContactResolver
 {
+    /**
+     * ⛔ SQL EQUALITY IS NOT THIS QUESTION. MySQL's `utf8mb4_unicode_ci` reads
+     * «exámple.com» as «example.com», so a stranger's look-alike domain matched the
+     * address a child typed. Every match on a contact is asked again here, byte for byte.
+     */
+    public static function sameContact(?string $a, ?string $b): bool
+    {
+        return $a !== null && $b !== null && mb_strtolower(trim($a)) === mb_strtolower(trim($b));
+    }
+
     public function resolve(?string $contact): ?User
     {
         if ($contact === null || trim($contact) === '') {
@@ -45,13 +55,15 @@ final class GuardianContactResolver
         // verification link instead of a code — an unverified address is a
         // string nobody confirmed, exactly like `users.phone`.
         if (str_contains($contact, '@')) {
-            return User::query()
+            $user = User::query()
                 ->whereRaw('lower(email) = ?', [mb_strtolower(trim($contact))])
                 ->whereNotNull('email_verified_at')
                 // A teacher's or another student's address is nobody's guardian —
                 // the narrowing `InviteGuardianOnContactVerified` already has.
                 ->where('platform_role', PlatformRole::Parent->value)
                 ->first();
+
+            return self::sameContact($user?->email, $contact) ? $user : null;
         }
 
         $userId = ContactVerification::query()

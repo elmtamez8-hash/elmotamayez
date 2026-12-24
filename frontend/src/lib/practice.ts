@@ -31,9 +31,12 @@ export interface PracticeReview {
   id: number;
   content: string;
   was_answered: boolean;
-  is_correct: boolean;
+  /** Null while `answer_withheld`. */
+  is_correct: boolean | null;
   your_answer: string[];
   correct_answer: string[];
+  /** The question is on an exam this student is not done with yet. */
+  answer_withheld: boolean;
   explanation: string | null;
 }
 

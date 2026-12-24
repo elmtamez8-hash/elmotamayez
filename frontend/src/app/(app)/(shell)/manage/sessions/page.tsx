@@ -21,6 +21,7 @@ import {
   type GenerateResult,
   type WorkspaceTeacher,
 } from "@/lib/class-sessions";
+import { SHORT_NOTICE_HINT } from "@/lib/short-notice";
 import { api, fieldErrors } from "@/lib/api";
 import { localDateTimeToIso, counted, NOUNS } from "@/lib/labels";
 import type { CourseOption } from "@/lib/types";
@@ -638,6 +639,7 @@ export default function ManageSessionsPage() {
                 required
               />
             )}
+            <p className="mt-3 text-xs text-ink-muted">{SHORT_NOTICE_HINT}</p>
           </div>
         )}
 

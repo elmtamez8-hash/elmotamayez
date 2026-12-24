@@ -146,7 +146,7 @@ function ContactAction({
   workspaceUuid: string;
   contactName: string;
 }) {
-  const target = contactTarget(option, workspaceUuid, contactName);
+  const target = contactTarget(option, workspaceUuid);
 
   if ("reason" in target) {
     return <p className="text-sm text-ink-muted">{target.reason}</p>;

@@ -9,6 +9,7 @@ use App\Modules\Identity\Models\ParentStudentRelation;
 use App\Shared\Actions\Action;
 use App\Shared\Support\GuardianPermission;
 use DomainException;
+use Illuminate\Support\Facades\DB;
 
 /**
  * What a guardian may see, changed by one of the two people it is about.
@@ -43,14 +44,19 @@ class UpdateRelationPermissions extends Action
             array_map(static fn (GuardianPermission $p): string => $p->value, $permissions),
         ));
 
-        if ($isGuardian && array_diff($values, $relation->permissions) !== []) {
-            throw new DomainException('لا يمكنك منح نفسك صلاحية جديدة. التوسيع قرار الطالب.');
-        }
+        return DB::transaction(function () use ($relation, $values, $isGuardian): ParentStudentRelation {
+            // Read again under the lock: the student may have just narrowed the list.
+            $relation = ParentStudentRelation::query()->whereKey($relation->getKey())->lockForUpdate()->sole();
 
-        $relation->forceFill([
-            'permissions' => $values,
-        ])->save();
+            if ($isGuardian && array_diff($values, $relation->permissions) !== []) {
+                throw new DomainException('لا يمكنك منح نفسك صلاحية جديدة. التوسيع قرار الطالب.');
+            }
 
-        return $relation;
+            $relation->forceFill([
+                'permissions' => $values,
+            ])->save();
+
+            return $relation;
+        });
     }
 }

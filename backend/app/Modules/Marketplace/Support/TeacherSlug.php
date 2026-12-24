@@ -46,6 +46,11 @@ final class TeacherSlug
             $base = 'teacher';
         }
 
+        // The public page takes a slug or a uuid, so a name may not look like a uuid.
+        if (Str::isUuid($base)) {
+            $base = 'teacher-'.$base;
+        }
+
         $slug = $base;
         $suffix = 1;
 

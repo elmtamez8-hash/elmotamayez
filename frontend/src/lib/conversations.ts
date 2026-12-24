@@ -154,13 +154,11 @@ export interface ContactOptions {
 export function composeHref(params: {
   workspace: string;
   student?: string | null;
-  name?: string | null;
   remaining?: number | null;
 }): string {
   const query = new URLSearchParams({ workspace: params.workspace });
 
   if (params.student) query.set("student", params.student);
-  if (params.name) query.set("name", params.name);
   if (params.remaining !== null && params.remaining !== undefined) {
     query.set("remaining", String(params.remaining));
   }
@@ -176,7 +174,6 @@ export function composeHref(params: {
 export function contactTarget(
   option: ContactOption,
   workspaceUuid: string,
-  name: string,
 ): { href: string } | { reason: string } {
   if (option.conversation_uuid !== null) return { href: `/messages/${option.conversation_uuid}` };
 
@@ -189,7 +186,6 @@ export function contactTarget(
       workspace: workspaceUuid,
       // The reader themself needs no `student`; a guardian names the child.
       student: option.student_name === null ? null : option.student_uuid,
-      name,
       remaining: option.remaining,
     }),
   };
@@ -223,6 +219,15 @@ export const conversations = {
       body,
       ...(studentUuid ? { student: studentUuid } : {}),
     }),
+
+  /** Who a first message would go to; null when this reader may not write there. */
+  recipient: (workspaceUuid: string, studentUuid?: string | null) =>
+    api.get<{ data: { name: string | null } }>(
+      `/conversations/recipient?${new URLSearchParams({
+        workspace: workspaceUuid,
+        ...(studentUuid ? { student: studentUuid } : {}),
+      }).toString()}`,
+    ),
 
   contactOptions: (workspaceUuid: string) =>
     api.get<{ data: ContactOptions }>(

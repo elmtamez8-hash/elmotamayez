@@ -17,6 +17,7 @@ use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use DomainException;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The seats a subscription pays for, taken without the student pressing anything
@@ -166,7 +167,7 @@ class ClaimSubscriptionSeats extends Action
             // ⚠️ AND THE MEMBER'S SEAT DOES FREEZE ONE. They have bought nothing
             // yet — booking charges no credits and `ChargeSeatsOnDelivery` does,
             // at delivery — so this is the ordinary path and the ordinary hold.
-            fn (): mixed => $this->seats->handle($session, $student),
+            fn (): mixed => $this->markAutoSeated(fn (): SessionBooking => $this->seats->handle($session, $student)),
             subscriptionCovered: false,
         );
     }
@@ -210,11 +211,9 @@ class ClaimSubscriptionSeats extends Action
                 // for a subscriber who has none — the refusal FR-041 forbids,
                 // reached through the one path neither door owns.
                 BookingStatus::Released => $this->attempt(
-                    fn (): mixed => $this->seats->reviveReleasedSeat(
-                        $session,
-                        $student,
-                        subscriptionCovered: $subscriptionCovered,
-                    ),
+                    fn (): mixed => $subscriptionCovered
+                        ? $this->seats->reviveReleasedSeat($session, $student, subscriptionCovered: true)
+                        : $this->markAutoSeated(fn (): SessionBooking => $this->seats->reviveReleasedSeat($session, $student)),
                 ),
             };
         }
@@ -326,6 +325,7 @@ class ClaimSubscriptionSeats extends Action
                 $courseId,
                 $session->type->value,
                 $session->starts_at,
+                $session->cohort_id,
             );
 
             /*
@@ -380,5 +380,22 @@ class ClaimSubscriptionSeats extends Action
             */
             return $e->getMessage() === BookingEligibility::FROZEN_REFUSAL ? '' : $e->getMessage();
         }
+    }
+
+    /**
+     * A credit-paying member's seat, taken by the timetable and not by them
+     * ({@see SessionBooking::seatedPastDeadline()}). A subscriber's is left
+     * unmarked: their month has paid, so there is no charge to spare them.
+     *
+     * @param  callable(): SessionBooking  $take
+     */
+    private function markAutoSeated(callable $take): SessionBooking
+    {
+        return DB::transaction(function () use ($take): SessionBooking {
+            $booking = $take();
+            $booking->forceFill(['auto_seated' => true])->save();
+
+            return $booking;
+        });
     }
 }

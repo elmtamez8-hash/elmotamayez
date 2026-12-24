@@ -51,6 +51,7 @@ use App\Modules\Payments\Data\CreditMovement;
 use App\Modules\Payments\Enums\BillingCadence;
 use App\Modules\Payments\Enums\BillingMode;
 use App\Modules\Payments\Enums\ConsentDocument;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\ExamModeWindow;
@@ -806,7 +807,7 @@ final class ScenarioSeeder extends Seeder
     /** A balance with credits in it, bought the way a purchase buys them. */
     private function creditBalance(Workspace $workspace, Course $course, User $student, int $credits): CreditBalance
     {
-        $balance = app(CreditAccounts::class)->balanceFor($student, $course);
+        $balance = app(CreditAccounts::class)->balanceFor($student, $course, CreditSessionType::Any);
 
         app(CreditLedger::class)->post(new CreditMovement(
             balance: $balance,

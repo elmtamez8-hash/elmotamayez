@@ -20,6 +20,7 @@ use App\Modules\Payments\Actions\PurchaseSubscription;
 use App\Modules\Payments\Actions\ReverseCourseOrder;
 use App\Modules\Payments\Actions\ReverseCreditOrder;
 use App\Modules\Payments\Data\CreditMovement;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Enums\PaymentStatus;
 use App\Modules\Payments\Enums\PlanCoverage;
@@ -340,7 +341,7 @@ it('releases the future seats a reversed package funds, and leaves no debt', fun
 
     foreach ([1, 2, 3] as $i) {
         $session = billableSession($this->workspace, $this->teacher, $this->course, seatsTotal: 5);
-        $session->forceFill(['starts_at' => now()->addDays($i), 'ends_at' => now()->addDays($i)->addHour()])->save();
+        $session->forceFill(['type' => ClassSessionType::Individual, 'starts_at' => now()->addDays($i), 'ends_at' => now()->addDays($i)->addHour()])->save();
 
         $bookings[] = SessionBooking::factory()->create([
             'workspace_id' => $this->workspace->getKey(),
@@ -372,6 +373,54 @@ it('releases the future seats a reversed package funds, and leaves no debt', fun
         expect($fresh->status)->toBe(BookingStatus::Released)
             ->and($fresh->is_billable)->toBeFalse();
     }
+});
+
+/*
+| Spec 044 — a seat released by the reversal first pays what the student owes on
+| their old credit, out of the lot being taken back. Read before the release, the
+| lot never matched its claim and the order could not be reversed at all.
+*/
+it('reverses a purchase whose released seats pay an older debt', function (): void {
+    config(['billing.typed_credits' => true]);
+    $purchase = moneyAuditPackageBought();
+    $balance = moneyAuditBalance((int) $purchase->credit_balance_id);
+    expect($balance->session_type)->not->toBe(CreditSessionType::Any);
+
+    foreach (range(1, $purchase->credits) as $i) {
+        $session = billableSession($this->workspace, $this->teacher, $this->course, seatsTotal: 5);
+        $session->forceFill([
+            'type' => $balance->session_type->value,
+            'starts_at' => now()->addDays($i),
+            'ends_at' => now()->addDays($i)->addHour(),
+        ])->save();
+
+        SessionBooking::factory()->create([
+            'workspace_id' => $this->workspace->getKey(),
+            'class_session_id' => $session->getKey(),
+            'student_user_id' => $this->student->getKey(),
+        ]);
+
+        expect(app(SessionCreditHolds::class)->place(
+            $this->student,
+            (int) $session->getKey(),
+            (int) $this->course->getKey(),
+            (int) $this->workspace->getKey(),
+        )->granted)->toBeTrue();
+    }
+
+    // Every new credit is frozen, so nothing is free to pay these when they land.
+    $old = billingBalance($this->workspace, $this->student, $this->course);
+    consumeCredits($old, 3);
+    expect($old->remaining_credits)->toBe(-3);
+
+    app(ReverseCreditOrder::class)->handle(moneyAuditOrder((int) $purchase->order_id), $this->officer, 'استرداد');
+
+    $after = moneyAuditBalance((int) $balance->getKey());
+
+    expect($after->remaining_credits)->toBe(0)
+        ->and($after->held_credits)->toBe(0)
+        ->and($old->refresh()->remaining_credits)->toBe(0)
+        ->and((int) $after->lots()->withoutWorkspaceScope()->sum('credits_remaining'))->toBe(0);
 });
 
 /*

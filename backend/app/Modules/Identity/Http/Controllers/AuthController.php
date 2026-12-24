@@ -24,6 +24,7 @@ use App\Modules\Identity\Http\Requests\ResetPasswordRequest;
 use App\Modules\Identity\Http\Requests\UpdateProfileRequest;
 use App\Modules\Identity\Http\Resources\UserResource;
 use App\Modules\Identity\Models\AuthSession;
+use App\Modules\Identity\Support\PlatformRole;
 use App\Modules\Identity\Support\SessionEndReason;
 use App\Modules\Identity\Support\TwoFactorChallenges;
 use Illuminate\Auth\Events\PasswordReset;
@@ -32,6 +33,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -81,6 +83,12 @@ class AuthController extends Controller
     public function login(LoginRequest $request, StartAuthSession $startSession): JsonResponse
     {
         $user = User::where('email', $request->validated('email'))->first();
+
+        // An unknown address costs one hash too: without it the refusal came back
+        // faster and said by its timing what the sentence hides.
+        if ($user === null) {
+            Hash::make((string) $request->validated('password'));
+        }
 
         if ($user === null || ! Hash::check($request->validated('password'), $user->password)) {
             throw ValidationException::withMessages([
@@ -215,6 +223,8 @@ class AuthController extends Controller
 
         $user = $this->currentUser($request);
         $user->update(['password' => $request->validated('password')]);
+        // A reset link mailed before this change could still replace the new password.
+        Password::deleteToken($user);
 
         // Every other session goes (FR-031). If the password was changed because
         // it leaked, leaving the intruder signed in defeats the change.
@@ -254,22 +264,67 @@ class AuthController extends Controller
         }
 
         $user = User::query()->find((int) $request->route('id'));
-        $valid = $user !== null
-            && hash_equals((string) $request->route('hash'), sha1((string) $user->getEmailForVerification()));
 
-        if ($valid && ! $user->hasVerifiedEmail()) {
-            $user->markEmailAsVerified();
-            // `markEmailAsVerified()` fires nothing on its own, and a guardian
-            // named by email is found by this event.
-            event(new Verified($user));
+        /*
+        | ⛔ A CLICK IS NOT ENOUGH (security scan 2026-12-22, F76). It proves who
+        | reads the mailbox, not who holds the account — and a confirmed parent address is
+        | what hands somebody a child. A stranger who signed up with the real parent's
+        | email was confirmed by that parent's own click. So a parent finishes signed in,
+        | on `/verify-email` → `confirmEmail()`. So does everybody else but a student:
+        | a staff invitation is accepted on a confirmed address (2026-12-24). A student's
+        | account never becomes staff, and a minor awaiting consent cannot sign in at all.
+        */
+        if ($user !== null && $user->platform_role !== PlatformRole::Student && ! $user->hasVerifiedEmail()) {
+            return redirect()->away(config('cms.site_url').'/verify-email?'.http_build_query([
+                'id' => $request->route('id'),
+                'hash' => $request->route('hash'),
+                'expires' => $request->query('expires'),
+                'signature' => $request->query('signature'),
+            ]));
         }
 
-        return redirect()->away(config('cms.site_url').'/login?verified='.($valid ? '1' : '0'));
+        return redirect()->away(config('cms.site_url').'/login?verified='.($this->markConfirmed($request) ? '1' : '0'));
+    }
+
+    /** The same signed link, finished by the account it was mailed for (F76). */
+    public function confirmEmail(Request $request): JsonResponse
+    {
+        abort_unless($request->hasValidSignature(), 422);
+        abort_unless($this->currentUser($request)->getKey() === (int) $request->route('id'), 403);
+        abort_unless($this->markConfirmed($request), 422);
+
+        return response()->json(['message' => 'Email verified.']);
+    }
+
+    /** False when the link does not name the account's CURRENT address. The caller has checked the signature. */
+    private function markConfirmed(Request $request): bool
+    {
+        // Locked, so the address the hash is checked against is the one being marked:
+        // `UpdateAccountDetails` may be moving it at this very moment.
+        [$valid, $confirmed] = DB::transaction(function () use ($request): array {
+            $user = User::query()->whereKey((int) $request->route('id'))->lockForUpdate()->first();
+            $valid = $user !== null
+                && hash_equals((string) $request->route('hash'), sha1((string) $user->getEmailForVerification()));
+
+            return [$valid, $valid && ! $user->hasVerifiedEmail() && $user->markEmailAsVerified() ? $user : null];
+        });
+
+        if ($confirmed !== null) {
+            // `markEmailAsVerified()` fires nothing on its own, and a guardian
+            // named by email is found by this event.
+            event(new Verified($confirmed));
+        }
+
+        return $valid;
     }
 
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
-        Password::sendResetLink(['email' => $request->validated('email')]);
+        $email = $request->validated('email');
+
+        // After the response has left: the mail is sent in this request, so a
+        // known address used to answer slower than an unknown one.
+        defer(fn () => Password::sendResetLink(['email' => $email]));
 
         /*
         | ⛔ ONE ANSWER WHATEVER HAPPENED. `__($status)` said «لا يوجد حساب بهذا
@@ -319,7 +374,8 @@ class AuthController extends Controller
         );
 
         if ($status !== Password::PASSWORD_RESET) {
-            throw ValidationException::withMessages(['email' => [__($status)]]);
+            // «No such account» and «bad token» are one answer, as in `forgotPassword()`.
+            throw ValidationException::withMessages(['email' => [__('passwords.token')]]);
         }
 
         return response()->json(['message' => __($status)]);

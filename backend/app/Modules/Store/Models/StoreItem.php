@@ -8,6 +8,7 @@ use App\Models\BaseModel;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Marketplace\Models\Subject;
 use App\Modules\Marketplace\Models\TeacherProfile;
+use App\Modules\Media\Enums\MediaAssetStatus;
 use App\Modules\Media\Models\MediaAsset;
 use App\Modules\Store\Enums\StoreItemKind;
 use App\Shared\Support\MinorUnits;
@@ -19,6 +20,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A book or a set of notes the teacher sells (spec 011 · US1).
@@ -139,5 +141,24 @@ class StoreItem extends BaseModel
     public function mediaAsset(): BelongsTo
     {
         return $this->belongsTo(MediaAsset::class);
+    }
+
+    /** How long a replaced file can be brought back, before `PruneUnusedUploadsJob` deletes it. */
+    public const REPLACED_FILE_DAYS = 30;
+
+    /**
+     * Every finished file of this product still inside its keeping time, newest
+     * replacement first — the one on sale included, so a reader skips it.
+     *
+     * @return HasMany<MediaAsset, $this>
+     */
+    public function keptFiles(): HasMany
+    {
+        return $this->hasMany(MediaAsset::class, 'owner_id')
+            ->where('owner_type', self::class)
+            ->where('status', MediaAssetStatus::Ready)
+            ->where('updated_at', '>', now()->subDays(self::REPLACED_FILE_DAYS))
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id');
     }
 }

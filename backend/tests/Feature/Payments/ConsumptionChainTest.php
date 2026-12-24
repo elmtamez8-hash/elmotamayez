@@ -8,6 +8,7 @@ use App\Modules\LiveSessions\Events\SessionDelivered;
 use App\Modules\LiveSessions\Jobs\CloseClassSessionJob;
 use App\Modules\LiveSessions\Jobs\SendSessionReportsJob;
 use App\Modules\Payments\Enums\BillingMode;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Events\BalanceUpdated;
 use App\Modules\Payments\Events\CreditConsumed;
@@ -181,7 +182,8 @@ it('consumes once however many times the event arrives', function (): void {
 it('records the debt on a student sitting exactly at their floor', function (): void {
     app(BillingSettings::class)->save($this->workspace, ['mode' => BillingMode::PrepaidCredits->value]);
 
-    $balance = billingBalance($this->workspace, $this->student, $this->course);
+    // The row this lesson is charged to: a new debt goes to the lesson's own type.
+    $balance = billingBalance($this->workspace, $this->student, $this->course, CreditSessionType::forSession($this->session->type));
 
     // Zero remaining under a prepaid mode: the floor is zero and the booking
     // guard would refuse the next seat outright. Refreshed because the counters

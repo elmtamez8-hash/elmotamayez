@@ -25,6 +25,8 @@ use Illuminate\Support\Facades\DB;
  */
 class ReverseTeachingUnit extends Action
 {
+    public function __construct(private readonly DecideHeldUnit $held) {}
+
     use LogsActivity;
 
     public function handle(TeachingUnit $original, string $reason, ?User $by = null): ?TeachingUnit
@@ -56,6 +58,11 @@ class ReverseTeachingUnit extends Action
         | instant. `teaching_units_seat_unique` refuses the second insert, and that
         | refusal means exactly what the read would have said.
         */
+        // Held pay never reached the ledger, so there is nothing to take back.
+        if ($original->status === TeachingUnitStatus::Disputed) {
+            return $this->held->refuse($original, $reason) ? $original->refresh() : null;
+        }
+
         $alreadyReversed = TeachingUnit::query()
             ->withoutWorkspaceScope()
             ->where('reversal_of_id', $original->getKey())

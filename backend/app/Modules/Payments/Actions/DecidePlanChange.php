@@ -208,7 +208,7 @@ class DecidePlanChange extends Action
             | seen, which is the hole this whole flow exists to close.
             */
             if ($request->requested_price_minor !== null) {
-                app(SetPlanPrice::class)->handle($officer, $plan, (int) $request->requested_price_minor);
+                app(SetPlanPrice::class)->handle($officer, $plan, (int) $request->requested_price_minor, $plan->pricedTerms());
             }
 
             $old->forceFill(['is_active' => false])->save();

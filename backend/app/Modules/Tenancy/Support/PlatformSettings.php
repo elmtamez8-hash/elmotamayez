@@ -117,6 +117,8 @@ final class PlatformSettings
         'media.max_duration_seconds' => 'media.max_duration_seconds',
         'media.max_document_size_bytes' => 'media.max_document_size_bytes',
         'media.max_audio_size_bytes' => 'media.max_audio_size_bytes',
+        'media.max_workspace_bytes' => 'media.max_workspace_bytes',
+        'media.max_chat_bytes_per_day' => 'media.max_chat_bytes_per_day',
         'media.max_audio_duration_seconds' => 'media.max_audio_duration_seconds',
         'media.grant_ttl_seconds' => 'media.grant_ttl_seconds',
         'media.max_renewals' => 'media.max_renewals',
@@ -177,6 +179,8 @@ final class PlatformSettings
         'settlement.rate_requests_per_window' => 'settlement.rate_requests_per_window',
         'settlement.rate_request_window_days' => 'settlement.rate_request_window_days',
         'settlement.currency' => 'settlement.currency',
+        'settlement.subscriber_min_minutes' => 'settlement.subscriber_min_minutes',
+        'settlement.subscriber_sessions_per_30_days' => 'settlement.subscriber_sessions_per_30_days',
         // Billing (spec 006). The platform's half of the price and of the credit
         // policy; the workspace's half lives in `workspaces.settings.billing`.
         'billing.operating_fee_minor.individual' => 'billing.operating_fee_minor.individual',
@@ -229,6 +233,8 @@ final class PlatformSettings
         'whiteboard.max_board_bytes' => 'whiteboard.max_board_bytes',
         'whiteboard.max_pages_per_board' => 'whiteboard.max_pages_per_board',
         'whiteboard.max_board_file_bytes' => 'whiteboard.max_board_file_bytes',
+        'whiteboard.max_boards_per_workspace' => 'whiteboard.max_boards_per_workspace',
+        'whiteboard.max_workspace_board_bytes' => 'whiteboard.max_workspace_board_bytes',
         /*
         | Subscriptions (spec 011 · FR-027 — «مع إبلاغ الطالب قبله بمهلة
         | معلنة»). The notice period is the «معلنة» half: a number an operator

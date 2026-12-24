@@ -205,17 +205,14 @@ class ExamController extends Controller
 
         $this->authorize('view', $exam);
 
-        $lesson = Lesson::query()
+        $placements = Lesson::query()
             ->withoutWorkspaceScope()
             ->referencing(LessonType::Exam->value, (int) $exam->getKey())
-            ->first();
+            ->get();
 
         // ورقةٌ بلا عنصرٍ في شجرةٍ لا محورَ لها تُسأَلُ عنه — والصنفُ يستثني
         // المؤلّفَ بنفسِه، فلا يُستثنى هنا ثانية.
-        abort_if(
-            $lesson !== null && LessonAudience::hiddenFor($this->currentUser($request), $lesson) !== null,
-            404,
-        );
+        abort_if(LessonAudience::hidesAny($this->currentUser($request), $placements), 404);
 
         return response()->json(ExamResource::make($exam->loadCount('questions')));
     }

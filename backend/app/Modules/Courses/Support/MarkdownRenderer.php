@@ -30,6 +30,9 @@ use League\CommonMark\MarkdownConverter;
  */
 final class MarkdownRenderer
 {
+    /** The longest source any field accepts — about ten printed pages. */
+    public const int MAX_LENGTH = 20_000;
+
     private static ?MarkdownConverter $converter = null;
 
     public static function toHtml(?string $markdown): string
@@ -79,6 +82,8 @@ final class MarkdownRenderer
             // syntax is not a safe harbour by itself.
             'allow_unsafe_links' => false,
             'max_nesting_level' => 32,
+            // Matching `*` runs costs the square of their number on one line.
+            'max_delimiters_per_line' => 200,
         ]);
 
         $environment->addExtension(new CommonMarkCoreExtension);

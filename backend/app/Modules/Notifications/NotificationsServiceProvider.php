@@ -20,9 +20,11 @@ use App\Modules\Learning\Events\CohortTransferDecided;
 use App\Modules\Learning\Events\CohortTransferRequestDropped;
 use App\Modules\Learning\Events\CohortTransferRequested;
 use App\Modules\Learning\Events\EnrollmentCreated;
+use App\Modules\LiveSessions\Events\DeliveryReviewRequested;
 use App\Modules\LiveSessions\Events\PrivateSessionDecided;
 use App\Modules\LiveSessions\Events\PrivateSessionExpired;
 use App\Modules\LiveSessions\Events\PrivateSessionRequested;
+use App\Modules\LiveSessions\Events\SessionMoved;
 use App\Modules\LiveSessions\Events\SessionRescheduleDecided;
 use App\Modules\LiveSessions\Events\SessionRescheduleExpired;
 use App\Modules\LiveSessions\Events\SessionRescheduleRequested;
@@ -33,10 +35,13 @@ use App\Modules\Notifications\Channels\ChannelRegistry;
 use App\Modules\Notifications\Channels\InAppChannel;
 use App\Modules\Notifications\Channels\WebPushChannel;
 use App\Modules\Notifications\Channels\WhatsAppChannel;
+use App\Modules\Notifications\Listeners\NotifyDeliveryReviewPending;
+use App\Modules\Notifications\Listeners\NotifyHeldPayPending;
 use App\Modules\Notifications\Listeners\NotifyImportReady;
 use App\Modules\Notifications\Listeners\NotifyOffboardingStudents;
 use App\Modules\Notifications\Listeners\NotifyOnRewardRedeemed;
 use App\Modules\Notifications\Listeners\NotifyOwnerMemberJoined;
+use App\Modules\Notifications\Listeners\NotifySeatHoldersSessionMoved;
 use App\Modules\Notifications\Listeners\NotifySessionRescheduleDecided;
 use App\Modules\Notifications\Listeners\NotifyStudentBadgeAwarded;
 use App\Modules\Notifications\Listeners\NotifyStudentCertificateIssued;
@@ -60,8 +65,10 @@ use App\Modules\Notifications\Listeners\NotifyTeacherPrivateSessionRequested;
 use App\Modules\Notifications\Listeners\NotifyTeacherRejected;
 use App\Modules\Notifications\Listeners\NotifyTeacherSessionRescheduleRequested;
 use App\Modules\Notifications\Support\NotificationsPersonalData;
+use App\Modules\Settlement\Events\TeachingUnitsHeld;
 use App\Modules\Tenancy\Events\WorkspaceMemberAdded;
 use App\Shared\Modules\Module;
+use GuzzleHttp\Client;
 use Illuminate\Support\Facades\Event;
 use Minishlink\WebPush\WebPush;
 
@@ -117,7 +124,7 @@ class NotificationsServiceProvider extends Module
                 'publicKey' => (string) config('webpush.vapid.public'),
                 'privateKey' => (string) config('webpush.vapid.private'),
             ],
-        ]));
+        ], client: new Client(['connect_timeout' => 3, 'timeout' => 8])));
 
         $this->app->singleton(
             ChannelRegistry::class,
@@ -131,6 +138,8 @@ class NotificationsServiceProvider extends Module
 
         Event::listen(EnrollmentCreated::class, NotifyStudentEnrolled::class);
         Event::listen(WorkspaceMemberAdded::class, NotifyOwnerMemberJoined::class);
+        Event::listen(DeliveryReviewRequested::class, NotifyDeliveryReviewPending::class);
+        Event::listen(TeachingUnitsHeld::class, NotifyHeldPayPending::class);
 
         /*
         | Spec 013 · FR-033 — the students of a departing teacher, and their
@@ -193,6 +202,7 @@ class NotificationsServiceProvider extends Module
         Event::listen(PrivateSessionExpired::class, NotifyStudentPrivateSessionExpired::class);
 
         Event::listen(SessionRescheduleRequested::class, NotifyTeacherSessionRescheduleRequested::class);
+        Event::listen(SessionMoved::class, NotifySeatHoldersSessionMoved::class);
         Event::listen(SessionRescheduleDecided::class, NotifySessionRescheduleDecided::class);
         Event::listen(SessionRescheduleExpired::class, NotifyStudentSessionRescheduleExpired::class);
         Event::listen(SubmissionGraded::class, NotifyStudentSubmissionGraded::class);

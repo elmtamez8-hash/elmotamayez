@@ -6,8 +6,12 @@ namespace App\Modules\Payments\Support;
 
 use App\Models\User;
 use App\Modules\Payments\Enums\CouponValueKind;
+use App\Modules\Payments\Enums\OrderStatus;
+use App\Modules\Payments\Models\Order;
+use App\Modules\Payments\Models\PaymentTransaction;
 use App\Modules\Tenancy\Support\PlatformSettings;
 use App\Shared\Contracts\GuardianDirectory;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The family discount (spec 011 · FR-013 · D16 · SC-004).
@@ -57,7 +61,32 @@ class SiblingDiscount
             return 0;
         }
 
-        return $this->guardians->hasRegisteredSibling($student) ? $percent : 0;
+        return $this->anyHasPaid($this->guardians->registeredSiblingIds($student)) ? $percent : 0;
+    }
+
+    /**
+     * A link between a parent and a student is two sign-ups and one tap, so it proves no
+     * family by itself (owner decision 2026-12-24): a sibling counts once an order of
+     * their own was really paid.
+     *
+     * @param  list<int>  $studentIds
+     */
+    private function anyHasPaid(array $studentIds): bool
+    {
+        return $studentIds !== [] && Order::query()
+            ->withoutWorkspaceScope()
+            ->whereIn('user_id', $studentIds)
+            ->where('amount_minor', '>', 0)
+            // A gateway-captured order never reads `approved`.
+            ->where(fn (Builder $paid): Builder => $paid
+                ->where('status', OrderStatus::Approved->value)
+                ->orWhere(fn (Builder $captured): Builder => $captured
+                    ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Rejected->value])
+                    ->whereIn('id', PaymentTransaction::query()
+                        ->withoutWorkspaceScope()
+                        ->whereNotNull('captured_order_id')
+                        ->select('captured_order_id'))))
+            ->exists();
     }
 
     /**

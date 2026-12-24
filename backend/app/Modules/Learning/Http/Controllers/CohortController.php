@@ -167,7 +167,11 @@ class CohortController extends Controller
     {
         $cohort = $this->cohortByUuid($cohortUuid);
 
-        if (! $this->cohorts->isCurrentMember($this->currentUser($request), (int) $cohort->getKey())) {
+        $reader = $this->currentUser($request);
+
+        // The place outlives the subscription, so that a renewal finds it; the names do not.
+        if (! $this->cohorts->isCurrentMember($reader, (int) $cohort->getKey())
+            || ! $this->enrollments->hasActiveEnrollment($reader, (int) $cohort->course_id)) {
             abort(403, 'هذه القائمة لأعضاء المجموعة.');
         }
 

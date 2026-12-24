@@ -8,6 +8,7 @@ use App\Modules\LiveSessions\Enums\ClassSessionType;
 use App\Modules\LiveSessions\Jobs\CloseClassSessionJob;
 use App\Modules\LiveSessions\Jobs\SendSessionReportsJob;
 use App\Modules\Payments\Enums\BillingMode;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Models\CreditTransaction;
 use App\Modules\Payments\Models\Plan;
@@ -119,8 +120,8 @@ it('charges the unsubscribed student one credit and the subscriber none', functi
         ->and($subscriberEntry->type)->toBe(CreditTransactionType::Consume)
         ->and((int) $payerEntry->credits)->toBe(-1);
 
-    expect((int) billingBalance($this->workspace, $this->subscriber, $this->course)->remaining_credits)->toBe(0)
-        ->and((int) billingBalance($this->workspace, $this->payer, $this->course)->remaining_credits)->toBe(-1);
+    expect((int) billingBalance($this->workspace, $this->subscriber, $this->course, CreditSessionType::Group)->remaining_credits)->toBe(0)
+        ->and((int) billingBalance($this->workspace, $this->payer, $this->course, CreditSessionType::Group)->remaining_credits)->toBe(-1);
 });
 
 it('says on the entry WHY it cost nothing', function (): void {

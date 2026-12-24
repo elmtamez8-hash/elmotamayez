@@ -236,6 +236,8 @@ class BookSeat extends Action
                 'booked_at' => now(),
                 'cancelled_at' => null,
                 'cancellation_reason' => null,
+                // Their own choice again, until the system says it took it.
+                'auto_seated' => false,
                 /*
                 | ⚠️ WHAT BELONGED TO THE SEAT BEFORE IT WENT GOES WITH IT. The
                 | reminder job claims `reminded_at IS NULL`, so a row reminded

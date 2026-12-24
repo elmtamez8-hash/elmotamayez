@@ -57,7 +57,8 @@ class TenancyPersonalData implements PersonalDataOwner
         | Matched by EMAIL as well as by `accepted_by`: before acceptance the email
         | is the only thing that names the person.
         */
-        $email = $subject->user->email;
+        // Only an address they proved is theirs.
+        $email = $subject->user->hasVerifiedEmail() ? $subject->user->email : '';
 
         // `token` is absent, and `ExportFieldAllowlist` fails the build over it at
         // any depth: it is a live credential that grants membership of a workspace.
@@ -125,7 +126,8 @@ class TenancyPersonalData implements PersonalDataOwner
         | `ExecuteDataErasure` partitions the walk to guarantee it, and the reason
         | is written there too.
         */
-        $email = $subject->user->email;
+        // Only an address they proved is theirs.
+        $email = $subject->user->hasVerifiedEmail() ? $subject->user->email : '';
 
         return Invitation::query()
             ->withoutWorkspaceScope()

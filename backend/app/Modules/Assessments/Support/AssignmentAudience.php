@@ -61,17 +61,7 @@ final class AssignmentAudience
             ->where('reference_id', $assignment->getKey())
             ->get();
 
-        if ($items->isEmpty()) {
-            return false;
-        }
-
-        foreach (LessonAudience::hiddenAmong($viewer, $items) as $code) {
-            if ($code !== null) {
-                return true;
-            }
-        }
-
-        return false;
+        return LessonAudience::hidesAny($viewer, $items);
     }
 
     /** @return Builder<Lesson> */

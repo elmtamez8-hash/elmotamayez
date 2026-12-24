@@ -75,9 +75,12 @@ interface AccountStanding
      * start: a subscription lifts withholding only for the room size it was sold
      * for and only on a day it covers. Asked about content, leave both null.
      *
-     * @return array{withheld: bool, credits_needed: int}
+     * `other_type` is there only on a refused seat whose student holds free credit
+     * for the OTHER kind of lesson, so the refusal can say so without a second read.
+     *
+     * @return array{withheld: bool, credits_needed: int, other_type?: true}
      */
-    public function refusalFor(User $student, int $courseId, ?string $sessionType = null, ?DateTimeInterface $moment = null): array;
+    public function refusalFor(User $student, int $courseId, ?string $sessionType = null, ?DateTimeInterface $moment = null, ?int $cohortId = null): array;
 
     /**
      * Every course in which this student is currently withheld.

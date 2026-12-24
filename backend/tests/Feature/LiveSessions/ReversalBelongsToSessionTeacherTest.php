@@ -35,6 +35,8 @@ beforeEach(function (): void {
     $this->setCurrentWorkspace($this->workspace, $this->owner);
 
     $this->course = courseWithRate((int) $this->workspace->getKey());
+    // The course is the co-teacher's own, or the room's door refuses them.
+    $this->course->forceFill(['teacher_user_id' => $this->teacher->getKey()])->save();
     $this->session = billableSession($this->workspace, $this->teacher, $this->course, seatsTotal: 5);
 
     $this->student = $this->addWorkspaceMember($this->workspace, Roles::STUDENT);

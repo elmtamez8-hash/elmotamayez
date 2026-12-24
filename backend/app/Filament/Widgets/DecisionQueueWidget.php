@@ -7,11 +7,13 @@ namespace App\Filament\Widgets;
 use App\Filament\Contracts\AwaitsDecision;
 use App\Filament\Resources\OrderResource;
 use App\Modules\Courses\Filament\Pages\ReviewPromoVideos;
+use App\Modules\LiveSessions\Filament\Pages\ReviewUnprovenSessions;
 use App\Modules\Marketplace\Filament\Resources\TeacherApplicationResource;
 use App\Modules\Payments\Enums\OrderStatus;
 use App\Modules\Payments\Filament\Pages\GrantCreditSubscription;
 use App\Modules\Payments\Filament\Pages\ReviewPlanChanges;
 use App\Modules\Schools\Filament\Resources\SchoolSuggestionResource;
+use App\Modules\Settlement\Filament\Pages\ReviewHeldUnits;
 use App\Modules\Settlement\Filament\Pages\ReviewRateRequests;
 use Closure;
 use Filament\Support\Icons\Heroicon;
@@ -121,6 +123,8 @@ class DecisionQueueWidget extends BaseWidget
             ['class' => GrantCreditSubscription::class, 'label' => 'طلبات الاشتراك', 'url' => fn (): string => GrantCreditSubscription::getUrl()],
             ['class' => TeacherApplicationResource::class, 'label' => TeacherApplicationResource::getNavigationLabel(), 'url' => fn (): string => TeacherApplicationResource::getUrl('index')],
             ['class' => ReviewRateRequests::class, 'label' => ReviewRateRequests::getNavigationLabel(), 'url' => fn (): string => ReviewRateRequests::getUrl()],
+            ['class' => ReviewUnprovenSessions::class, 'label' => ReviewUnprovenSessions::getNavigationLabel(), 'url' => fn (): string => ReviewUnprovenSessions::getUrl()],
+            ['class' => ReviewHeldUnits::class, 'label' => ReviewHeldUnits::getNavigationLabel(), 'url' => fn (): string => ReviewHeldUnits::getUrl()],
             ['class' => ReviewPlanChanges::class, 'label' => ReviewPlanChanges::getNavigationLabel(), 'url' => fn (): string => ReviewPlanChanges::getUrl()],
             ['class' => ReviewPromoVideos::class, 'label' => ReviewPromoVideos::getNavigationLabel(), 'url' => fn (): string => ReviewPromoVideos::getUrl()],
             ['class' => SchoolSuggestionResource::class, 'label' => SchoolSuggestionResource::getNavigationLabel(), 'url' => fn (): string => SchoolSuggestionResource::getUrl('index')],

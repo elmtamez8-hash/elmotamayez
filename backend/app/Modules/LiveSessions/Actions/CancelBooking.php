@@ -58,7 +58,7 @@ class CancelBooking extends Action
 
         self::assertNotStarted($session);
 
-        $inWindow = now()->lessThan($session->cancellationDeadline());
+        $inWindow = now()->lessThan($booking->freeCancellationUntil($session));
 
         DB::transaction(function () use ($booking, $session, $reason, $inWindow): void {
             $claimed = $this->claim($booking, [

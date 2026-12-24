@@ -7,6 +7,7 @@ namespace App\Modules\Assessments\Http\Resources;
 use App\Modules\Assessments\Models\Answer;
 use App\Modules\Assessments\Models\Attempt;
 use App\Modules\Assessments\Models\AttemptItem;
+use App\Modules\Assessments\Support\PracticePool;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -36,8 +37,14 @@ class PracticeResultResource extends JsonResource
         $answers = $this->answers()->get()->keyBy(fn (Answer $answer): int => (int) $answer->question_id);
         $questions = [];
 
+        // A question that has since gone onto an exam this student is not done
+        // with keeps its key back — the rule the mistakes notebook already reads.
+        $withheld = (int) $request->user()?->getKey() === (int) $this->student_user_id
+            ? app(PracticePool::class)->withheldQuestionIds((int) $this->workspace_id, (int) $this->student_user_id)
+            : [];
+
         foreach ($this->items()->orderBy('order')->get() as $item) {
-            $questions[] = $this->review($item, $answers->get((int) $item->question_id));
+            $questions[] = $this->review($item, $answers->get((int) $item->question_id), in_array((int) $item->question_id, $withheld, true));
         }
 
         return [
@@ -51,7 +58,7 @@ class PracticeResultResource extends JsonResource
     /**
      * @return array<string, mixed>
      */
-    private function review(AttemptItem $item, ?Answer $answer): array
+    private function review(AttemptItem $item, ?Answer $answer, bool $withheld): array
     {
         $snapshot = $item->snapshot;
         $options = is_array($snapshot['options'] ?? null) ? $snapshot['options'] : [];
@@ -75,12 +82,14 @@ class PracticeResultResource extends JsonResource
             'content' => $snapshot['content'] ?? '',
             // Unanswered is not the same as wrong, and the screen says which.
             'was_answered' => $selected !== [],
-            'is_correct' => (bool) $answer?->is_correct,
+            // With their own answer beside it, «correct» is the key.
+            'is_correct' => $withheld ? null : (bool) $answer?->is_correct,
             'your_answer' => $label($selected),
-            'correct_answer' => $label($correctIds),
+            'correct_answer' => $withheld ? [] : $label($correctIds),
+            'answer_withheld' => $withheld,
             // Optional on the bank, so the review renders without it rather than
             // going blank on every question a teacher imported in bulk.
-            'explanation' => $snapshot['explanation'] ?? null,
+            'explanation' => $withheld ? null : ($snapshot['explanation'] ?? null),
         ];
     }
 }

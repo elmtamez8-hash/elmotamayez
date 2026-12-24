@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Modules\Payments\Support;
 
 use App\Modules\Courses\Models\Course;
+use App\Modules\LiveSessions\Enums\ClassSessionType;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\Payments\Enums\PlanCoverage;
 use App\Modules\Payments\Models\Plan;
 use App\Modules\Payments\Models\Subscription;
 use App\Shared\Contracts\CohortDirectory;
 use App\Shared\Contracts\SubscriptionDirectory;
+use Carbon\CarbonInterface;
 use DateTimeInterface;
 use Illuminate\Support\Collection;
 
@@ -44,6 +46,9 @@ use Illuminate\Support\Collection;
  */
 class SubscriptionEligibility implements SubscriptionDirectory
 {
+    /** Orders placed before this day were sold as reaching every group. */
+    private const string PRICED_APART_SINCE = '2026-12-26 00:00:00';
+
     /*
     | ⚠️ `CoveredCourses` AND NOT THE COHORT DIRECTORY DIRECTLY. This class is the
     | hot path — asked twice on every booking — and it must stay free of any
@@ -106,6 +111,7 @@ class SubscriptionEligibility implements SubscriptionDirectory
         int $courseId,
         ?DateTimeInterface $moment = null,
         ?string $sessionType = null,
+        ?int $cohortId = null,
     ): bool {
         /*
         | ⚠️ THE SUBSCRIPTIONS ARE READ FIRST, AND THE ORDER IS THE WHOLE COST.
@@ -139,7 +145,11 @@ class SubscriptionEligibility implements SubscriptionDirectory
             return false;
         }
 
-        return $live->contains(fn (Subscription $subscription): bool => $this->reaches($subscription, $course));
+        $ownPlans = null;
+
+        return $live->contains(function (Subscription $subscription) use ($course, $cohortId, &$ownPlans): bool {
+            return $this->reaches($subscription, $course) && $this->reachesCohort($subscription, $course, $cohortId, $ownPlans);
+        });
     }
 
     /**
@@ -192,9 +202,14 @@ class SubscriptionEligibility implements SubscriptionDirectory
             return null;
         }
 
+        $ownPlans = null;
+
         return $this->liveFor($studentUserId, $session->starts_at)
-            ->first(fn (Subscription $subscription): bool => $this->reaches($subscription, $course)
-                && $subscription->plan?->session_type === $session->type);
+            ->first(function (Subscription $subscription) use ($course, $session, &$ownPlans): bool {
+                return $this->reaches($subscription, $course)
+                    && $subscription->plan?->session_type === $session->type
+                    && $this->reachesCohort($subscription, $course, $session->cohort_id, $ownPlans);
+            });
     }
 
     /**
@@ -225,6 +240,7 @@ class SubscriptionEligibility implements SubscriptionDirectory
             ->get();
 
         $covering = [];
+        $ownPlans = null;
 
         foreach ($subscriptions as $subscription) {
             if (isset($covering[(int) $subscription->student_user_id])) {
@@ -236,6 +252,10 @@ class SubscriptionEligibility implements SubscriptionDirectory
             }
 
             if ($subscription->plan?->session_type !== $session->type) {
+                continue;
+            }
+
+            if (! $this->reachesCohort($subscription, $course, $session->cohort_id, $ownPlans)) {
                 continue;
             }
 
@@ -257,6 +277,7 @@ class SubscriptionEligibility implements SubscriptionDirectory
         int $courseId,
         string $sessionType,
         DateTimeInterface $moment,
+        ?int $cohortId = null,
     ): array {
         if ($studentUserIds === []) {
             return [];
@@ -283,6 +304,7 @@ class SubscriptionEligibility implements SubscriptionDirectory
             ->get();
 
         $covered = [];
+        $ownPlans = null;
 
         foreach ($subscriptions as $subscription) {
             if (! $this->reaches($subscription, $course)) {
@@ -290,6 +312,10 @@ class SubscriptionEligibility implements SubscriptionDirectory
             }
 
             if ($subscription->plan?->session_type->value !== $sessionType) {
+                continue;
+            }
+
+            if (! $this->reachesCohort($subscription, $course, $cohortId, $ownPlans)) {
                 continue;
             }
 
@@ -387,6 +413,65 @@ class SubscriptionEligibility implements SubscriptionDirectory
         }
 
         return ['private' => $cheapest($courseLevel, 'individual'), 'groups' => $cohorts];
+    }
+
+    public function holdsOnlyWiderPlanFor(int $studentUserId, int $courseId, int $workspaceId, string $cohortUuid): bool
+    {
+        $ownPlanIds = $this->reach->ownPlanIds($workspaceId, $cohortUuid);
+
+        if ($ownPlanIds === [] || ! $this->coversCourse($studentUserId, $courseId, sessionType: 'group')) {
+            return false;
+        }
+
+        return ! $this->liveFor($studentUserId)
+            ->contains(fn (Subscription $subscription): bool => in_array((int) $subscription->plan_id, $ownPlanIds, true));
+    }
+
+    /**
+     * Whether a plan bought for something wider still reaches THIS group.
+     *
+     * A group priced apart is paid for with its own plan or per session (owner
+     * decision 2026-12-24). The buyer keeps what they bought: an order placed
+     * before the rule, or before the group had a plan of its own, still reaches
+     * it, and so does one that names this very group.
+     *
+     * Costs nothing until a live plan bought since the rule is in hand; the
+     * group's plans are then read once per question, through `$ownPlans`.
+     *
+     * @param  array{uuid: string, plans: array<int, CarbonInterface>}|null  $ownPlans
+     */
+    private function reachesCohort(Subscription $subscription, Course $course, ?int $cohortId, ?array &$ownPlans): bool
+    {
+        if ($cohortId === null || $subscription->plan?->session_type !== ClassSessionType::Group) {
+            return true;
+        }
+
+        $boughtAt = $subscription->order->created_at ?? $subscription->created_at;
+
+        if ($boughtAt === null || $boughtAt->lt(self::PRICED_APART_SINCE)) {
+            return true;
+        }
+
+        if ($ownPlans === null) {
+            $uuid = (string) ($this->cohorts->uuidsFor([$cohortId])[$cohortId] ?? '');
+            $plans = [];
+
+            foreach ($this->reach->naming([(int) $course->workspace_id], [$uuid])->get(['id', 'created_at']) as $plan) {
+                $plans[(int) $plan->getKey()] = $plan->created_at ?? $boughtAt;
+            }
+
+            $ownPlans = ['uuid' => $uuid, 'plans' => $plans];
+        }
+
+        if ($ownPlans['plans'] === [] || isset($ownPlans['plans'][(int) $subscription->plan_id])) {
+            return true;
+        }
+
+        if (($subscription->order->metadata['cohort_uuid'] ?? null) === $ownPlans['uuid']) {
+            return true;
+        }
+
+        return $boughtAt->lt(min($ownPlans['plans']));
     }
 
     /**

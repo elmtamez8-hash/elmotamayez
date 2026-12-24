@@ -140,6 +140,19 @@ export async function subscribeToPush(): Promise<boolean> {
       applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as BufferSource,
     }));
 
+  return register(subscription);
+}
+
+/** After a sign-in: a browser already subscribed belongs to the new session. Asks for nothing. */
+export async function renewPush(): Promise<void> {
+  if (!pushSupported() || Notification.permission !== "granted") return;
+
+  const subscription = await currentSubscription();
+
+  if (subscription) await register(subscription);
+}
+
+async function register(subscription: PushSubscription): Promise<boolean> {
   /*
     `toJSON()` rather than reading `subscription.endpoint` and the keys by hand:
     the keys live in an ArrayBuffer that only this serialisation exposes as the

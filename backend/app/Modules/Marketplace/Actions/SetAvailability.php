@@ -47,6 +47,11 @@ class SetAvailability extends Action
         // قبلَ كلِّ شيءٍ آخر. العمودُ يحرسُ نفسَه في {@see AvailabilitySlot}،
         // لكنّ فحصَ التداخلِ أدناهُ ونسخةَ الخطوةِ الرابعةِ يعملانِ قبلَ النموذجِ
         // وخارجَه، وكلاهُما يُقارنُ نصّاً — فوقتٌ بشكلَينِ وقتانِ مختلفان.
+        // Here too: a step 4 saved before the rule reaches this Action without passing it.
+        if (count($slots) > AvailabilityRules::MAX_SLOTS) {
+            throw new DomainException('لا يمكن إضافة أكثر من '.AvailabilityRules::MAX_SLOTS.' فترة في الأسبوع.');
+        }
+
         $slots = AvailabilityRules::normalise($slots);
 
         $this->assertNoOverlaps($slots);

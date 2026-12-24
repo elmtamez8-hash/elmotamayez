@@ -111,14 +111,20 @@ class EvaluateCreditLimit extends Action
      */
     private function isOverdue(CreditBalance $balance): bool
     {
-        $since = $balance->negative_since;
-
-        return $since !== null && $since->lte(now()->subDays($this->settings->decreaseAfterLateDays()));
+        // Any row of the course: an old debt is late whatever the new credit holds.
+        return DB::table('credit_balances')
+            ->where('student_user_id', $balance->student_user_id)
+            ->where('course_id', $balance->course_id)
+            ->where('negative_since', '<=', now()->subDays($this->settings->decreaseAfterLateDays()))
+            ->exists();
     }
 
     private function setStreak(CreditBalance $balance, int $value): void
     {
-        DB::table('credit_balances')->where('id', $balance->getKey())->update(['on_time_payments' => $value]);
+        DB::table('credit_balances')
+            ->where('student_user_id', $balance->student_user_id)
+            ->where('course_id', $balance->course_id)
+            ->update(['on_time_payments' => $value]);
 
         $balance->setAttribute('on_time_payments', $value);
     }

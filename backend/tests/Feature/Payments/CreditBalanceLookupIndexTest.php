@@ -22,7 +22,7 @@ it('reads a student\'s balance in a course through an index, never a table scan'
     $student = User::factory()->create();
 
     $plans = sqlitePlansOn('credit_balances', function () use ($student, $course): void {
-        app(CreditAccounts::class)->existingBalanceFor($student, $course);
+        app(CreditAccounts::class)->creditsFor($student, (int) $course->getKey());
         app(EloquentSessionCreditHolds::class)->availableFor($student, (int) $course->getKey());
     });
 

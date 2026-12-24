@@ -240,6 +240,7 @@ class ReleaseSeatsOnSubscriptionEnd implements ShouldQueueAfterCommit
                 (int) $session->course_id,
                 $session->type->value,
                 $session->starts_at,
+                $session->cohort_id,
             );
 
             if ($stillCovered !== []) {

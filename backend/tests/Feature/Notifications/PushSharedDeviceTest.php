@@ -34,10 +34,12 @@ const SHARED_ENDPOINT = 'https://fcm.googleapis.com/fcm/send/one-family-phone';
 
 function subscribeAs(User $user, string $endpoint): void
 {
-    Sanctum::actingAs($user);
     test()->asGuest();
+    app('auth')->forgetGuards();
 
-    test()->postJson('/api/v1/notifications/push-subscriptions', [
+    // A real sign-in: the row belongs to the token that registered it, and only a live
+    // one is delivered to.
+    test()->withToken($user->createToken('browser')->plainTextToken)->postJson('/api/v1/notifications/push-subscriptions', [
         'endpoint' => $endpoint,
         'keys' => ['p256dh' => str_repeat('B', 87), 'auth' => str_repeat('a', 22)],
         'user_agent' => 'Mozilla/5.0 (Linux; Android 14)',

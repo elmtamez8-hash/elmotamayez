@@ -76,6 +76,7 @@ services:
       LOG_STACK: stderr,daily
       LOG_LEVEL: info
       REDIS_HOST: redis
+      REDIS_SESSION_HOST: redis-session
       # ⚠️ `MEILISEARCH_HOST` هو ما يقرؤه `config/scout.php` حرفيّاً. كان هنا
       # `SCOUT_MEILISEARCH_HOST` — اسمٌ لا يقرؤه أحد — فيسقطُ إلى الافتراضيِّ
       # `http://localhost:7700`، أي داخلَ حاويةِ الواجهةِ الخلفيّةِ حيث لا شيءَ
@@ -97,6 +98,7 @@ services:
     depends_on:
       mysql: { condition: service_healthy }
       redis: { condition: service_started }
+      redis-session: { condition: service_started }
 
   # ⚠️ العاملُ خدمةٌ قائمةٌ بذاتِها ولا يُنسى. طابورٌ بلا عاملٍ **لا يُخطئ**:
   # المهامُّ تدخلُه ولا تُصرَف — فالإشعاراتُ لا تصل، والتسجيلاتُ لا تُبتلَع،
@@ -142,6 +144,7 @@ services:
       LOG_STACK: stderr,daily
       LOG_LEVEL: info
       REDIS_HOST: redis
+      REDIS_SESSION_HOST: redis-session
       # ⚠️ `MEILISEARCH_HOST` هو ما يقرؤه `config/scout.php` حرفيّاً. كان هنا
       # `SCOUT_MEILISEARCH_HOST` — اسمٌ لا يقرؤه أحد — فيسقطُ إلى الافتراضيِّ
       # `http://localhost:7700`، أي داخلَ حاويةِ الواجهةِ الخلفيّةِ حيث لا شيءَ
@@ -198,6 +201,7 @@ services:
       LOG_STACK: stderr,daily
       LOG_LEVEL: info
       REDIS_HOST: redis
+      REDIS_SESSION_HOST: redis-session
       MEILISEARCH_HOST: http://meilisearch:7700
       # ⚠️ العنوانُ العامُّ للموقع، وغيابُه كانَ يُسقِطُ أربعةَ أشياءَ في صمت.
       # `config/cms.php` و`config/cors.php` يقرآنِ `FRONTEND_URL` ويسقطانِ إلى
@@ -387,6 +391,8 @@ services:
       # قالبٌ لا ملفٌّ ثابت: `envsubst` يملأُ اسمَ النطاقِ عندَ الإقلاع، فالنطاقُ
       # يعيشُ في `.env` مع بقيّةِ الإعداداتِ بدلاً من نسخةٍ معدَّلةٍ باليد.
       DOMAIN: ${DOMAIN}
+      # Empty is allowed and refuses nobody; UNSET would leave the literal in the template.
+      ORIGIN_KEY: ${ORIGIN_KEY:-}
     networks: [elmotamayez]
     depends_on:
       backend: { condition: service_started }
@@ -469,6 +475,20 @@ services:
     command: redis-server --appendonly yes --maxmemory 1gb --maxmemory-policy noeviction
     volumes:
       - redis-data:/data
+    networks: [elmotamayez]
+
+  # ⛔ Login sessions, apart from the queue and the cache (security scan 2026-12-22, F2).
+  # Any anonymous request can open a session, and in the `redis` above (`noeviction`)
+  # filling it fails every write on the platform. Here a full store drops
+  # sessions instead: during a flood officers are signed out of /admin, repeatedly if it
+  # lasts, and nothing else stops. The site itself signs in with a bearer token.
+  # ⚠️ Never put this eviction policy on `redis`: it holds the queue, the rate-limit
+  # counters and the two-factor challenges. Nothing is kept on disk, deliberately.
+  redis-session:
+    image: redis:7.4.11-alpine
+    restart: unless-stopped
+    logging: *logging
+    command: redis-server --save "" --appendonly no --maxmemory 128mb --maxmemory-policy allkeys-lru
     networks: [elmotamayez]
 
   # ⛔ **v1.6.2 ← v1.54.0 (قرارُ المالك ٢٠٢٦-٠٩-٢٧)، ومجلّدُ بياناتٍ جديد.** صيغةُ

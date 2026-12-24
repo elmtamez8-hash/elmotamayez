@@ -28,6 +28,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { StatTile } from "@/components/ui/StatTile";
 import { classSessions, type ClassSession } from "@/lib/class-sessions";
+import { SHORT_NOTICE_HINT } from "@/lib/short-notice";
 import {
   cohortEventLabel,
   manageCohorts,
@@ -450,6 +451,7 @@ export default function ManageCohortPage({
                 onChange={(duration) => setOneOff({ ...oneOff, duration })}
               />
             </div>
+            <p className="mt-3 text-xs text-ink-muted">{SHORT_NOTICE_HINT}</p>
             <div className="mt-4">
               <Button
                 variant="secondary"

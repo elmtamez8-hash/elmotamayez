@@ -49,6 +49,8 @@ interface SubscriptionDirectory
      * this session type, at this moment.
      *
      * @param  list<int>  $studentUserIds
+     * @param  int|null  $cohortId  the session's group: a plan bought for something
+     *                              wider does not reach one that is priced apart
      * @return list<int> the subset that did
      */
     public function subscriberIdsAmong(
@@ -56,6 +58,7 @@ interface SubscriptionDirectory
         int $courseId,
         string $sessionType,
         DateTimeInterface $moment,
+        ?int $cohortId = null,
     ): array;
 
     /**
@@ -76,6 +79,14 @@ interface SubscriptionDirectory
      * refusal branch to avoid.
      */
     public function hasSellablePlanFor(int $courseId, ?string $sessionType = null): bool;
+
+    /**
+     * Whether this student's live group plan was bought for something wider than
+     * a group that is priced apart — so joining would carry that plan into
+     * sessions it was never sold for. False for somebody who holds the group's
+     * own plan, and for somebody with no covering plan, who pays per session.
+     */
+    public function holdsOnlyWiderPlanFor(int $studentUserId, int $courseId, int $workspaceId, string $cohortUuid): bool;
 
     /**
      * The lowest sellable price a course's public page may show (review

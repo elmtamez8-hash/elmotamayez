@@ -9,6 +9,7 @@ use App\Modules\Courses\Models\Course;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Support\SchedulableTeachers;
 use App\Modules\Tenancy\Support\Permissions;
+use App\Modules\Tenancy\Support\Roles;
 use App\Policies\BasePolicy;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\CohortDirectory;
@@ -50,11 +51,17 @@ class ClassSessionPolicy extends BasePolicy
      * a classmate's booked one-to-one hour among them, whose group name carries
      * that classmate's full name. A seat holder and the workspace's staff read
      * it as before; a course-less session keeps the workspace-wide reading.
+     *
+     * ⛔ «STAFF» IS THE PIVOT ROLE AND THE STAFF SCOPE, NEVER `SESSIONS_VIEW`
+     * ALONE (2026-12-23): the student role holds that permission too. Staff
+     * outside their own courses fall through to the student's question.
      */
     public function readDetails(User $user, ClassSession $session): Response
     {
         if ($session->holdsSeat($user)
-            || WorkspacePermission::holds($user, (int) $session->workspace_id, Permissions::SESSIONS_VIEW)) {
+            || ($this->isStaffOf($user, $session)
+                && WorkspacePermission::holds($user, (int) $session->workspace_id, Permissions::SESSIONS_VIEW)
+                && $this->withinAssistantScope($user, $session)->allowed())) {
             return Response::allow();
         }
 
@@ -67,6 +74,35 @@ class ClassSessionPolicy extends BasePolicy
                 || app(CohortDirectory::class)->wasEverMember($user, (int) $session->cohort_id));
 
         return $mayRead ? Response::allow() : Response::deny();
+    }
+
+    /**
+     * The whole class register (`GET …/attendance`); everybody else who passes
+     * `view` reads their own row.
+     *
+     * ⛔ ASKED ON ITS OWN, BECAUSE `view` CANNOT CARRY IT: that ability admits any
+     * enrolment in the workspace before it reaches the staff scope, so a confined
+     * assistant or a colleague teacher who was also enrolled in some course here
+     * read the register of every session with their `ATTENDANCE_VIEW`.
+     */
+    public function readRegister(User $user, ClassSession $session): Response
+    {
+        if (($workspaceCheck = $this->belongsToCurrentWorkspace($session))->denied()) {
+            return $workspaceCheck;
+        }
+
+        return $user->can(Permissions::ATTENDANCE_VIEW)
+            ? $this->withinAssistantScope($user, $session)
+            : Response::deny();
+    }
+
+    /** A non-student pivot role in the session's own workspace. */
+    private function isStaffOf(User $user, ClassSession $session): bool
+    {
+        return $user->workspaces()
+            ->wherePivot('role', '!=', Roles::STUDENT)
+            ->where('workspaces.id', $session->workspace_id)
+            ->exists();
     }
 
     public function viewAny(User $user): Response
@@ -147,9 +183,7 @@ class ClassSessionPolicy extends BasePolicy
         | ⚠️ A READ, SCOPED ON PURPOSE: the staff list (`ClassSessionController::
         | index`) names a confined assistant's own courses only, and a list that
         | hides a row while its uuid still opens is the draft-course hole #281
-        | closed. This also takes the far session's register (`GET …/attendance`
-        | authorises on this ability) — `ATTENDANCE_VIEW` stays workspace-wide
-        | for a session the assistant may open.
+        | closed. The register behind `GET …/attendance` is `readRegister()`.
         */
         return $this->withinAssistantScope($user, $session);
     }

@@ -86,6 +86,9 @@ it('evicts a returner on the first heartbeat after the room closes', function ()
     Sanctum::actingAs($this->owner);
     $this->postJson("/api/v1/class-sessions/{$uuid}/join")->assertOk();
 
+    // The lesson has started: time before the bell is worth nothing.
+    $this->travel(6)->minutes();
+
     // The student is in the room and being counted, exactly as they should be.
     Sanctum::actingAs($this->student);
     $this->postJson("/api/v1/class-sessions/{$uuid}/join")->assertOk();

@@ -113,3 +113,27 @@ it('caps a long silence at two intervals', function (): void {
 
     CarbonImmutable::setTestNow();
 });
+
+/*
+| The door opens a quarter of an hour early, and waiting is not teaching: counted,
+| an eighteen-minute lesson was «delivered» before its own start.
+*/
+it('credits no time before the lesson starts, and only the part after it across the bell', function (): void {
+    $bell = CarbonImmutable::now()->startOfMinute()->addMinutes(15);
+    $this->session->forceFill(['starts_at' => $bell, 'ends_at' => $bell->addHour()])->save();
+
+    foreach ([-600, -570, -20] as $offset) {
+        CarbonImmutable::setTestNow($bell->addSeconds($offset));
+        $attendance = app(RecordPresencePing::class)->handle($this->session, $this->owner);
+    }
+
+    expect($attendance->stay_seconds)->toBe(0);
+
+    CarbonImmutable::setTestNow($bell->addSeconds(10));
+    expect(app(RecordPresencePing::class)->handle($this->session, $this->owner)->stay_seconds)->toBe(10);
+
+    CarbonImmutable::setTestNow($bell->addSeconds(40));
+    expect(app(RecordPresencePing::class)->handle($this->session, $this->owner)->stay_seconds)->toBe(40);
+
+    CarbonImmutable::setTestNow();
+});

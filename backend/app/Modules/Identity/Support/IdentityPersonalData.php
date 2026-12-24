@@ -19,6 +19,7 @@ use App\Shared\Support\ExpiryBehaviour;
 use App\Shared\Support\ExportWalk;
 use App\Shared\Support\GuardianPermission;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -74,6 +75,7 @@ class IdentityPersonalData implements PersonalDataOwner
             'first_name' => $user->first_name,
             'last_name' => $user->last_name,
             'country' => $user->country,
+            'photo_url' => AccountPhoto::url($user),
             'created_at' => $user->created_at?->toIso8601String(),
         ]];
 
@@ -173,9 +175,10 @@ class IdentityPersonalData implements PersonalDataOwner
             */
             yield from ExportWalk::keyed(
                 'guardian_link',
-                ParentStudentRelation::query()
+                // Grouped: the walk adds «id > last», and a loose OR escapes it.
+                ParentStudentRelation::query()->where(fn (Builder $query) => $query
                     ->where('student_user_id', $user->getKey())
-                    ->orWhere('guardian_user_id', $user->getKey()),
+                    ->orWhere('guardian_user_id', $user->getKey())),
                 fn (ParentStudentRelation $relation): array => [
                     /*
                     | جهةُ القارئِ من العلاقة، بلا تسميةِ الطرفِ الآخر — وهي
@@ -229,9 +232,9 @@ class IdentityPersonalData implements PersonalDataOwner
 
         yield from ExportWalk::keyed(
             'referral_record',
-            Referral::query()
+            Referral::query()->where(fn (Builder $query) => $query
                 ->where('referrer_user_id', $user->getKey())
-                ->orWhere('referred_user_id', $user->getKey()),
+                ->orWhere('referred_user_id', $user->getKey())),
             fn (Referral $referral): array => [
                 'uuid' => $referral->uuid,
                 // Which side they were on, without naming who was on the other.
@@ -362,7 +365,10 @@ class IdentityPersonalData implements PersonalDataOwner
                 'timezone' => null,
             ])->save();
 
+            AccountPhoto::destroy($user->studentProfile()->value('avatar_path'));
+
             $user->studentProfile()->update([
+                'avatar_path' => null,
                 'date_of_birth' => null,
                 'dob_is_estimated' => null,
                 'guardian_contact' => null,
@@ -432,6 +438,6 @@ class IdentityPersonalData implements PersonalDataOwner
 
     private function alreadyAnonymised(User $user): bool
     {
-        return str_starts_with((string) $user->email, 'anonymised+');
+        return Anonymiser::isAnonymised((string) $user->email);
     }
 }

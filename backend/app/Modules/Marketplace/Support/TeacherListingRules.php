@@ -36,7 +36,7 @@ final class TeacherListingRules
             'grade_levels' => ['required', 'array', 'min:1'],
             'grade_levels.*' => ['string', Rule::in(self::activeSlugs(GradeLevel::class))],
             'years_experience' => ['required', 'integer', 'min:0', 'max:60'],
-            'qualifications' => ['array'],
+            'qualifications' => ['array', 'max:10'],
             'qualifications.*' => ['string', 'max:255'],
             /*
             | Spec 022 · FR-016 — a CLOSED SET, and not a catalogue.
@@ -52,8 +52,8 @@ final class TeacherListingRules
             | an operator screen for three rows is a table nobody edits and a
             | seeder nobody remembers to backfill.
             */
-            'teaching_languages' => ['required', 'array', 'min:1'],
-            'teaching_languages.*' => ['string', Rule::in(TeachingLanguages::all())],
+            'teaching_languages' => ['required', 'array', 'min:1', 'max:'.count(TeachingLanguages::all())],
+            'teaching_languages.*' => ['string', 'distinct', Rule::in(TeachingLanguages::all())],
             'headline' => ['required', 'string', 'max:150'],
             'bio' => ['nullable', 'string', 'max:5000'],
 

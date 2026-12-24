@@ -18,6 +18,7 @@ use App\Modules\Assessments\Support\AdaptiveSeal;
 use App\Modules\Assessments\Support\AdaptiveSettings;
 use App\Modules\Assessments\Support\AnswerMarker;
 use App\Modules\Assessments\Support\PracticePaper;
+use App\Modules\Assessments\Support\PracticePool;
 use App\Shared\Actions\Action;
 use DomainException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -44,6 +45,7 @@ class AnswerAdaptiveStep extends Action
 {
     public function __construct(
         private readonly AnswerMarker $marker,
+        private readonly PracticePool $pool,
         private readonly AdaptiveLadder $ladder,
         private readonly AdaptiveSettings $settings,
         private readonly PracticePaper $paper,
@@ -106,6 +108,7 @@ class AnswerAdaptiveStep extends Action
         $streak = $correct ? $session->correct_streak + 1 : 0;
 
         $snapshot = $item->snapshot;
+        $withheld = $this->pool->isWithheld((int) $session->workspace_id, (int) $session->learner()->getKey(), (int) $item->question_id);
 
         /*
         | The marked answer, built once and handed to whichever ending follows.
@@ -115,10 +118,10 @@ class AnswerAdaptiveStep extends Action
         */
         $marked = fn (AdaptiveSession $ended, ?AttemptItem $next, bool $changed, ?string $note): array => [
             'is_correct' => $correct,
-            'correct_option_ids' => $item->correctOptionIds(),
+            'correct_option_ids' => $withheld ? [] : $item->correctOptionIds(),
             // Optional on the bank, so the screen renders without it rather than
             // going blank on every question a teacher imported in bulk.
-            'explanation' => is_string($snapshot['explanation'] ?? null) ? $snapshot['explanation'] : null,
+            'explanation' => ! $withheld && is_string($snapshot['explanation'] ?? null) ? $snapshot['explanation'] : null,
             'session' => $ended,
             'item' => $next,
             'difficulty_changed' => $changed,

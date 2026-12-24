@@ -32,7 +32,9 @@ class SessionBookingResource extends JsonResource
              */
             'may_cancel_until' => $this->whenLoaded(
                 'classSession',
-                fn (): ?string => $this->classSession?->cancellationDeadline()->toIso8601String(),
+                fn (): ?string => $this->classSession === null
+                    ? null
+                    : $this->freeCancellationUntil($this->classSession)->toIso8601String(),
             ),
             'session' => ClassSessionResource::make($this->whenLoaded('classSession')),
         ];

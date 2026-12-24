@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Modules\Payments\Actions\InitiatePayment;
 use App\Modules\Payments\Enums\CallbackResult;
 use App\Modules\Payments\Enums\PaymentStatus;
+use App\Modules\Payments\Http\Controllers\WebhookController;
+use App\Modules\Payments\Jobs\PruneRefusedCallbacksJob;
 use App\Modules\Payments\Models\Order;
 use App\Modules\Payments\Models\PaymentTransaction;
 use App\Modules\Payments\Models\ProviderCallback;
@@ -90,6 +92,52 @@ it('records two refusals as two rows, not one', function (): void {
     // constant would make one junk request turn every later refusal into a
     // "duplicate" and silence the log SC-002 requires.
     expect(ProviderCallback::query()->withoutWorkspaceScope()->count())->toBe(2);
+});
+
+it('stores a refused body as its size and hash, never its content', function (): void {
+    // Security scan 2026-12-22, F1: any stranger could fill this column.
+    $this->provider->signatureValid = false;
+    $body = (string) json_encode([str_repeat('k', 30_000) => 'v', 'pan' => 4111111111111111]);
+
+    $this->call('POST', '/api/v1/webhooks/payments/gateway', content: $body)->assertAccepted();
+
+    expect(ProviderCallback::query()->withoutWorkspaceScope()->firstOrFail()->payload)
+        ->toBe(['bytes' => strlen($body), 'sha256' => hash('sha256', $body)]);
+});
+
+it('refuses a body no notification is as large as, and records nothing', function (?string $declared): void {
+    $this->call(
+        'POST',
+        '/api/v1/webhooks/payments/gateway',
+        server: $declared === null ? [] : ['CONTENT_LENGTH' => $declared],
+        content: $declared === null ? str_repeat('x', WebhookController::MAX_BODY_BYTES + 1) : 'x',
+    )->assertStatus(413);
+
+    expect(ProviderCallback::query()->withoutWorkspaceScope()->count())->toBe(0);
+})->with(['the length it declares' => (string) (WebhookController::MAX_BODY_BYTES + 1), 'the bytes that arrived' => null]);
+
+it('prunes week-old refusals and nothing the provider signed', function (): void {
+    $row = fn (?CallbackResult $result, int $daysAgo): ProviderCallback => ProviderCallback::factory()->create([
+        'result' => $result,
+        'processed_at' => now()->subDays($daysAgo),
+    ]);
+
+    $old = $row(CallbackResult::RejectedSignature, PruneRefusedCallbacksJob::KEEP_DAYS + 1);
+    $kept = [
+        $row(CallbackResult::RejectedSignature, PruneRefusedCallbacksJob::KEEP_DAYS - 1),
+        ...array_map(
+            fn (CallbackResult $result) => $row($result, 400),
+            array_values(array_filter(CallbackResult::cases(), fn ($r): bool => $r !== CallbackResult::RejectedSignature)),
+        ),
+        $row(null, 400),
+    ];
+
+    (new PruneRefusedCallbacksJob(batchSize: 1))->handle();
+
+    $left = ProviderCallback::query()->withoutWorkspaceScope()->pluck('id')->all();
+
+    expect($left)->toEqualCanonicalizing(array_map(fn ($callback) => $callback->getKey(), $kept))
+        ->not->toContain($old->getKey());
 });
 
 // Idempotency ----------------------------------------------------------------

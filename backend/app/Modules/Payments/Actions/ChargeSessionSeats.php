@@ -9,6 +9,7 @@ use App\Modules\Courses\Models\Course;
 use App\Modules\LiveSessions\Enums\BookingStatus;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\Payments\Data\CreditMovement;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Events\CreditConsumed;
 use App\Modules\Payments\Models\CreditBalance;
@@ -17,10 +18,11 @@ use App\Modules\Payments\Models\CreditTransaction;
 use App\Modules\Payments\Models\SessionUnlock;
 use App\Modules\Payments\Models\Subscription;
 use App\Modules\Payments\Support\BalanceAnnouncer;
+use App\Modules\Payments\Support\CourseCredits;
 use App\Modules\Payments\Support\CreditAccounts;
 use App\Modules\Payments\Support\CreditLedger;
-use App\Modules\Payments\Support\ExamMode;
 use App\Modules\Payments\Support\SubscriptionEligibility;
+use App\Modules\Tenancy\Models\Workspace;
 use App\Shared\Actions\Action;
 use DomainException;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -76,7 +78,6 @@ class ChargeSessionSeats extends Action
         private readonly CreditAccounts $accounts,
         private readonly CreditLedger $ledger,
         private readonly BalanceAnnouncer $announcer,
-        private readonly ExamMode $examMode,
         private readonly SubscriptionEligibility $subscriptions,
         private readonly UnlockSessionContent $unlock,
         private readonly SettleCreditHold $settle,
@@ -185,12 +186,30 @@ class ChargeSessionSeats extends Action
         | window, which moves every balance in a workspace at once. This is the
         | same shape, one room smaller.
         */
-        $inExamWindow = $this->examMode->isOpen((int) $session->workspace_id);
+        $type = CreditSessionType::forSession($session->type);
+        $studentIds = array_map(static fn (User $student): int => (int) $student->getKey(), $seatHolders);
+        $rows = $this->accounts->creditsForMany($studentIds, (int) $course->getKey());
 
-        $balances = new EloquentCollection(array_map(
-            fn (User $student): CreditBalance => $this->accounts->balanceFor($student, $course),
-            $seatHolders,
-        ));
+        // A student who never held a balance here gets one before the loop, so the
+        // charge always has a row to lock.
+        foreach ($seatHolders as $student) {
+            if (! $rows->has((int) $student->getKey())) {
+                $rows->put(
+                    (int) $student->getKey(),
+                    new CourseCredits(new EloquentCollection([$this->accounts->balanceFor($student, $course, $type)])),
+                );
+            }
+        }
+
+        $balances = new EloquentCollection($rows->flatMap(fn (CourseCredits $credits) => $credits->rows)->all());
+
+        // The row each seat was frozen on — the LAST freeze, settled or not: the
+        // sweep releases a late one, and the credit it named is still what pays.
+        $heldOn = DB::table('credit_holds')
+            ->where('class_session_id', $session->getKey())
+            ->whereIn('student_user_id', $studentIds)
+            ->orderBy('id')
+            ->pluck('credit_balance_id', 'student_user_id');
 
         /*
         | One Workspace instance, shared by every balance in the room.
@@ -226,7 +245,7 @@ class ChargeSessionSeats extends Action
         | lookup here would be the same N+1 wearing a fourth face.
         */
         $covered = $this->subscriptions->coveringSessionFor(
-            array_map(static fn (User $student): int => (int) $student->getKey(), $seatHolders),
+            $studentIds,
             $session,
         );
 
@@ -287,24 +306,25 @@ class ChargeSessionSeats extends Action
 
         $entries = [];
 
-        foreach ($balances as $balance) {
+        foreach ($studentIds as $studentId) {
             $entry = $this->chargeOne(
                 $session,
-                $balance,
+                $studentId,
+                $type,
+                isset($heldOn[$studentId]) ? (int) $heldOn[$studentId] : null,
+                $workspace,
                 $billableSeats,
                 count($seatHolders),
                 $mismatch,
-                $covered[(int) $balance->student_user_id] ?? null,
+                $covered[$studentId] ?? null,
                 // Null means «not judged» — the pre-035 fallback, which charges.
                 $chargedSeatIds === null
-                    || in_array((int) $balance->student_user_id, $chargedSeatIds, true),
+                    || in_array($studentId, $chargedSeatIds, true),
             );
 
             if ($entry !== null) {
                 $entries[] = $entry;
             }
-
-            $studentId = (int) $balance->student_user_id;
 
             $chargeable = $chargedSeatIds === null
                 || in_array($studentId, $chargedSeatIds, true);
@@ -328,7 +348,8 @@ class ChargeSessionSeats extends Action
         // would read as "no change".
         if ($entries !== []) {
             $this->announcer->announceStandingChanges(
-                CreditBalance::query()->withoutWorkspaceScope()->whereIn('id', $balances->modelKeys())->get(),
+                new EloquentCollection($this->accounts->creditsForMany($studentIds, (int) $course->getKey())
+                    ->flatMap(fn (CourseCredits $credits) => $credits->rows)->all()),
                 $wasBlocked,
             );
         }
@@ -356,7 +377,7 @@ class ChargeSessionSeats extends Action
         | picks it up again, and the entries already written are refused by their
         | idempotency key while the holds are settled on the second pass.
         */
-        $this->settleHolds($session, $balances, $chargedSeatIds);
+        $this->settleHolds($session, $studentIds, $chargedSeatIds);
 
         // AFTER the whole loop, never per seat. A throw partway through leaves
         // the stamp unwritten, the sweep picks the session up again, and the
@@ -371,17 +392,13 @@ class ChargeSessionSeats extends Action
     /**
      * End every freeze on this session, charged or released.
      *
-     * @param  EloquentCollection<int, CreditBalance>  $balances
+     * @param  list<int>  $seatIds
      * @param  array<int, int>|null  $chargedSeatIds  null means «not judged» —
      *                                                the pre-035 fallback,
      *                                                which charges every seat
      */
-    private function settleHolds(ClassSession $session, EloquentCollection $balances, ?array $chargedSeatIds): void
+    private function settleHolds(ClassSession $session, array $seatIds, ?array $chargedSeatIds): void
     {
-        $seatIds = array_values($balances
-            ->map(static fn (CreditBalance $balance): int => (int) $balance->student_user_id)
-            ->all());
-
         $charged = $chargedSeatIds === null
             ? $seatIds
             : array_values(array_intersect($seatIds, $chargedSeatIds));
@@ -418,9 +435,42 @@ class ChargeSessionSeats extends Action
         return array_values(User::query()->whereIn('id', $ids)->get()->all());
     }
 
+    /**
+     * The row this seat is charged to, read under the lock (spec 044).
+     *
+     * Null when the seat already has its entry on ANY of the student's rows. The
+     * ledger's key is per row, so it does not answer this — not even for a student
+     * with one row: a first run spends their last credit there, and a re-run would
+     * open a typed row and charge the same seat again.
+     */
+    private function rowToCharge(ClassSession $session, CourseCredits $credits, CreditSessionType $type, ?int $heldOn): ?CreditBalance
+    {
+        if (CreditTransaction::query()
+            ->withoutWorkspaceScope()
+            ->whereIn('credit_balance_id', $credits->rows->modelKeys())
+            ->where('type', CreditTransactionType::Consume)
+            ->where('source_type', 'class_session')
+            ->where('source_id', $session->getKey())
+            ->exists()) {
+            return null;
+        }
+
+        /** @var CreditBalance $first */
+        $first = $credits->rows->first();
+
+        return $credits->rows->firstWhere('id', $heldOn)
+            ?? $credits->rowWithCredit($type)
+            // Nothing to pay with: a debt of the lesson's own type.
+            ?? $credits->row($type)
+            ?? $this->accounts->balanceFor($first->student()->firstOrFail(), $first->course()->withoutWorkspaceScope()->firstOrFail(), $type);
+    }
+
     private function chargeOne(
         ClassSession $session,
-        CreditBalance $balance,
+        int $studentId,
+        CreditSessionType $type,
+        ?int $heldOn,
+        ?Workspace $workspace,
         int $billableSeats,
         int $seatHolders,
         bool $mismatch,
@@ -428,58 +478,73 @@ class ChargeSessionSeats extends Action
         bool $chargeable = true,
     ): ?CreditTransaction {
 
-        $entry = $this->ledger->post(new CreditMovement(
-            balance: $balance,
-            type: CreditTransactionType::Consume,
-            /*
-            | ⚠️ ZERO, NOT «no entry» — and 035 · T034 adds a second road to the
-            | same zero. A subscription covers the seat, OR the student was
-            | exempt: gave notice through a reschedule nobody answered, was
-            | excused before the room closed, or was ejected from it.
-            |
-            | Either way the ROW is written. Skipping it would look identical on
-            | every balance assertion and would break
-            | `ReconcileCreditBalancesJob`'s «one consumption entry per seat of a
-            | charged session» — nightly, for every exempt student, permanently,
-            | with the ledger and the balances still agreeing perfectly.
-            */
-            credits: $subscription === null && $chargeable ? -1 : 0,
-            sourceType: 'class_session',
-            // The idempotency key. The unique index on
-            // (balance, type, source_type, source_id) is what makes a replayed
-            // event, a retried job and an operator running the sweep twice land
-            // on one entry — not a count-then-insert, which is the race itself.
-            sourceId: (int) $session->getKey(),
-            // Written at INSERT, because the ledger is append-only:
-            // CreditTransaction::booted() throws on `updating`, so a discrepancy
-            // noticed after the row exists has nowhere to go. A log line alone
-            // does not survive rotation, and "worth a human look" has to.
-            meta: [
-                'billable_seats' => $billableSeats,
-                'seat_holders' => $seatHolders,
-                'seat_count_mismatch' => $mismatch,
-                // ⚠️ THE ENTRY SAYS WHY IT COST NOTHING. A zero-credit Consume
-                // with no explanation beside it is indistinguishable from a bug
-                // to whoever reads the ledger next, and this column is written
-                // at INSERT because the ledger is append-only — a reason worked
-                // out later has nowhere to go.
-                'subscription_uuid' => $subscription?->uuid,
-                'plan_uuid' => $subscription?->plan?->uuid,
-                // 035 — the other reason a row can cost nothing. Without it a
-                // zero entry with no subscription behind it is indistinguishable
-                // from a defect to whoever reads the ledger in a month.
-                'exempt_seat' => ! $chargeable,
-            ],
-            // Explicit, though it is also the DTO's default. The floor guards
-            // BOOKING; this is the recording of a debt already incurred.
-            // Refusing it would leave the platform owing the teacher — 014
-            // earned them their fee from this same event — with no claim
-            // recorded against anyone (research › R17). Exam mode makes that
-            // systematic, since it forces the floor to zero.
-            enforceFloor: false,
-        ));
+        // The lock and the choice are one step: chosen outside, a second worker
+        // could settle the freeze in between and send this one to another row.
+        [$balance, $entry] = DB::transaction(function () use ($session, $studentId, $type, $heldOn, $workspace, $billableSeats, $seatHolders, $mismatch, $subscription, $chargeable): array {
+            $credits = $this->accounts->creditsFor($studentId, (int) $session->course_id, lock: true);
+            $balance = $this->rowToCharge($session, $credits, $type, $heldOn);
 
-        if ($entry === null) {
+            if ($balance === null) {
+                return [null, null];
+            }
+
+            if ($workspace !== null) {
+                $balance->setRelation('workspace', $workspace);
+            }
+
+            return [$balance, $this->ledger->post(new CreditMovement(
+                balance: $balance,
+                type: CreditTransactionType::Consume,
+                /*
+                | ⚠️ ZERO, NOT «no entry» — and 035 · T034 adds a second road to the
+                | same zero. A subscription covers the seat, OR the student was
+                | exempt: gave notice through a reschedule nobody answered, was
+                | excused before the room closed, or was ejected from it.
+                |
+                | Either way the ROW is written. Skipping it would look identical on
+                | every balance assertion and would break
+                | `ReconcileCreditBalancesJob`'s «one consumption entry per seat of a
+                | charged session» — nightly, for every exempt student, permanently,
+                | with the ledger and the balances still agreeing perfectly.
+                */
+                credits: $subscription === null && $chargeable ? -1 : 0,
+                sourceType: 'class_session',
+                // The idempotency key. The unique index on
+                // (balance, type, source_type, source_id) is what makes a replayed
+                // event, a retried job and an operator running the sweep twice land
+                // on one entry — not a count-then-insert, which is the race itself.
+                sourceId: (int) $session->getKey(),
+                // Written at INSERT, because the ledger is append-only:
+                // CreditTransaction::booted() throws on `updating`, so a discrepancy
+                // noticed after the row exists has nowhere to go. A log line alone
+                // does not survive rotation, and "worth a human look" has to.
+                meta: [
+                    'billable_seats' => $billableSeats,
+                    'seat_holders' => $seatHolders,
+                    'seat_count_mismatch' => $mismatch,
+                    // ⚠️ THE ENTRY SAYS WHY IT COST NOTHING. A zero-credit Consume
+                    // with no explanation beside it is indistinguishable from a bug
+                    // to whoever reads the ledger next, and this column is written
+                    // at INSERT because the ledger is append-only — a reason worked
+                    // out later has nowhere to go.
+                    'subscription_uuid' => $subscription?->uuid,
+                    'plan_uuid' => $subscription?->plan?->uuid,
+                    // 035 — the other reason a row can cost nothing. Without it a
+                    // zero entry with no subscription behind it is indistinguishable
+                    // from a defect to whoever reads the ledger in a month.
+                    'exempt_seat' => ! $chargeable,
+                ],
+                // Explicit, though it is also the DTO's default. The floor guards
+                // BOOKING; this is the recording of a debt already incurred.
+                // Refusing it would leave the platform owing the teacher — 014
+                // earned them their fee from this same event — with no claim
+                // recorded against anyone (research › R17). Exam mode makes that
+                // systematic, since it forces the floor to zero.
+                enforceFloor: false,
+            ))];
+        });
+
+        if ($entry === null || $balance === null) {
             // Already charged. The duplicate is the mechanism working rather
             // than a failure, so nothing is said and nothing is dispatched.
             return null;

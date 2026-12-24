@@ -6,6 +6,7 @@ namespace App\Modules\LiveSessions\Support;
 
 use App\Models\User;
 use App\Modules\LiveSessions\Enums\BookingStatus;
+use App\Modules\LiveSessions\Enums\ClassSessionType;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\FreezePeriod;
 use App\Shared\Contracts\AccountStanding;
@@ -140,13 +141,21 @@ class BookingEligibility
         */
         // The seat's own room size and date — a group-only plan does not lift
         // withholding on a one-to-one lesson, nor a plan ending before the day.
-        $money = $this->standing->refusalFor($student, (int) $session->course_id, $session->type->value, $session->starts_at);
+        $money = $this->standing->refusalFor($student, (int) $session->course_id, $session->type->value, $session->starts_at, $session->cohort_id);
 
         if (! $money['withheld']) {
             return null;
         }
 
         $needed = $money['credits_needed'];
+
+        // Credit that would pay for the OTHER kind of lesson (spec 044): said by
+        // name, or a student looking at eight credits reads «لا يكفي» as a fault.
+        if (isset($money['other_type'])) {
+            [$own, $other] = $session->type === ClassSessionType::Group ? ['الجماعية', 'الفردية'] : ['الفردية', 'الجماعية'];
+
+            return "رصيدك في هذا الكورس للحصص {$other}، وهذه من الحصص {$own}. تحتاج ".CountedNoun::of($needed, CountedNoun::SESSIONS_OBJECT)." على الأقل من رصيد الحصص {$own}، وتُشترى من صفحة الأرصدة.";
+        }
 
         // ⚠️ «صفحة الأرصدة» is read by `PrivateSessionRequestForm` to draw the
         // buy-credits link under this refusal — keep the phrase.
@@ -213,7 +222,7 @@ class BookingEligibility
             return null;
         }
 
-        if ($this->holds->availableFor($student, (int) $session->course_id) >= 1) {
+        if ($this->holds->availableFor($student, (int) $session->course_id, $session->type->value) >= 1) {
             return null;
         }
 
@@ -236,7 +245,7 @@ class BookingEligibility
             return null;
         }
 
-        $held = $this->holds->heldFor($student, (int) $session->course_id);
+        $held = $this->holds->heldFor($student, (int) $session->course_id, $session->type->value);
 
         if ($held['first_release_at'] === null) {
             // Nothing frozen and nothing available: an empty balance, which the

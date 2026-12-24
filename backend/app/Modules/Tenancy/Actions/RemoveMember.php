@@ -6,6 +6,7 @@ namespace App\Modules\Tenancy\Actions;
 
 use App\Models\User;
 use App\Modules\Tenancy\Events\WorkspaceMemberRemoved;
+use App\Modules\Tenancy\Models\Invitation;
 use App\Modules\Tenancy\Models\Workspace;
 use App\Shared\Actions\Action;
 use App\Shared\Traits\LogsActivity;
@@ -25,6 +26,8 @@ class RemoveMember extends Action
                 ->where('model_id', $member->getKey())
                 ->where('team_id', $workspace->getKey())
                 ->delete();
+
+            Invitation::voidPending((int) $workspace->getKey(), $member->email);
 
             if ($member->last_workspace_id === $workspace->getKey()) {
                 $member->forceFill(['last_workspace_id' => null])->save();

@@ -1,5 +1,6 @@
 "use client";
 
+import { CreditsByType } from "@/components/billing/CreditsByType";
 import { useCallback, useEffect, useState } from "react";
 
 import { billing, type CreditBalance } from "@/lib/billing";
@@ -79,6 +80,7 @@ export function ChildBalanceCard({ studentUuid, studentName }: ChildCardProps) {
                   في صفحةِ الأرصدة، حيثُ للجملةِ مكانٌ تقولُ فيه نفسَها. */}
               الحصص المتاحة: <bdi>{arabicNumber(balance.available_credits)}</bdi>
             </p>
+            <CreditsByType balance={balance} />
             {balance.is_withheld && (
               <p className="mt-1 text-sm text-danger-ink">
                 {/* العددُ من الخادم: الأرضيّةُ الفعليّةُ تعتمدُ على السقفِ ونمطِ

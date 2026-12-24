@@ -7,6 +7,7 @@ namespace App\Modules\LiveSessions\Actions;
 use App\Modules\LiveSessions\Enums\BookingStatus;
 use App\Modules\LiveSessions\Enums\ClassSessionStatus;
 use App\Modules\LiveSessions\Enums\ClassSessionType;
+use App\Modules\LiveSessions\Events\SessionMoved;
 use App\Modules\LiveSessions\Jobs\FreezeBillableSeatsJob;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\SessionBooking;
@@ -33,8 +34,14 @@ class UpdateClassSession extends Action
         private readonly CancelBooking $bookings,
     ) {}
 
-    /** @param array<string, mixed> $attributes */
-    public function handle(ClassSession $session, array $attributes): ClassSession
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @param  bool  $answersRequest  the move IS the answer to a student's reschedule request, which already
+     *                                tells the room (`SessionRescheduleDecided`) and already exempts its seats
+     *                                (`CloseClassSession::notifiedSeatHolderIds()`). Doing either again here
+     *                                sends the news twice.
+     */
+    public function handle(ClassSession $session, array $attributes, bool $answersRequest = false): ClassSession
     {
         if ($session->status->isTerminal()) {
             throw new DomainException('لا يمكن تعديل حصة منتهية أو ملغاة.');
@@ -83,6 +90,8 @@ class UpdateClassSession extends Action
             $this->assertSeatsNotBelowBooked($session, (int) $attributes['seats_total']);
         }
 
+        $this->assertShape($session, $attributes);
+
         /** @var array{0: CarbonImmutable, 1: CarbonImmutable}|null $window */
         $window = null;
 
@@ -91,6 +100,16 @@ class UpdateClassSession extends Action
                 ? CarbonImmutable::parse((string) $attributes['starts_at'])->utc()
                 : CarbonImmutable::instance($session->starts_at);
             $duration = (int) ($attributes['duration_minutes'] ?? $session->duration_minutes);
+
+            /*
+            | ⛔ NEVER SHORTER ONCE ANYBODY HOLDS A SEAT (owner decision 2026-12-24).
+            | The delivery bar is a share of the duration, so an hour cut to five
+            | minutes is a full charge for a lesson nobody agreed to.
+            */
+            if ($duration < $session->duration_minutes
+                && $session->seats_taken > 0) {
+                throw new DomainException('في هذه الحصة طلاب حجزوا بالفعل، فلا يمكن تقصير مدتها.');
+            }
 
             $attributes['starts_at'] = $startsAt;
             $attributes['ends_at'] = $startsAt->addMinutes($duration);
@@ -118,7 +137,11 @@ class UpdateClassSession extends Action
         // Read BEFORE the save: `getOriginal()` is re-synced by it.
         $previousStart = CarbonImmutable::instance($session->starts_at);
 
-        DB::transaction(function () use ($session, $attributes, $window): void {
+        // Whoever holds a seat NOW is who the move happens to — read before
+        // `releaseSeatsMovedPastTheirSubscription()` gives some of them back.
+        $seatHolderIds = [];
+
+        DB::transaction(function () use ($session, $attributes, $window, $answersRequest, &$seatHolderIds): void {
             if ($window !== null) {
                 SessionClash::assertFree(
                     (int) $session->teacher_profile_id,
@@ -129,6 +152,10 @@ class UpdateClassSession extends Action
             }
 
             $session->fill($attributes)->save();
+
+            if ($session->wasChanged('starts_at')) {
+                $seatHolderIds = $this->settleNoticeOwedToSeats($session, $answersRequest);
+            }
         });
 
         /*
@@ -148,9 +175,98 @@ class UpdateClassSession extends Action
             $this->rearmSeatFreeze($session);
 
             $this->releaseSeatsMovedPastTheirSubscription($session, $previousStart);
+
+            if ($seatHolderIds !== []) {
+                SessionMoved::dispatch($session, $previousStart, $seatHolderIds);
+            }
         }
 
         return $session->refresh();
+    }
+
+    /**
+     * ⛔ A SEAT MOVED ONTO A DEADLINE THAT HAS ALREADY PASSED IS EXEMPT FROM THE
+     * CHARGE IF ITS HOLDER DOES NOT COME.
+     *
+     * Ten students book next week; the teacher moves the lesson to two minutes
+     * from now. None of them can cancel in time, all ten were charged as silent
+     * no-shows and the teacher was paid for ten. `CloseClassSession` already
+     * refused exactly this for a move that answered a reschedule request; the
+     * teacher's own edit is the same event through the other door.
+     *
+     * ⚠️ ONLY THE SEATS HELD AT THE MOMENT OF THE MOVE — whoever books
+     * afterwards chose the new time. And a student who DOES attend is charged
+     * like anybody else: the exemption is read only for a seat below the bar.
+     *
+     * ⚠️ `excused_by_user_id` NULL IS «THE MOVE EXCUSED IT», and it is what lets a
+     * later move with real notice take the exemption back without touching an
+     * excuse a teacher accepted.
+     *
+     * ⚠️ TAKING IT BACK RUNS ON EVERY MOVE, an answered request included:
+     * otherwise a lesson moved to tonight and then, by request, to next week
+     * leaves its holders free not to turn up with a week's notice.
+     *
+     * @return list<int> the seat holders the move is still news to
+     */
+    private function settleNoticeOwedToSeats(ClassSession $session, bool $answersRequest): array
+    {
+        $seats = static fn () => SessionBooking::query()
+            ->withoutWorkspaceScope()
+            ->where('class_session_id', $session->getKey())
+            ->where('status', BookingStatus::Booked->value);
+
+        if ($session->cancellationDeadline()->isFuture()) {
+            $seats()->whereNotNull('excused_at')->whereNull('excused_by_user_id')->update(['excused_at' => null]);
+        } elseif (! $answersRequest) {
+            $seats()->whereNull('excused_at')->update(['excused_at' => now(), 'excused_by_user_id' => null]);
+        }
+
+        if ($answersRequest) {
+            return [];
+        }
+
+        return array_values(array_map(
+            static fn (mixed $id): int => (int) $id,
+            $seats()->pluck('student_user_id')->all(),
+        ));
+    }
+
+    /**
+     * The rules `ScheduleClassSession` asks of a new session, asked of the shape
+     * an edit would LEAVE — type and seats together.
+     *
+     * ⛔ EDITING ASKED NEITHER: a group session of twenty seats retyped
+     * «individual» pays the teacher the individual rate for every one of them.
+     *
+     * ⚠️ ONLY WHEN ONE OF THE TWO REALLY MOVES. A row that predates the rule
+     * must still be retitled, and a form may send every field it holds.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function assertShape(ClassSession $session, array $attributes): void
+    {
+        $type = isset($attributes['type']) ? ClassSessionType::from((string) $attributes['type']) : $session->type;
+        $seats = (int) ($attributes['seats_total'] ?? $session->seats_total);
+
+        if ($type === $session->type && $seats === $session->seats_total) {
+            return;
+        }
+
+        if (! $type->allowsSeats($seats)) {
+            throw new DomainException('عدد المقاعد لا يناسب نوع الحصة.');
+        }
+
+        if ($type === $session->type) {
+            return;
+        }
+
+        if ($type === ClassSessionType::Group && $session->cohort_id === null) {
+            throw new DomainException('حصة المجموعة يجب أن تكون ضمن مجموعة — أنشئها من مجموعة الكورس.');
+        }
+
+        if ($type === ClassSessionType::Individual && $session->cohort_id !== null) {
+            throw new DomainException('هذه الحصة تخص مجموعة، فلا يمكن تحويلها إلى حصة فردية.');
+        }
     }
 
     /**
@@ -196,6 +312,7 @@ class UpdateClassSession extends Action
             (int) $session->course_id,
             $session->type->value,
             $previousStart,
+            $session->cohort_id,
         );
 
         if ($coveredBefore === []) {
@@ -207,6 +324,7 @@ class UpdateClassSession extends Action
             (int) $session->course_id,
             $session->type->value,
             $session->starts_at,
+            $session->cohort_id,
         );
 
         foreach ($seats as $seat) {

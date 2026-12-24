@@ -247,7 +247,7 @@ class LessonController extends Controller
         | mark content high-value, which only protects it.
         */
         return array_key_exists('is_high_value', $payload)
-            && $payload['is_high_value'] !== null
+            // Null too: it is written as «no».
             && ! (bool) $payload['is_high_value']
             && $lesson !== null
             && (bool) $lesson->is_high_value;

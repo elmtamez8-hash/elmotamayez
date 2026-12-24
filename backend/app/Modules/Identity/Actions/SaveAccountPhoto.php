@@ -15,6 +15,7 @@ use Illuminate\Support\Str;
 use Spatie\Image\Enums\Fit;
 use Spatie\Image\Enums\ImageDriver;
 use Spatie\Image\Image;
+use Throwable;
 
 /**
  * صورةُ الحسابِ — وضعاً وحذفاً.
@@ -85,7 +86,8 @@ class SaveAccountPhoto extends Action
                 // ⚠️ والامتدادُ `jpg` دائماً لا `$file->extension()`: ما يُخزَّنُ
                 // بعدَ سطرٍ من هنا JPEG مهما وصلَ، واسمٌ ينتهي بـ`.png` فوقَ
                 // بايتاتِ JPEG هو النوعُ الذي يخمّنُه كلُّ خادمٍ ثابتٍ من الاسم.
-                $user->uuid.'-'.Str::random(8).'.jpg',
+                // Random alone: the name is in a public address, and the account's id is not.
+                Str::random(40).'.jpg',
                 'public',
             );
 
@@ -93,7 +95,14 @@ class SaveAccountPhoto extends Action
                 throw new DomainException('تعذّر حفظ الصورة. حاول مرة أخرى.');
             }
 
-            $this->normalise(Storage::disk('public')->path($stored));
+            try {
+                $this->normalise(Storage::disk('public')->path($stored));
+            } catch (Throwable) {
+                // It passed the type check and would not decode: nothing may stay behind.
+                Storage::disk('public')->delete($stored);
+
+                throw new DomainException('تعذّرت قراءة الصورة. جرّب صورة أخرى.');
+            }
 
             $path = $stored;
         }

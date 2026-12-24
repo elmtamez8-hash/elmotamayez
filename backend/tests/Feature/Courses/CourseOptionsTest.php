@@ -30,8 +30,8 @@ beforeEach(function (): void {
     app(PermissionRegistrar::class)->setPermissionsTeamId($this->workspace->getKey());
 
     $this->near = Course::factory()->create(['workspace_id' => $this->workspace->getKey(), 'status' => 'draft']);
-    $this->nearToo = Course::factory()->create(['workspace_id' => $this->workspace->getKey(), 'status' => 'published']);
-    $this->far = Course::factory()->create(['workspace_id' => $this->workspace->getKey(), 'status' => 'published']);
+    $this->nearToo = Course::factory()->create(['workspace_id' => $this->workspace->getKey(), 'status' => 'published', 'visibility' => 'public']);
+    $this->far = Course::factory()->create(['workspace_id' => $this->workspace->getKey(), 'status' => 'published', 'visibility' => 'public']);
 });
 
 /** @return list<string> */

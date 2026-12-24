@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Spatie\Image\Enums\Fit;
 use Spatie\Image\Enums\ImageDriver;
 use Spatie\Image\Image;
+use Throwable;
 
 /**
  * A teacher's own certificate artwork.
@@ -75,7 +76,14 @@ class UploadCertificateDesign extends Action
             throw new DomainException('تعذّر حفظ الصورة. حاول مرة أخرى.');
         }
 
-        $this->normalise(Storage::disk('public')->path($stored));
+        try {
+            $this->normalise(Storage::disk('public')->path($stored));
+        } catch (Throwable) {
+            // It passed the type check and would not decode: nothing may stay behind.
+            Storage::disk('public')->delete($stored);
+
+            throw new DomainException('تعذّرت قراءة الصورة. جرّب صورة أخرى.');
+        }
 
         $design = new CertificateDesign(['name' => $name]);
 

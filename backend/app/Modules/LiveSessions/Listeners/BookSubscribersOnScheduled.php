@@ -140,6 +140,7 @@ class BookSubscribersOnScheduled implements ShouldQueueAfterCommit
                     $courseId,
                     $session->type->value,
                     $session->starts_at,
+                    $session->cohort_id,
                 );
 
                 $isSubscriber = array_flip($subscriberIds);

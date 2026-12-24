@@ -199,4 +199,11 @@ return [
     | discount built on a typo hands one family another family's money.
     */
     'sibling_discount' => 0,
+
+    /*
+    | Spec 044 — a NEW credit pays only for the lesson type it was sold for. Credit
+    | already on an untyped row keeps paying for both, and typed rows are read
+    | whatever this says; off, no new ones are created.
+    */
+    'typed_credits' => true,
 ];

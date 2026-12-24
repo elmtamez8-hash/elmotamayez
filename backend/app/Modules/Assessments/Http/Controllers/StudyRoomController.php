@@ -23,6 +23,7 @@ use App\Modules\Assessments\Models\Answer;
 use App\Modules\Assessments\Models\AttemptItem;
 use App\Modules\Assessments\Models\StudyRoom;
 use App\Modules\Assessments\Models\StudyRoomParticipant;
+use App\Modules\Assessments\Support\PracticePool;
 use App\Modules\Assessments\Support\StudyRoomAccess;
 use DomainException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -56,7 +57,7 @@ class StudyRoomController extends Controller
 
     public function index(Request $request, ListStudyRooms $action): JsonResponse
     {
-        $page = $action->handle($this->currentUser($request), (int) $request->integer('per_page', 20));
+        $page = $action->handle($this->currentUser($request), max(1, min(50, $request->integer('per_page', 20))));
 
         return StudyRoomResource::collection($page)->response();
     }
@@ -222,10 +223,13 @@ class StudyRoomController extends Controller
             ->get()
             ->keyBy('question_id');
 
+        $withheld = $answers->isEmpty() ? [] : array_flip(app(PracticePool::class)
+            ->withheldQuestionIds((int) $participant->workspace_id, (int) $participant->user_id));
+
         $out = [];
 
         foreach ($items as $item) {
-            $out[] = new StudyRoomQuestionResource($item, $answers->get($item->question_id));
+            $out[] = new StudyRoomQuestionResource($item, $answers->get($item->question_id), isset($withheld[$item->question_id]));
         }
 
         return $out;

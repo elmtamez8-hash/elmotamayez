@@ -183,6 +183,10 @@ return [
     | operational number here.
     */
     'max_document_size_bytes' => (int) env('MEDIA_MAX_DOCUMENT_SIZE_BYTES', 52_428_800),  // 50 MiB
+    // Lesson, store and whiteboard files on our own disk, per workspace; a tenth until approval.
+    'max_workspace_bytes' => (int) env('MEDIA_MAX_WORKSPACE_BYTES', 10_737_418_240), // 10 GiB
+    // What one person may upload into chats in a day.
+    'max_chat_bytes_per_day' => (int) env('MEDIA_MAX_CHAT_BYTES_PER_DAY', 209_715_200), // 200 MiB
     'max_audio_size_bytes' => (int) env('MEDIA_MAX_AUDIO_SIZE_BYTES', 209_715_200),       // 200 MiB
     'max_audio_duration_seconds' => (int) env('MEDIA_MAX_AUDIO_DURATION_SECONDS', 14_400), // 4 h
 

@@ -327,7 +327,7 @@ describe('profile management', function (): void {
         User::factory()->create(['email' => 'taken@example.com']);
         $user = Sanctum::actingAs(User::factory()->create());
 
-        $this->patchJson('/api/v1/auth/me', ['email' => 'taken@example.com'])
+        $this->patchJson('/api/v1/auth/me', ['email' => 'taken@example.com', 'current_password' => 'password'])
             ->assertStatus(422)->assertJsonValidationErrors(['email']);
     });
 

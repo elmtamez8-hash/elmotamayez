@@ -43,12 +43,33 @@ class SessionBooking extends BaseModel
         'cancellation_reason',
     ];
 
+    /**
+     * The group's timetable took this seat when its free cancellation had already
+     * passed: a deadline nobody could meet. A student who picks the seat
+     * themselves at that hour accepted it, and is not this case.
+     */
+    public function seatedPastDeadline(ClassSession $session): bool
+    {
+        return $this->auto_seated
+            && $this->booked_at->greaterThanOrEqualTo($session->cancellationDeadline());
+    }
+
+    /** Until when THIS seat may be given back free — the one spelling the screen and the Action share. */
+    public function freeCancellationUntil(ClassSession $session): CarbonInterface
+    {
+        return $this->seatedPastDeadline($session)
+            ? $session->starts_at->copy()
+            : $session->cancellationDeadline();
+    }
+
     /** @return array<string, mixed> */
     protected function casts(): array
     {
         return [
             'status' => BookingStatus::class,
             'is_billable' => 'boolean',
+            // Not fillable: `ClaimSubscriptionSeats` alone writes it.
+            'auto_seated' => 'boolean',
             'booked_at' => 'datetime',
             'cancelled_at' => 'datetime',
             // The reminder's mark, per SEAT (see the 2026_09_23 migration).

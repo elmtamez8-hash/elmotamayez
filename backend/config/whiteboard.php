@@ -23,4 +23,8 @@ return [
     // decision 2026-12-09. A file no page names any more is swept nightly
     // (`PruneBoardFilesJob`), so this counts what the board really holds.
     'max_board_file_bytes' => 100 * 1024 * 1024,
+
+    // One workspace's boards together; a tenth of each until a teacher in it is approved.
+    'max_boards_per_workspace' => 1000,
+    'max_workspace_board_bytes' => 2 * 1024 * 1024 * 1024,
 ];

@@ -7,9 +7,13 @@ namespace App\Modules\LiveSessions\Actions;
 use App\Models\User;
 use App\Modules\LiveSessions\Enums\AttendanceSource;
 use App\Modules\LiveSessions\Enums\AttendanceStatus;
+use App\Modules\LiveSessions\Exceptions\BroadcastProviderUnavailable;
+use App\Modules\LiveSessions\Exceptions\UnsupportedCapability;
 use App\Modules\LiveSessions\Models\Attendance;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Support\AttendanceLadder;
+use App\Modules\LiveSessions\Support\BroadcastProviderResolver;
+use App\Modules\LiveSessions\Support\RoomRevocation;
 use App\Modules\LiveSessions\Support\SessionSettings;
 use App\Shared\Actions\Action;
 use Carbon\CarbonImmutable;
@@ -47,13 +51,15 @@ class RecordPresencePing extends Action
     public function __construct(
         private readonly SessionSettings $settings,
         private readonly AttendanceLadder $ladder,
+        private readonly RoomRevocation $revocation,
+        private readonly BroadcastProviderResolver $providers,
     ) {}
 
     public function handle(ClassSession $session, User $user): Attendance
     {
         $now = CarbonImmutable::now();
 
-        return DB::transaction(function () use ($session, $user, $now): Attendance {
+        $attendance = DB::transaction(function () use ($session, $user, $now): Attendance {
             // ⚠️ Unscoped read: under the scope a stamped student finds no row,
             // inserts a second one and collides with the unique index on the
             // next beat. The write carries `workspace_id` explicitly below.
@@ -74,7 +80,7 @@ class RecordPresencePing extends Action
                 ],
             );
 
-            $credit = $this->creditFor($attendance, $now);
+            $credit = $this->creditFor($attendance, $session, $now);
 
             $firstJoinedAt = $attendance->first_joined_at ?? $now;
             $staySeconds = $attendance->stay_seconds + $credit;
@@ -88,6 +94,40 @@ class RecordPresencePing extends Action
 
             return $attendance;
         });
+
+        $this->witnessHost($session, $user, $attendance);
+
+        return $attendance;
+    }
+
+    /**
+     * The register is still built from beats alone. This asks the provider ONE
+     * question, about the host only and only until the answer is yes: were they
+     * ever really in the room? `CloseClassSession` reads it before anybody is
+     * charged or paid. An outage leaves it unanswered and the next beat asks
+     * again — it never fails the beat.
+     *
+     * ⚠️ OUTSIDE THE TRANSACTION: it is a network call.
+     */
+    private function witnessHost(ClassSession $session, User $user, Attendance $attendance): void
+    {
+        if ($attendance->broadcast_seen_at !== null || $session->broadcast_provider === null) {
+            return;
+        }
+
+        if (! $this->revocation->isHost($session, $user)) {
+            return;
+        }
+
+        try {
+            $seen = $this->providers->for($session)->isInRoom($session, $user);
+        } catch (UnsupportedCapability|BroadcastProviderUnavailable) {
+            return;
+        }
+
+        if ($seen) {
+            $attendance->forceFill(['broadcast_seen_at' => now()])->save();
+        }
     }
 
     /**
@@ -126,14 +166,21 @@ class RecordPresencePing extends Action
      * The first ping of a stay is worth nothing: no time has been spent yet, and
      * crediting the interval up front would pay for attendance that has not
      * happened.
+     *
+     * ⛔ AND TIME BEFORE THE LESSON IS WORTH NOTHING. The join window opens a
+     * quarter of an hour early, and every second of it was counted: a short
+     * lesson was «taught» before its own start, and a one-hour lesson needed
+     * only half an hour of teaching. The other end is deliberately open — a
+     * teacher who began late and ran over really was teaching.
      */
-    private function creditFor(Attendance $attendance, CarbonImmutable $now): int
+    private function creditFor(Attendance $attendance, ClassSession $session, CarbonImmutable $now): int
     {
         if ($attendance->last_ping_at === null) {
             return 0;
         }
 
-        $elapsed = (int) $attendance->last_ping_at->diffInSeconds($now, false);
+        $from = $attendance->last_ping_at->max($session->starts_at);
+        $elapsed = (int) $from->diffInSeconds($now, false);
 
         return max(0, min($elapsed, $this->settings->maxPingCreditSeconds()));
     }

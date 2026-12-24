@@ -57,7 +57,7 @@ describe("MessageStudentButton", () => {
     await userEvent.click(screen.getByRole("button", { name: "راسِل مريم" }));
 
     await waitFor(() =>
-      expect(push).toHaveBeenCalledWith("/messages/new?workspace=w-1&student=s-1&name=%D9%85%D8%B1%D9%8A%D9%85"),
+      expect(push).toHaveBeenCalledWith("/messages/new?workspace=w-1&student=s-1"),
     );
 
     // ⛔ No POST: the conversation is born with its first message (2026-09-28).

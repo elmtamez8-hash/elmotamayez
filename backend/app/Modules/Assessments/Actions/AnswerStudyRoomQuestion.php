@@ -14,6 +14,7 @@ use App\Modules\Assessments\Models\StudyRoom;
 use App\Modules\Assessments\Models\StudyRoomParticipant;
 use App\Modules\Assessments\Support\AdaptiveSeal;
 use App\Modules\Assessments\Support\AnswerMarker;
+use App\Modules\Assessments\Support\PracticePool;
 use App\Modules\Assessments\Support\StudyRoomAccess;
 use App\Shared\Actions\Action;
 use DomainException;
@@ -53,6 +54,7 @@ class AnswerStudyRoomQuestion extends Action
     public function __construct(
         private readonly StudyRoomAccess $access,
         private readonly AnswerMarker $marker,
+        private readonly PracticePool $pool,
         private readonly ReadStudyRoomBoard $board,
         private readonly AdaptiveSeal $seal,
     ) {}
@@ -126,6 +128,7 @@ class AnswerStudyRoomQuestion extends Action
         $finished = $this->advance($room, $participant, $correct ? (int) $item->points : 0);
 
         $snapshot = $item->snapshot;
+        $withheld = $this->pool->isWithheld((int) $room->workspace_id, (int) $student->getKey(), (int) $item->question_id);
 
         return [
             'room' => $room,
@@ -133,8 +136,8 @@ class AnswerStudyRoomQuestion extends Action
             'is_correct' => $correct,
             // The mark scheme reaches the student HERE, one request after the
             // question — never inside the payload that asked it.
-            'correct_option_ids' => $item->correctOptionIds(),
-            'explanation' => is_string($snapshot['explanation'] ?? null) ? $snapshot['explanation'] : null,
+            'correct_option_ids' => $withheld ? [] : $item->correctOptionIds(),
+            'explanation' => ! $withheld && is_string($snapshot['explanation'] ?? null) ? $snapshot['explanation'] : null,
             'finished' => $finished,
         ];
     }

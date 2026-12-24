@@ -10,6 +10,7 @@ use App\Modules\LiveSessions\Enums\BookingStatus;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\Marketplace\Models\TeacherProfile;
+use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Contracts\CohortDirectory;
 use App\Shared\Support\WorkspaceContext;
 use Laravel\Sanctum\Sanctum;
@@ -303,4 +304,25 @@ it('does not call a course «grouped» because one student has a private 1:1 roo
     )->pluck('title')->all();
 
     expect($titles)->toContain('حصة لم تُحجب');
+});
+
+it('lists for a student member the sessions of their own courses only', function (): void {
+    [$workspace, $owner] = $this->createWorkspaceWithOwner();
+    $student = $this->addWorkspaceMember($workspace, Roles::STUDENT);
+    $this->setCurrentWorkspace($workspace, $owner);
+
+    [$mine, $other] = Course::factory()->published()->count(2)->create(['workspace_id' => $workspace->getKey()])->all();
+    $this->createEnrollment($workspace, $mine, $student);
+    billableSession($workspace, $owner, $mine)->update(['title' => 'my lesson']);
+    billableSession($workspace, $owner, $other)->update(['title' => 'their lesson']);
+
+    $titles = function (User $reader) use ($workspace): array {
+        Sanctum::actingAs($reader);
+        $this->setCurrentWorkspace($workspace, $reader);
+
+        return collect($this->getJson('/api/v1/class-sessions')->assertOk()->json('data'))->pluck('title')->sort()->values()->all();
+    };
+
+    expect($titles($student))->toBe(['my lesson'])
+        ->and($titles($owner))->toBe(['my lesson', 'their lesson']);
 });

@@ -63,6 +63,8 @@ class MarkHelpful extends Action
             $sender = $message->sender;
 
             $senderIsStudent = $sender !== null
+                // Staff who also study here do not pay themselves.
+                && ! $sender->is($actor)
                 && $this->enrollments->hasActiveEnrollmentInWorkspace($sender, (int) $message->workspace_id);
 
             if ($senderIsStudent) {

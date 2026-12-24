@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Identity\Http\Requests;
 
+use App\Modules\Identity\Http\Requests\Concerns\RefusesTakenEmailLast;
 use App\Modules\Identity\Models\ReferralCode;
 use App\Modules\Identity\Rules\OfferedSchool;
 use App\Modules\Identity\Rules\TrackOfYear;
@@ -19,6 +20,8 @@ use Illuminate\Validation\Rule;
 
 class RegisterStudentRequest extends FormRequest
 {
+    use RefusesTakenEmailLast;
+
     public function authorize(): bool
     {
         return true;
@@ -54,7 +57,7 @@ class RegisterStudentRequest extends FormRequest
         return [
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['nullable', 'string', 'max:100'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'email' => ['required', 'string', 'email', 'max:255'],
             // No `confirmed` (owner decision 2026-10-09): the form shows the
             // password behind an eye toggle instead of asking for it twice.
             'password' => ['required', 'string', 'min:8'],
@@ -217,7 +220,6 @@ class RegisterStudentRequest extends FormRequest
         return [
             'required' => 'هذا الحقل مطلوب.',
             'email.email' => 'أدخل بريداً إلكترونياً صحيحاً.',
-            'email.unique' => 'هذا البريد الإلكتروني مسجّل بالفعل.',
             'password.min' => 'كلمة المرور يجب ألا تقل عن 8 أحرف.',
             'password.confirmed' => 'تأكيد كلمة المرور غير مطابق.',
             'phone.regex' => 'رقم الجوال غير صحيح. اختر رمز الدولة، ثم اكتب الرقم وحده، مثل 55512345.',

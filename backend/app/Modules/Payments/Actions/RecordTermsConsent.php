@@ -157,6 +157,13 @@ class RecordTermsConsent extends Action
             ? GuardianPermission::DataRights
             : GuardianPermission::Payments;
 
+        // The debt these terms open is the student's own, so an adult agrees to it
+        // (owner decision 2026-12-24). Paying and buying for them stay with the
+        // `Payments` permission; so does whatever was signed before the birthday.
+        if ($document === ConsentDocument::DeferredPaymentTerms && $this->guardians->signsForThemselves($student)) {
+            return false;
+        }
+
         return $this->guardians->isAuthorised($signer, $student, $permission);
     }
 
@@ -230,7 +237,7 @@ class RecordTermsConsent extends Action
      */
     private function grantOpeningLimit(User $student): void
     {
-        foreach ($this->accounts->balancesFor($student)->load('workspace') as $balance) {
+        foreach ($this->accounts->balancesFor($student)->unique('course_id')->load('workspace') as $balance) {
             // Already carries a ceiling: leave it alone. Overwriting one would
             // make this a recompute, and the value it would overwrite is the one
             // FR-040's demotion wrote.

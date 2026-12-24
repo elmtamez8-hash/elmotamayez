@@ -6,10 +6,12 @@ namespace App\Modules\Payments\Support;
 
 use App\Models\User;
 use App\Modules\Courses\Models\Course;
+use App\Modules\LiveSessions\Enums\BookingStatus;
 use App\Modules\LiveSessions\Models\ClassSession;
+use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\Payments\Actions\PlaceCreditHold;
 use App\Modules\Payments\Actions\SettleCreditHold;
-use App\Modules\Payments\Models\CreditBalance;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Models\CreditHold;
 use App\Shared\Contracts\SessionCreditHolds;
 use App\Shared\Data\CreditHoldResult;
@@ -34,6 +36,8 @@ class EloquentSessionCreditHolds implements SessionCreditHolds
         private readonly PlaceCreditHold $place,
         private readonly SettleCreditHold $settle,
         private readonly SubscriptionEligibility $subscriptions,
+        private readonly CreditLedger $ledger,
+        private readonly BillingSettings $settings,
     ) {}
 
     public function place(User $student, int $classSessionId, int $courseId, int $workspaceId): CreditHoldResult
@@ -74,6 +78,7 @@ class EloquentSessionCreditHolds implements SessionCreditHolds
             $courseId,
             $session?->starts_at,
             $session?->type?->value,
+            $session?->cohort_id,
         )) {
             return new CreditHoldResult(granted: true);
         }
@@ -103,24 +108,96 @@ class EloquentSessionCreditHolds implements SessionCreditHolds
         | ⚠️ AND IT IS ALSO A READ THAT MUST NOT WRITE, for the reason
         | `heldFor()` one method below says in as many words.
         */
-        $balance = $this->accounts->existingBalanceFor($student, $course);
+        $type = CreditSessionType::forSession($session?->type);
 
-        if ($balance === null) {
-            return new CreditHoldResult(granted: true);
+        $placed = DB::transaction(function () use ($student, $course, $courseId, $classSessionId, $type): ?bool {
+            $credits = $this->accounts->creditsFor($student, $courseId, lock: true);
+
+            return $credits->isEmpty() ? null : $this->freeze($student, $course, $credits, $type, $classSessionId);
+        });
+
+        if ($placed === null) {
+            return $this->unpaidRoomLeft($student, $course, $classSessionId)
+                ? new CreditHoldResult(granted: true)
+                : CreditHoldResult::refused(availableCredits: 0, firstReleaseAt: null);
         }
 
-        if ($this->place->handle($balance, $classSessionId)) {
+        if ($placed) {
             return new CreditHoldResult(
                 granted: true,
-                availableCredits: $this->available($balance->refresh()),
+                availableCredits: $this->availableFor($student, $courseId, $type->value),
             );
         }
 
-        $held = $this->heldFor($student, $courseId);
+        $held = $this->heldFor($student, $courseId, $type->value);
 
         return CreditHoldResult::refused(
-            availableCredits: $this->available($balance->refresh()),
+            availableCredits: $held['available'],
             firstReleaseAt: $held['first_release_at'],
+        );
+    }
+
+    /**
+     * Which row the seat is frozen on (spec 044): the lesson's own type, then the
+     * old untyped credit, then on credit — from the type's row, as far as the one
+     * ceiling the rows share still allows.
+     *
+     * Each step is `PlaceCreditHold`'s conditional UPDATE, so the row is tried and
+     * not judged beforehand.
+     */
+    /**
+     * A student with no balance row owes nothing and has nothing to freeze, so nothing
+     * counted what they had booked: the whole timetable was open before the first
+     * payment. They may hold this many coming lessons in one course until one is charged
+     * (owner decision 2026-12-24) — unless the workspace only reminds at zero.
+     */
+    private const UNPAID_BOOKINGS = 4;
+
+    private function unpaidRoomLeft(User $student, Course $course, int $classSessionId): bool
+    {
+        $workspace = $course->workspace;
+
+        if ($workspace === null || ! $this->settings->zeroBalanceBehavior($workspace)->blocks()) {
+            return true;
+        }
+
+        $coming = ClassSession::query()
+            ->withoutWorkspaceScope()
+            ->where('course_id', $course->getKey())
+            ->whereKeyNot($classSessionId)
+            ->where('ends_at', '>', now())
+            ->whereIn('id', SessionBooking::query()
+                ->withoutWorkspaceScope()
+                ->where('student_user_id', $student->getKey())
+                ->where('status', BookingStatus::Booked->value)
+                ->select('class_session_id'))
+            ->limit(50)
+            ->get();
+
+        return $coming->count() < self::UNPAID_BOOKINGS
+            || $coming->reject(fn (ClassSession $session): bool => $this->subscriptions->coversCourse(
+                (int) $student->getKey(),
+                (int) $course->getKey(),
+                $session->starts_at,
+                $session->type->value,
+                $session->cohort_id,
+            ))->count() < self::UNPAID_BOOKINGS;
+    }
+
+    private function freeze(User $student, Course $course, CourseCredits $credits, CreditSessionType $type, int $sessionId): bool
+    {
+        foreach ($credits->payingRows($type) as $row) {
+            if ($row->remaining_credits - $row->held_credits >= 1 && $this->place->handle($row, $sessionId, floor: 0)) {
+                return true;
+            }
+        }
+
+        $row = $this->accounts->balanceFor($student, $course, $type);
+
+        return $this->place->handle(
+            $row,
+            $sessionId,
+            floor: $this->ledger->floorForBalance($row) + $credits->ceilingUsedOutside($row),
         );
     }
 
@@ -139,7 +216,7 @@ class EloquentSessionCreditHolds implements SessionCreditHolds
      *
      * @return array{held: int, available: int, first_release_at: string|null}
      */
-    public function heldFor(User $student, int $courseId): array
+    public function heldFor(User $student, int $courseId, ?string $sessionType = null): array
     {
         $rows = CreditHold::query()
             ->withoutWorkspaceScope()
@@ -147,6 +224,11 @@ class EloquentSessionCreditHolds implements SessionCreditHolds
             ->join('class_sessions', 'class_sessions.id', '=', 'credit_holds.class_session_id')
             ->where('credit_holds.student_user_id', $student->getKey())
             ->where('credit_balances.course_id', $courseId)
+            // A freeze on the other type gives nothing back to this one.
+            ->when($sessionType !== null, fn ($query) => $query->whereIn(
+                'credit_balances.session_type',
+                [$sessionType, CreditSessionType::Any->value],
+            ))
             ->whereNull('credit_holds.settled_at')
             ->selectRaw('SUM(credit_holds.credits) AS held, MIN(class_sessions.ends_at) AS soonest')
             ->first();
@@ -172,7 +254,7 @@ class EloquentSessionCreditHolds implements SessionCreditHolds
         */
         return [
             'held' => (int) ($rows?->getAttribute('held') ?? 0),
-            'available' => $this->availableFor($student, $courseId),
+            'available' => $this->availableFor($student, $courseId, $sessionType),
             // ⚠️ THE SENTENCE, NOT DECORATION. «لا رصيد» with no date is a
             // refusal the student can do nothing with; the session's END is when
             // the hold is judged, so it is the honest answer to «when do I get
@@ -185,17 +267,12 @@ class EloquentSessionCreditHolds implements SessionCreditHolds
         ];
     }
 
-    public function availableFor(User $student, int $courseId): int
+    public function availableFor(User $student, int $courseId, ?string $sessionType = null): int
     {
-        $balance = DB::table('credit_balances')
-            ->where('course_id', $courseId)
-            ->where('student_user_id', $student->getKey())
-            ->first(['remaining_credits', 'held_credits']);
-
-        // A student with no balance row has nothing available, and asking for
-        // one here would be a READ THAT WRITES — `balanceFor()` is a
-        // `firstOrCreate`, so it would mint a row for whoever merely looked.
-        return (int) ($balance->remaining_credits ?? 0) - (int) ($balance->held_credits ?? 0);
+        // A read that never writes: a student with no row simply has nothing.
+        return $this->accounts->creditsFor($student, $courseId)->availableFor(
+            $sessionType === null ? null : CreditSessionType::forSession($sessionType),
+        );
     }
 
     public function openHoldSessionIds(int $studentUserId, array $classSessionIds): array
@@ -213,17 +290,5 @@ class EloquentSessionCreditHolds implements SessionCreditHolds
                 ->pluck('class_session_id')
                 ->all(),
         )));
-    }
-
-    /**
-     * Owned minus frozen — computed, never a column.
-     *
-     * A third counter would be a second answer to a question the two existing
-     * ones already answer, and it drifts from `remaining - held` at the first
-     * write that forgets it.
-     */
-    private function available(CreditBalance $balance): int
-    {
-        return $balance->remaining_credits - $balance->held_credits;
     }
 }

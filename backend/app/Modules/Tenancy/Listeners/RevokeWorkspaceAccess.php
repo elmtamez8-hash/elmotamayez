@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Tenancy\Listeners;
 
 use App\Modules\Compliance\Events\TeacherOffboardingCompleted;
+use App\Modules\Tenancy\Models\Invitation;
 use App\Modules\Tenancy\Models\WorkspaceMember;
 use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Support\WorkspaceContext;
@@ -32,6 +33,9 @@ class RevokeWorkspaceAccess
     public function handle(TeacherOffboardingCompleted $event): void
     {
         $workspaceId = (int) $event->offboarding->workspace_id;
+
+        // Before the early return below: an unused link re-staffs a closed workspace.
+        Invitation::voidPending($workspaceId);
 
         /*
         | ⚠️ EVERY MEMBER EXCEPT A STUDENT, AND THE EXCLUSION IS FR-035 SURVIVING

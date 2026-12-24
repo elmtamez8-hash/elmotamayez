@@ -111,7 +111,7 @@ class ConversationResource extends JsonResource
                         | second copy of them, and it would drift.
                         */
                         'body' => $this->messagePreview($this->lastMessage),
-                        'sender_name' => $this->lastMessage->relationLoaded('sender')
+                        'sender_name' => $this->lastMessage->hidden_at === null && $this->lastMessage->relationLoaded('sender')
                             ? $this->lastMessage->sender?->name
                             : null,
                         'created_at' => $this->lastMessage->created_at?->toIso8601String(),
@@ -129,6 +129,12 @@ class ConversationResource extends JsonResource
      */
     private function messagePreview(Message $message): string
     {
+        // Hiding leaves `last_message_id` on the hidden row, and the thread itself
+        // drops it — this was the one read that still said its words.
+        if ($message->hidden_at !== null) {
+            return 'رسالة محذوفة';
+        }
+
         $body = (string) ($message->body ?? '');
 
         if ($body !== '') {

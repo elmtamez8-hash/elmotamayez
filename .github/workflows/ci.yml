@@ -319,4 +319,22 @@ jobs:
             -e DOMAIN=example.test \
             -v "$PWD/docker/nginx.prod.conf:/etc/nginx/templates/default.conf.template:ro" \
             -v "$RUNNER_TEMP/letsencrypt:/etc/letsencrypt:ro" \
+            -e ORIGIN_KEY= \
             "$image" nginx -t
+
+      - name: Only our own zone's requests are served once a key is set
+        run: |
+          image=$(grep -m1 -oE 'image: nginx:[^ ]+' docker/docker-compose.prod.yml | cut -d' ' -f2)
+          key=$(printf 'a%.0s' $(seq 1 64))
+          for set in "" "$key"; do
+            id=$(docker run -d --rm -p 8443:443 -e DOMAIN=example.test -e "ORIGIN_KEY=$set" \
+              -v "$PWD/docker/nginx.prod.conf:/etc/nginx/templates/default.conf.template:ro" \
+              -v "$RUNNER_TEMP/letsencrypt:/etc/letsencrypt:ro" "$image")
+            ask() { curl -sk -o /dev/null -w '%{http_code}' --retry 10 --retry-all-errors --retry-delay 1 --retry-max-time 20 \
+              --resolve example.test:8443:127.0.0.1 "$@" https://example.test:8443/css/filament/none.css; }
+            none=$(ask); right=$(ask -H "X-Origin-Key: $key"); wrong=$(ask -H "X-Origin-Key: b")
+            docker stop "$id" >/dev/null
+            echo "key='${set:0:3}' none=$none right=$right wrong=$wrong"
+            if [ -z "$set" ]; then want="404 404 404"; else want="403 404 403"; fi
+            [ "$none $right $wrong" = "$want" ]
+          done

@@ -174,7 +174,8 @@ class MediaAssetController extends Controller
         | check the disk answers for free. An oversize file is deleted and the
         | asset goes back to waiting for its bytes, as if this request never came.
         */
-        $ceiling = MediaLimits::uploadCeilingFor($asset);
+        // Never more than the ticket was asked for: the storage limits counted that size.
+        $ceiling = min(MediaLimits::uploadCeilingFor($asset), $asset->size_bytes ?? PHP_INT_MAX);
         $declared = $request->header('Content-Length');
 
         if (is_string($declared) && ctype_digit($declared) && (int) $declared > $ceiling) {

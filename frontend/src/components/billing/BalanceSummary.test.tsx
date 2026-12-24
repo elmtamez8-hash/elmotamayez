@@ -26,6 +26,7 @@ function balance(overrides: Partial<CreditBalance> = {}): CreditBalance {
     remaining_credits: 6,
     held_credits: 0,
     available_credits: 6,
+    by_type: { individual: 6, group: 6 },
     credit_limit_credits: 0,
     is_withheld: false,
     credits_needed: 0,
@@ -57,5 +58,17 @@ describe("BalanceSummary", () => {
     render(<BalanceSummary balances={[balance()]} />);
 
     expect(screen.queryByText(/مجمَّدة/)).toBeNull();
+  });
+
+  it("names what each kind of lesson can use only when the two differ", () => {
+    const { rerender } = render(<BalanceSummary balances={[balance({})]} />);
+    expect(screen.queryByText(/للحصص الفردية/)).toBeNull();
+
+    rerender(
+      <BalanceSummary
+        balances={[balance({ available_credits: 13, by_type: { individual: 5, group: 13 } })]}
+      />,
+    );
+    expect(screen.getByText(/للحصص الفردية/).textContent).toMatch(/للحصص الجماعية/);
   });
 });

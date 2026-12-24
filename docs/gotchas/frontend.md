@@ -1,6 +1,6 @@
 # Gotchas — Frontend
 
-Moved verbatim from `CLAUDE.md` (the rule headlines stay there). Read this file before changing anything under `frontend/src/`. Bullets that say «above» may now point into another file in `docs/gotchas/`.
+The only home of these rules (`CLAUDE.md` holds just the table that leads here). Read this file before changing anything under `frontend/src/`. Bullets that say «above» may now point into another file in `docs/gotchas/`.
 
 - Frontend stores the Sanctum token in `localStorage` and sends `Authorization: Bearer` (`frontend/src/lib/api.ts`); it relies on the Next.js rewrite, so the backend must be running on :8000.
 - Don't run `npm run build` while `npm run dev` is up — both write `.next/`, and the dev server then dies with `Cannot find module './NNN.js'`. Stop dev first (or accept that you must `rm -rf .next` and restart it).

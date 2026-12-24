@@ -23,22 +23,47 @@ final class TwoFactorChallenges
 {
     private const PREFIX = '2fa:challenge:';
 
+    /**
+     * ⛔ ITS OWN NAMESPACE, never a suffix on the challenge's key. `userId()` takes
+     * the caller's string, so `<uuid>:failures` read the COUNT as an account id
+     * (security scan 2026-12-22, F3).
+     */
+    private const FAILURES_PREFIX = '2fa:challenge-failures:';
+
     private const TTL_MINUTES = 10;
 
     public static function issue(User $user): string
     {
         $challenge = (string) Str::orderedUuid();
 
-        Cache::put(self::PREFIX.$challenge, $user->getKey(), now()->addMinutes(self::TTL_MINUTES));
+        Cache::put(self::PREFIX.$challenge, [$user->getKey(), self::passwordMark($user)], now()->addMinutes(self::TTL_MINUTES));
 
         return $challenge;
     }
 
-    public static function userId(string $challenge): ?int
+    /** The account this challenge still signs in: none once its password has changed. */
+    public static function user(string $challenge): ?User
     {
-        $id = Cache::get(self::PREFIX.$challenge);
+        // The guard is here and not only in the form request: the rate limiter asks
+        // this before validation runs.
+        if (! Str::isUuid($challenge)) {
+            return null;
+        }
 
-        return $id === null ? null : (int) $id;
+        $stored = Cache::get(self::PREFIX.$challenge);
+
+        if (! is_array($stored)) {
+            return null;
+        }
+
+        $user = User::query()->whereKey((int) $stored[0])->first();
+
+        return $user !== null && hash_equals((string) $stored[1], self::passwordMark($user)) ? $user : null;
+    }
+
+    private static function passwordMark(User $user): string
+    {
+        return hash('sha256', (string) $user->password);
     }
 
     /**
@@ -61,7 +86,7 @@ final class TwoFactorChallenges
      */
     public static function recordFailure(string $challenge): bool
     {
-        $key = self::PREFIX.$challenge.':failures';
+        $key = self::FAILURES_PREFIX.$challenge;
 
         Cache::add($key, 0, now()->addMinutes(self::TTL_MINUTES));
 
@@ -78,6 +103,6 @@ final class TwoFactorChallenges
     public static function forget(string $challenge): void
     {
         Cache::forget(self::PREFIX.$challenge);
-        Cache::forget(self::PREFIX.$challenge.':failures');
+        Cache::forget(self::FAILURES_PREFIX.$challenge);
     }
 }

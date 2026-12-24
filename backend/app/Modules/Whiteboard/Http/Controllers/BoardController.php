@@ -21,10 +21,12 @@ use App\Modules\Whiteboard\Models\BoardPage;
 use App\Modules\Whiteboard\Support\BoardOwnership;
 use App\Shared\Support\WorkspaceContext;
 use DomainException;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Boards: list, create, open, rename/move (spec 039 · US1). Validation → DTO →
@@ -61,9 +63,29 @@ class BoardController extends Controller
         'client_tab', 'client_rev', 'background_asset_id', 'created_at', 'updated_at',
     ];
 
-    public function show(Request $request, Board $board): BoardDetailResource
+    /**
+     * A whole board can be 50 MB of pages in memory, so one person opens one at a
+     * time. The opening screen (`scenes=first`) is small and never waits.
+     */
+    public function show(Request $request, Board $board): JsonResponse
     {
         $this->authorize('view', $board);
+
+        $detail = fn (): JsonResponse => $this->detail($request, $board)->response();
+
+        if ($request->query('scenes') === 'first') {
+            return $detail();
+        }
+
+        try {
+            return Cache::lock('board-open:'.$this->currentUser($request)->getKey(), 60)->block(2, $detail);
+        } catch (LockTimeoutException) {
+            abort(429, 'سبّورة أخرى تُفتح الآن. انتظر لحظة ثم أعد المحاولة.');
+        }
+    }
+
+    private function detail(Request $request, Board $board): BoardDetailResource
+    {
 
         /*
          * `?scenes=first`: the board opens on its first screen, and the browser

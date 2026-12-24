@@ -166,7 +166,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->middleware('2fa.required');
     Route::post('/admin/teacher-applications/{uuid}/request-changes', [TeacherReviewController::class, 'requestChanges']);
     Route::post('/admin/teachers/{uuid}/suspend', [TeacherReviewController::class, 'suspend']);
-    Route::post('/admin/teachers/{uuid}/reinstate', [TeacherReviewController::class, 'reinstate']);
+    Route::post('/admin/teachers/{uuid}/reinstate', [TeacherReviewController::class, 'reinstate'])
+        ->middleware('2fa.required');
 
     Route::put('/workspace/marketplace-participation', [TeacherReviewController::class, 'setParticipation']);
 

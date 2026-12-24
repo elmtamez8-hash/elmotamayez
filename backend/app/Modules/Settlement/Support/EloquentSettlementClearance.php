@@ -72,14 +72,14 @@ class EloquentSettlementClearance implements SettlementClearance
         | the sum above — and letting the teacher leave then is the platform
         | keeping the fee for work it received.
         |
-        | `Disputed` is deliberately not counted: no line in this tree ever writes
-        | it, so adding it would be a guess about a future state's accounting.
+        | `Disputed` is pay held for an officer (2026-12-24): not answered is not
+        | refused, so an exit waits for the answer.
         */
         $pending = (int) TeachingUnit::query()
             ->withoutWorkspaceScope()
             ->where('workspace_id', $workspaceId)
             ->where('teacher_profile_id', $profileId)
-            ->where('status', TeachingUnitStatus::PendingPackage->value)
+            ->whereIn('status', [TeachingUnitStatus::PendingPackage->value, TeachingUnitStatus::Disputed->value])
             ->sum('amount_minor');
 
         return new SettlementStanding(

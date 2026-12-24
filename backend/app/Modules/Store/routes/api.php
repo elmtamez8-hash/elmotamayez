@@ -62,7 +62,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     // `idempotent` as well as the limiter: a double-tapped buy button on a slow
     // connection is one purchase, not two orders waiting for two transfers.
     Route::post('/store/purchases', [StorePurchaseController::class, 'store'])
-        ->middleware(['throttle:store-write', 'idempotent']);
+        ->middleware(['throttle:store-write', 'throttle:coupon', 'idempotent']);
 
     // `{purchase}` is a STRING, resolved inside the Action against
     // `buyer_user_id`. See the second warning above.

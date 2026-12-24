@@ -8,12 +8,11 @@ namespace App\Modules\Payments\Support;
  * The SECOND scrub — the one that does not trust the provider to have done it.
  *
  * ⚠️ WHY A SECOND ONE EXISTS AT ALL. The first lives inside `parseCallback()`,
- * behind the signature gate. But a callback whose signature FAILED is stored
- * too — SC-002 asks for refusal AND a record — and its payload is the attacker's
- * raw body, which never reached a provider's parser. A string shaped like a card
- * number would land in the column and live in every backup taken afterwards.
+ * behind the signature gate, and an adapter that forgets a field would put a card
+ * number in the column and in every backup taken afterwards. (A REFUSED body is
+ * not scrubbed but never stored at all: `WebhookController::refusalEvidence()`.)
  *
- * So this runs on the way to the database, on both paths, and it is deliberately
+ * So this runs on the way to the database, and it is deliberately
  * provider-agnostic: it knows nothing about anyone's schema, only about what
  * must never be stored.
  *
@@ -73,6 +72,7 @@ final class CallbackPayloadSanitizer
             $clean[$key] = match (true) {
                 is_array($value) => self::scrub($value, $depth + 1),
                 is_string($value) => self::scrubString($value),
+                (is_int($value) || is_float($value)) && self::looksLikeCardNumber(is_int($value) ? (string) $value : sprintf('%.0F', $value)) => self::REDACTED,
                 is_scalar($value), $value === null => $value,
                 // An object, a resource — not something a JSON body produces, so
                 // not something to store.
@@ -116,6 +116,13 @@ final class CallbackPayloadSanitizer
         if (self::looksLikeCardNumber($value)) {
             return self::REDACTED;
         }
+
+        // And one written inside a sentence.
+        $value = preg_replace_callback(
+            '/(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/',
+            static fn (array $run): string => self::looksLikeCardNumber($run[0]) ? self::REDACTED : $run[0],
+            $value,
+        ) ?? self::REDACTED;
 
         return mb_strlen($value) > self::MAX_STRING
             ? mb_substr($value, 0, self::MAX_STRING).'…'

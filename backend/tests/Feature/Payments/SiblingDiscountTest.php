@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Identity\Models\ParentStudentRelation;
+use App\Modules\Payments\Enums\OrderKind;
+use App\Modules\Payments\Models\Order;
 use App\Modules\Payments\Support\SiblingDiscount;
 use App\Modules\Store\Actions\PurchaseStoreItem;
 use App\Modules\Store\Data\PurchaseData;
@@ -54,6 +56,14 @@ function discountForBuyer(User $buyer): int
     ]))->discount_minor;
 }
 
+/** A sibling counts once they really paid for something. */
+function siblingOrder(User $student, string $status = 'approved'): User
+{
+    Order::create(['workspace_id' => test()->workspace->getKey(), 'user_id' => $student->getKey(), 'kind' => OrderKind::Course, 'amount_minor' => 5_000, 'currency' => 'QAR', 'provider' => 'manual', 'status' => $status]);
+
+    return $student;
+}
+
 function relate(User $guardian, ?User $student, ?string $name = null): ParentStudentRelation
 {
     return ParentStudentRelation::factory()->create([
@@ -68,6 +78,8 @@ it('discounts every sibling once a second child is registered', function (): voi
 
     relate($this->guardian, $this->child);
     relate($this->guardian, $second);
+    siblingOrder($this->child);
+    siblingOrder($second);
 
     // Both, not only whoever signed up second. «The second child onwards»
     // describes a FAMILY; telling the elder child they missed the family rate by
@@ -75,6 +87,13 @@ it('discounts every sibling once a second child is registered', function (): voi
     expect(discountForBuyer($this->child))->toBe(1_000)
         ->and(discountForBuyer($second))->toBe(1_000);
 });
+
+it('gives nothing for a sibling who never paid', function (string $status): void {
+    relate($this->guardian, $this->child);
+    relate($this->guardian, siblingOrder(User::factory()->create(), $status));
+
+    expect(discountForBuyer($this->child))->toBe(0);
+})->with(['pending', 'under_review', 'rejected', 'cancelled']);
 
 it('gives an only child nothing', function (): void {
     relate($this->guardian, $this->onlyChild);
@@ -104,7 +123,7 @@ it('does not count a sibling whose relation was revoked', function (): void {
 
     ParentStudentRelation::factory()->revoked()->create([
         'guardian_user_id' => $this->guardian->getKey(),
-        'student_user_id' => User::factory()->create()->getKey(),
+        'student_user_id' => siblingOrder(User::factory()->create())->getKey(),
     ]);
 
     expect(discountForBuyer($this->child))->toBe(0);
@@ -114,7 +133,7 @@ it('does not count a sibling reached through a revoked relation of the buyer', f
     // The mirror of the case above: the SIBLING is fine and the buyer's own
     // relation is dead. Both halves of the join must be active or a departed
     // guardian keeps discounting a family they no longer belong to.
-    $sibling = User::factory()->create();
+    $sibling = siblingOrder(User::factory()->create());
 
     ParentStudentRelation::factory()->revoked()->create([
         'guardian_user_id' => $this->guardian->getKey(),
@@ -176,7 +195,7 @@ it('ignores the permission a guardian happens to hold', function (): void {
         ->withPermissions([GuardianPermission::Attendance])
         ->create([
             'guardian_user_id' => $this->guardian->getKey(),
-            'student_user_id' => User::factory()->create()->getKey(),
+            'student_user_id' => siblingOrder(User::factory()->create())->getKey(),
         ]);
 
     expect(discountForBuyer($this->child))->toBe(1_000);
@@ -184,7 +203,7 @@ it('ignores the permission a guardian happens to hold', function (): void {
 
 it('clamps a nonsense platform value at both ends', function (): void {
     relate($this->guardian, $this->child);
-    relate($this->guardian, User::factory()->create());
+    relate($this->guardian, siblingOrder(User::factory()->create()));
 
     PlatformSettings::set('billing.sibling_discount', 500);
     expect(app(SiblingDiscount::class)->percentFor($this->child))->toBe(100);

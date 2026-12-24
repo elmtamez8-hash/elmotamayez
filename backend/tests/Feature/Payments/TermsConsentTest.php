@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Identity\Models\ParentStudentRelation;
+use App\Modules\Identity\Support\PlatformRole;
 use App\Modules\LiveSessions\Actions\BookSeat;
 use App\Modules\LiveSessions\Contracts\BroadcastProviderInterface;
 use App\Modules\LiveSessions\Models\SessionBooking;
@@ -12,6 +13,7 @@ use App\Modules\Payments\Actions\SetCreditLimit;
 use App\Modules\Payments\Data\CreditMovement;
 use App\Modules\Payments\Enums\BillingMode;
 use App\Modules\Payments\Enums\ConsentDocument;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\TermsConsent;
@@ -335,7 +337,7 @@ it('opens a balance created after the consent at the same ceiling', function ():
     // ⚠️ WITHOUT THIS THE GRANT REACHES ONLY THE BALANCES THAT EXISTED WHEN THEY
     // SIGNED. A student enrolling with a second teacher next month would sit at
     // zero until three on-time payments raised a ceiling from nothing.
-    expect(app(CreditAccounts::class)->balanceFor($this->student, $second)->credit_limit_credits)->toBe(1);
+    expect(app(CreditAccounts::class)->balanceFor($this->student, $second, CreditSessionType::Any)->credit_limit_credits)->toBe(1);
 });
 
 it('does not restore a demoted ceiling when new terms are signed', function (): void {
@@ -362,4 +364,13 @@ it('opens no ceiling at all in a workspace that defers nothing', function (): vo
 
     // The consent is real; the mode is what has no room in it (FR-014).
     expect($this->balance->refresh()->credit_limit_credits)->toBe(0);
+});
+
+it('answers the same signature twice in one second without a database error', function (): void {
+    $this->freezeSecond();
+    Sanctum::actingAs(User::factory()->create(['platform_role' => PlatformRole::Student]));
+    $sign = fn () => $this->postJson('/api/v1/billing/consents', ['document' => 'deferred_payment_terms']);
+
+    $first = $sign()->assertSuccessful();
+    expect($sign()->assertSuccessful()->json())->toBe($first->json());
 });

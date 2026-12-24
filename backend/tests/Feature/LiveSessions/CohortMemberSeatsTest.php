@@ -8,8 +8,11 @@ use App\Modules\Learning\Actions\JoinCohort;
 use App\Modules\Learning\Enums\EnrollmentStatus;
 use App\Modules\Learning\Models\Cohort;
 use App\Modules\Learning\Models\Enrollment;
+use App\Modules\LiveSessions\Actions\BookSeat;
+use App\Modules\LiveSessions\Actions\CancelBooking;
 use App\Modules\LiveSessions\Actions\ClaimSubscriptionSeats;
 use App\Modules\LiveSessions\Actions\ScheduleClassSession;
+use App\Modules\LiveSessions\Actions\UpdateClassSession;
 use App\Modules\LiveSessions\Data\ScheduleSessionData;
 use App\Modules\LiveSessions\Enums\AttendanceStatus;
 use App\Modules\LiveSessions\Enums\BookingStatus;
@@ -254,4 +257,43 @@ it('leaves a seat the student already holds exactly as it was', function (): voi
 
     expect(seatsHeldBy($student))->toBe(1)
         ->and($session->refresh()->seats_taken)->toBe(1);
+});
+
+it('lets a member give back free a seat taken for them too late to refuse', function (): void {
+    $student = creditPayingStudent();
+    joinTheGroup($student);
+    $soon = scheduleGroupSession('+2 hours');
+    $later = scheduleGroupSession('+3 days');
+
+    $seat = fn (ClassSession $session): SessionBooking => SessionBooking::query()->withoutWorkspaceScope()
+        ->where('class_session_id', $session->getKey())->firstOrFail();
+
+    expect($seat($soon)->freeCancellationUntil($soon)->equalTo($soon->starts_at))->toBeTrue()
+        ->and($seat($later)->freeCancellationUntil($later)->equalTo($later->cancellationDeadline()))->toBeTrue();
+
+    app(CancelBooking::class)->handle($seat($soon));
+
+    expect($seat($soon)->status)->toBe(BookingStatus::CancelledInWindow)
+        ->and($soon->refresh()->seats_taken)->toBe(0);
+
+    // Picked again by the student: their own choice now, on the ordinary terms.
+    app(BookSeat::class)->handle($soon, $student);
+
+    expect($seat($soon)->auto_seated)->toBeFalse()
+        ->and($seat($soon)->freeCancellationUntil($soon)->equalTo($soon->cancellationDeadline()))->toBeTrue();
+});
+
+it('refuses to shorten a lesson once somebody holds a seat', function (): void {
+    joinTheGroup(creditPayingStudent());
+    $soon = scheduleGroupSession('+2 hours');
+    $later = scheduleGroupSession('+3 days');
+    $edit = app(UpdateClassSession::class);
+
+    expect(fn () => $edit->handle($soon->refresh(), ['duration_minutes' => 5]))->toThrow(DomainException::class)
+        ->and($edit->handle($soon->refresh(), ['duration_minutes' => 90])->duration_minutes)->toBe(90)
+        ->and(fn () => $edit->handle($later->refresh(), ['duration_minutes' => 45]))->toThrow(DomainException::class);
+
+    $empty = scheduleGroupSession('+4 days');
+    $empty->refresh()->forceFill(['seats_taken' => 0])->save();
+    expect($edit->handle($empty->refresh(), ['duration_minutes' => 45])->duration_minutes)->toBe(45);
 });

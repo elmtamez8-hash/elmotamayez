@@ -73,6 +73,9 @@ class RedeemCoupon extends Action
         | both pass it, which costs one extra place — the ceiling itself is
         | still claimed atomically below, so nothing is ever oversold.
         */
+        // One purchase at a time per coupon, so two at once cannot both find nothing below.
+        Coupon::query()->whereKey($coupon->getKey())->lockForUpdate()->first(['id']);
+
         $undecided = CouponRedemption::query()
             ->where('coupon_id', $coupon->getKey())
             ->where('user_id', (int) $order->user_id)
@@ -85,7 +88,9 @@ class RedeemCoupon extends Action
                 ->withoutWorkspaceScope()
                 ->whereIn('status', Order::awaitingDecisionStatuses())
                 ->select('id'))
-            ->exists();
+            // A locking read, so it sees the purchase that has just committed.
+            ->lockForUpdate()
+            ->first(['id']) !== null;
 
         if ($undecided) {
             throw new DomainException(self::UNDECIDED_REFUSAL);

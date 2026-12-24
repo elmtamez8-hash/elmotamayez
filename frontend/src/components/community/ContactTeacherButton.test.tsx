@@ -88,7 +88,7 @@ describe("ContactTeacherButton", () => {
     const link = await screen.findByRole("link", { name: /تواصل مع سارة/ });
 
     expect(link.getAttribute("href")).toBe(
-      "/messages/new?workspace=w-1&name=%D8%B3%D8%A7%D8%B1%D8%A9+%28Nour+Academy%29&remaining=3",
+      "/messages/new?workspace=w-1&remaining=3",
     );
     expect(api.get).toHaveBeenCalledWith("/conversations/contact-options?workspace=w-1");
     expect(api.post).not.toHaveBeenCalled();

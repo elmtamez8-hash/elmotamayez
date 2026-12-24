@@ -220,7 +220,7 @@ class PublicCourseDetailResource extends JsonResource
                     | data is what stops a link being built (`CourseCurriculum`'s
                     | own docblock).
                     */
-                    if ($lesson->isPubliclyReadable()) {
+                    if ($lesson->isPubliclyReadable() && ! isset($narrowed[(int) $lesson->getKey()])) {
                         $item['uuid'] = (string) $lesson->uuid;
                         $item['is_open'] = true;
                     } elseif ($lesson->isOpen()) {
@@ -303,7 +303,7 @@ class PublicCourseDetailResource extends JsonResource
     private function narrowedLessonIds(Collection $lessons): array
     {
         $candidates = $lessons->filter(
-            static fn (Lesson $lesson): bool => $lesson->isOpen() && ! $lesson->isPubliclyReadable(),
+            static fn (Lesson $lesson): bool => $lesson->isOpen(),
         );
 
         if ($candidates->isEmpty()) {

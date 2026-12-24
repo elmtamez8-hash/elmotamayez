@@ -180,6 +180,7 @@ it('refuses a FREE full course too, which never passes through an order', functi
         // «كورس مجاني» — the only thing that makes a course free (2026-09-25).
         'is_free_enrollment' => true,
         'status' => 'published',
+        'visibility' => 'public',
     ]);
 
     Cohort::factory()->full()->create([

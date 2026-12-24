@@ -8,6 +8,7 @@ use App\Modules\Courses\Actions\CreateCourse;
 use App\Modules\Courses\Enums\CourseVisibility;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Support\CourseStage;
+use App\Modules\Payments\Enums\Currency;
 use App\Modules\Tenancy\Support\Permissions;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -38,7 +39,7 @@ class CreateCourseRequest extends FormRequest
             | reference data resolved inside the Action instead.
             */
             'subject' => ['required', 'uuid'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:3000'],
             /*
             | ⚠️ THE FIRST WRITER `courses.grade_level` HAS EVER HAD. Fillable
             | since 006, named by the settlement-rate key and by the course
@@ -91,7 +92,7 @@ class CreateCourseRequest extends FormRequest
             // Integer minor units, never `numeric`: a decimal accepted here is
             // a hundredth of the price the teacher meant.
             'price_minor' => ['nullable', 'integer', 'min:0'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', Rule::enum(Currency::class)],
             'is_sequential' => ['nullable', 'boolean'],
             // «كورس مجاني» — the only thing that makes a course free.
             'is_free_enrollment' => ['sometimes', 'boolean'],

@@ -7,6 +7,7 @@ namespace App\Modules\Marketplace\Actions\Public;
 use App\Modules\Courses\Enums\LessonType;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Models\Lesson;
+use App\Modules\Courses\Models\LessonCohortScope;
 use App\Shared\Actions\Action;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -100,6 +101,13 @@ class ReadPublicPreviewLesson extends Action
         return $query
             ->visibleToStudents()
             ->where('type', LessonType::Embed->value)
+            // A lesson its teacher kept for one group, or for the people of one
+            // session, is not a visitor's — the two axes `LessonAudience` asks of
+            // a signed-in reader, spelled as `TrialLessonRule::scopeEligible()`.
+            ->whereNull('lessons.release_session_id')
+            ->whereNotExists(fn ($scopes) => $scopes
+                ->from((new LessonCohortScope)->getTable())
+                ->whereColumn('lesson_id', 'lessons.id'))
             /*
             | ⚠️ GROUPED. A bare `orWhere` at the top level swallows every
             | condition above it and hands the whole tree to any visitor.

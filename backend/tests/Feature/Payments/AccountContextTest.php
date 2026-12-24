@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Payments\Data\CreditMovement;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Exceptions\InsufficientCreditsException;
 use App\Modules\Payments\Models\CreditBalance;
@@ -85,8 +86,8 @@ it('creates the account once even when two balances are asked for at the same ti
     $courseA = billingCourse($workspace);
     $courseB = billingCourse($workspace);
 
-    $this->accounts->balanceFor($this->student, $courseA);
-    $this->accounts->balanceFor($this->student, $courseB);
+    $this->accounts->balanceFor($this->student, $courseA, CreditSessionType::Any);
+    $this->accounts->balanceFor($this->student, $courseB, CreditSessionType::Any);
 
     expect(StudentCreditAccount::query()->where('user_id', $this->student->getKey())->count())->toBe(1)
         ->and(CreditBalance::query()->withoutWorkspaceScope()->count())->toBe(2);

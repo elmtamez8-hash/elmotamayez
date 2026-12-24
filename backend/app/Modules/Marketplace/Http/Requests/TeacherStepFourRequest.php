@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\Marketplace\Http\Requests;
 
 use App\Modules\Marketplace\Support\AvailabilityRules;
+use App\Modules\Payments\Enums\Currency;
 use App\Shared\Traits\CanonicalisesTimezoneInput;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class TeacherStepFourRequest extends FormRequest
 {
@@ -22,7 +24,7 @@ class TeacherStepFourRequest extends FormRequest
     {
         return [
             'hourly_rate' => ['required', 'numeric', 'min:0', 'max:99999'],
-            'currency' => ['sometimes', 'string', 'size:3'],
+            'currency' => ['sometimes', 'string', Rule::enum(Currency::class)],
             // ⚠️ مشتركةٌ مع `‎PUT /teacher/availability` — انظر {@see AvailabilityRules}.
             ...AvailabilityRules::fields(),
         ];

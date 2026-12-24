@@ -10,8 +10,10 @@ use App\Modules\Compliance\Jobs\FulfilDataRequestJob;
 use App\Modules\Compliance\Models\DataCategory;
 use App\Modules\Compliance\Models\DataRequest;
 use App\Modules\Courses\Models\Course;
+use App\Modules\Identity\Models\StudentProfile;
 use App\Modules\Learning\Models\Enrollment;
 use App\Modules\Learning\Models\LessonProgress;
+use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Modules\Notifications\Models\ContactVerification;
 use App\Modules\Notifications\Models\Notification;
 use App\Modules\Notifications\Support\NotificationChannel;
@@ -236,4 +238,57 @@ it('declares an erasure grade for every category', function (): void {
         ->and(DataCategory::query()->where('key', 'certificate')->sole()->erasure_mode)->toBe(ErasureMode::Retain)
         ->and(DataCategory::query()->where('key', 'teacher_earnings')->sole()->erasure_mode)->toBe(ErasureMode::Retain)
         ->and(DataCategory::query()->where('key', 'lesson_progress')->sole()->erasure_mode)->toBe(ErasureMode::Delete);
+});
+
+/** A stored photo, named the way `SaveAccountPhoto` names one. */
+function storedPhotoOf(User $user): string
+{
+    $path = 'avatars/'.$user->uuid.'-abcd1234.jpg';
+    Storage::disk('public')->put($path, 'face');
+
+    return $path;
+}
+
+it('destroys the photo of the person, file and pointer, and nobody else\'s', function (): void {
+    Storage::fake('public');
+    $other = User::factory()->create();
+    $kept = storedPhotoOf($other);
+    $path = storedPhotoOf($this->subject);
+    StudentProfile::query()->create(['user_id' => $this->subject->getKey()])->forceFill(['avatar_path' => $path])->save();
+
+    eraseNow($this->subject);
+
+    Storage::disk('public')->assertMissing($path)->assertExists($kept);
+    expect(StudentProfile::query()->where('user_id', $this->subject->getKey())->sole()->avatar_path)->toBeNull();
+});
+
+it('destroys a teacher\'s photo even when their page was never public', function (): void {
+    Storage::fake('public');
+    $path = storedPhotoOf($this->subject);
+    $profile = TeacherProfile::factory()->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'user_id' => $this->subject->getKey(),
+        'bio' => null,
+        'photo_path' => $path,
+    ]);
+    $profile->forceFill(['is_publicly_listed' => false])->save();
+
+    eraseNow($this->subject);
+
+    Storage::disk('public')->assertMissing($path);
+    expect($profile->refresh()->photo_path)->toBeNull();
+});
+
+it('cleans up the photos of accounts erased before', function (): void {
+    Storage::fake('public');
+    $other = User::factory()->create();
+    $kept = storedPhotoOf($other);
+    $path = storedPhotoOf($this->subject);
+    StudentProfile::query()->create(['user_id' => $this->subject->getKey()])->forceFill(['avatar_path' => $path])->save();
+    $this->subject->forceFill(['email' => 'anonymised+'.$this->subject->getKey().'@deleted.invalid'])->save();
+
+    (require app_path('Modules/Identity/Database/Migrations/2026_12_23_002000_remove_photos_of_erased_accounts.php'))->up();
+
+    Storage::disk('public')->assertMissing($path)->assertExists($kept);
+    expect(StudentProfile::query()->where('user_id', $this->subject->getKey())->sole()->avatar_path)->toBeNull();
 });

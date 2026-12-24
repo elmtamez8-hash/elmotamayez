@@ -57,6 +57,8 @@ use Throwable;
  */
 class WebPushChannel implements NotificationChannelInterface
 {
+    private const BUDGET_SECONDS = 20;
+
     public function channel(): NotificationChannel
     {
         return NotificationChannel::Push;
@@ -115,7 +117,16 @@ class WebPushChannel implements NotificationChannelInterface
         $expired = 0;
         $lastFailure = null;
 
+        $startedAt = microtime(true);
+
         foreach ($rows as $row) {
+            // One account's silent devices must not hold the worker everybody shares.
+            if (microtime(true) - $startedAt > self::BUDGET_SECONDS) {
+                $lastFailure ??= 'time budget spent';
+
+                break;
+            }
+
             try {
                 $report = $client->sendOneNotification($this->subscription($row), $payload);
             } catch (Throwable $e) {
@@ -189,7 +200,7 @@ class WebPushChannel implements NotificationChannelInterface
     private function subscriptionsFor(NotificationEnvelope $envelope): Collection
     {
         return PushSubscription::query()
-            ->where('user_id', $envelope->recipient->getKey())
+            ->hearing($envelope->recipient)
             ->get();
     }
 

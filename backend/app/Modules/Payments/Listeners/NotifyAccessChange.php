@@ -12,6 +12,7 @@ use App\Modules\Notifications\Support\NotificationType;
 use App\Modules\Payments\Events\AccessRestored;
 use App\Modules\Payments\Events\AccessWithheld;
 use App\Modules\Payments\Models\CreditBalance;
+use App\Modules\Payments\Support\CreditAccounts;
 use App\Shared\Contracts\AccountStanding;
 use Illuminate\Contracts\Queue\ShouldQueue;
 
@@ -37,6 +38,7 @@ class NotifyAccessChange implements ShouldQueue
     public function __construct(
         private readonly DispatchNotification $notifications,
         private readonly AccountStanding $standing,
+        private readonly CreditAccounts $accounts,
     ) {}
 
     public function handleWithheld(AccessWithheld $event): void
@@ -105,7 +107,7 @@ class NotifyAccessChange implements ShouldQueue
 
             $variables['credits_needed'] = (string) $money['credits_needed'];
         } else {
-            $variables['credits'] = (string) max(0, $balance->remaining_credits);
+            $variables['credits'] = (string) max(0, $this->accounts->creditsFor($student, (int) $balance->course_id)->ownedFor(null));
         }
 
         $this->notifications->handle(new NotificationRequest(

@@ -66,6 +66,8 @@ class AssistantAssignmentPolicy extends BasePolicy
         $workspace = app(WorkspaceContext::class)->current();
 
         return $workspace instanceof Workspace && $workspace->isOwnedBy($user)
+            // A completed exit keeps the ownership and ends the membership.
+            && $user->workspaces()->withoutGlobalScopes()->whereKey($workspace->getKey())->exists()
             ? Response::allow()
             : Response::deny();
     }

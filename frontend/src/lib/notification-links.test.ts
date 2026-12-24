@@ -133,7 +133,11 @@ const DESTINATIONS: Array<{ path: string; from: string }> = [
  * `NotificationLink` routes these through the panel handoff instead; this
  * asserts it recognises the one the backend sends.
  */
-const PANEL_DESTINATIONS = [{ path: "/admin/orders/o1p2q3r4/edit", from: "NotifyReceiptAwaitingReview" }];
+const PANEL_DESTINATIONS = [
+  { path: "/admin/orders/o1p2q3r4/edit", from: "NotifyReceiptAwaitingReview" },
+  { path: "/admin/review-unproven-sessions", from: "NotifyDeliveryReviewPending" },
+  { path: "/admin/review-held-units", from: "NotifyHeldPayPending" },
+];
 
 describe("notification destinations", () => {
   const known = routes(APP);

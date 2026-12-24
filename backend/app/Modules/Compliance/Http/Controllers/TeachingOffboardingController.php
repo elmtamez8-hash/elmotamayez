@@ -13,6 +13,7 @@ use App\Modules\Compliance\Http\Resources\TeacherOffboardingResource;
 use App\Modules\Compliance\Models\DataRequest;
 use App\Modules\Compliance\Models\TeacherOffboarding;
 use App\Modules\Compliance\Policies\TeacherOffboardingPolicy;
+use App\Shared\Contracts\TeacherOffboardingDirectory;
 use App\Shared\Support\WorkspaceContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -60,6 +61,9 @@ class TeachingOffboardingController extends Controller
         if ($workspace === null || (int) $workspace->getKey() !== $workspaceId) {
             throw new AccessDeniedHttpException('لا تملك صلاحية لهذا الإجراء.');
         }
+
+        // The second exit of a workspace already closed would tell every student again.
+        abort_if(app(TeacherOffboardingDirectory::class)->hasDeparted($workspaceId), 422, 'اكتمل خروجك من هذه المساحة من قبل.');
 
         $offboarding = $action->handle($workspace, $user);
 

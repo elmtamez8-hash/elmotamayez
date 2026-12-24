@@ -70,10 +70,10 @@ class CollectionReportController extends Controller
             // Arabic names. Without it every name arrives as mojibake and the
             // report reads as broken rather than as mis-decoded.
             fwrite($handle, "\xEF\xBB\xBF");
-            fputcsv($handle, $columns);
+            fputcsv($handle, $columns, escape: '');
 
             foreach ($rows as $row) {
-                fputcsv($handle, $this->line($row, $columns));
+                fputcsv($handle, $this->line($row, $columns), escape: '');
             }
 
             fclose($handle);

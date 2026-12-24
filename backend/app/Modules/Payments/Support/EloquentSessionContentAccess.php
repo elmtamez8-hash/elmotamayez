@@ -7,7 +7,10 @@ namespace App\Modules\Payments\Support;
 use App\Models\User;
 use App\Modules\Courses\Enums\ContentStatus;
 use App\Modules\Courses\Models\Lesson;
+use App\Modules\LiveSessions\Enums\BookingStatus;
 use App\Modules\LiveSessions\Enums\ClassSessionStatus;
+use App\Modules\LiveSessions\Enums\ClassSessionType;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Models\SessionUnlock;
 use App\Shared\Contracts\CohortDirectory;
 use App\Shared\Contracts\EnrollmentDirectory;
@@ -46,6 +49,7 @@ class EloquentSessionContentAccess implements SessionContentAccess
     public function __construct(
         private readonly EnrollmentDirectory $enrollments,
         private readonly CohortDirectory $cohorts,
+        private readonly CreditAccounts $accounts,
     ) {}
 
     public function mayOpenSessionContent(User $student, int $classSessionId): bool
@@ -177,6 +181,11 @@ class EloquentSessionContentAccess implements SessionContentAccess
             ->where(fn ($q) => $q
                 ->whereNotNull('class_sessions.delivered_at')
                 ->orWhere('class_sessions.status', ClassSessionStatus::Cancelled->value))
+            // A ONE-TO-ONE HOUR IS ITS SEAT HOLDER'S ALONE. A slot given back goes
+            // to somebody else, so there a row counts only while its seat does.
+            ->where(fn ($q) => $q
+                ->where('class_sessions.type', '!=', ClassSessionType::Individual->value)
+                ->orWhereIn('session_bookings.status', [BookingStatus::Booked->value, BookingStatus::CancelledLate->value]))
             ->pluck('session_bookings.class_session_id')
             ->map(static fn (mixed $id): int => (int) $id)
             ->all()));
@@ -192,7 +201,7 @@ class EloquentSessionContentAccess implements SessionContentAccess
             ->whereIn('id', $rest)
             // ٠٢٦ — the two verdict columns ride along in the SAME select, so the
             // settled test below costs nothing. See the seated arm for why.
-            ->get(['id', 'course_id', 'cohort_id', 'delivered_at', 'status']);
+            ->get(['id', 'course_id', 'cohort_id', 'delivered_at', 'status', 'type']);
 
         $courses = array_flip($this->enrollments->activeCourseIdsFor($student));
         $cohorts = array_flip($this->cohorts->everMemberCohortIdsFor($student));
@@ -200,6 +209,12 @@ class EloquentSessionContentAccess implements SessionContentAccess
         $out = $seated;
 
         foreach ($sessions as $row) {
+            // A one-to-one hour has no classmates to sell it to: the seat above is
+            // the only way in, whatever group it is filed under — or none.
+            if ($row->type === ClassSessionType::Individual->value) {
+                continue;
+            }
+
             // No course: nothing to charge against and no enrolment to ask
             // about — the same refusal `unlockOfferFor()` already gives it.
             if ($row->course_id === null || ! isset($courses[(int) $row->course_id])) {
@@ -247,7 +262,7 @@ class EloquentSessionContentAccess implements SessionContentAccess
     {
         $session = DB::table('class_sessions')
             ->where('id', $classSessionId)
-            ->first(['id', 'course_id', 'delivered_at', 'workspace_id']);
+            ->first(['id', 'course_id', 'delivered_at', 'workspace_id', 'type']);
 
         // No session, no course, or never delivered: three refusals wearing one
         // answer. Offering a price for an hour the teacher called off would tell
@@ -283,21 +298,16 @@ class EloquentSessionContentAccess implements SessionContentAccess
             return null;
         }
 
-        $balance = DB::table('credit_balances')
-            ->where('course_id', $session->course_id)
-            ->where('student_user_id', $student->getKey())
-            ->first(['remaining_credits', 'held_credits']);
-
-        $owned = (int) ($balance->remaining_credits ?? 0);
-        $held = (int) ($balance->held_credits ?? 0);
+        $credits = $this->accounts->creditsFor($student, (int) $session->course_id);
+        $type = CreditSessionType::forSession($session->type);
 
         return new SessionContentOffer(
             // One consent opens the whole hour — never a price per item
             // (FR-013). A per-file tariff would make the student do arithmetic
             // about a lesson they have not seen.
             credits: 1,
-            ownedCredits: $owned,
-            availableCredits: $owned - $held,
+            ownedCredits: $credits->ownedFor($type),
+            availableCredits: $credits->availableFor($type),
             opens: $opens,
             availableUntil: $this->availableUntil($classSessionId),
             /*

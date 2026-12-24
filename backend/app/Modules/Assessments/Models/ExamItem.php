@@ -26,6 +26,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class ExamItem extends BaseModel
 {
+    /** The longest paper a teacher may build. */
+    public const int MAX_PER_EXAM = 100;
+
+    /** What a student may hand in: wider, for a paper built before the line above. */
+    public const int MAX_ANSWERS = 200;
+
     /** @use HasFactory<ExamItemFactory> */
     use BelongsToWorkspace, HasFactory, HasUuid;
 

@@ -6,6 +6,7 @@ namespace App\Modules\Courses\Support;
 
 use App\Models\User;
 use App\Modules\Courses\Models\Lesson;
+use App\Modules\Courses\Models\Section;
 use App\Modules\Learning\Support\LessonGate;
 use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Contracts\AssistantScopeDirectory;
@@ -102,6 +103,34 @@ final class LessonAudience
     public static function hiddenFor(User $viewer, Lesson $lesson): ?string
     {
         return self::hiddenAmong($viewer, [$lesson])[(int) $lesson->getKey()] ?? null;
+    }
+
+    /**
+     * Whether ANY item placing this exam or homework hides it from the reader. An
+     * exam can sit in two lessons, and asking the first one alone let a leftover
+     * draft placement open an exam meant for another group.
+     *
+     * @param  iterable<int, Lesson>  $placements
+     */
+    public static function hidesAny(User $viewer, iterable $placements): bool
+    {
+        return array_filter(self::hiddenAmong($viewer, $placements), static fn (?string $code): bool => $code !== null) !== [];
+    }
+
+    /**
+     * An outline without the items this reader may not know exist.
+     *
+     * @param  iterable<int, Section>  $sections
+     */
+    public static function pruneOutline(User $viewer, iterable $sections): void
+    {
+        $chapters = collect($sections)->flatMap->chapters;
+        $hidden = array_filter(self::hiddenAmong($viewer, $chapters->flatMap->lessons));
+
+        foreach ($chapters as $chapter) {
+            $chapter->setRelation('lessons', $chapter->lessons
+                ->reject(static fn (Lesson $lesson): bool => isset($hidden[(int) $lesson->getKey()]))->values());
+        }
     }
 
     /**

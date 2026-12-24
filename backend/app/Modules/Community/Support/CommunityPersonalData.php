@@ -93,11 +93,11 @@ class CommunityPersonalData implements PersonalDataOwner
         | data under the cover of a rights request — the requester is entitled to
         | what is theirs, not to a transcript of a third party.
         |
-        | Gated on `Results` for a guardian: a chat with a teacher is where a
-        | student says what they did not understand, and an attendance-only
-        | guardian was granted the register and not the confidence.
+        | Gated on `Messages` for a guardian — the permission every live door to
+        | the same words asks. It read `Results` until 2026-12-24, so a guardian
+        | refused the correspondence downloaded all of it.
         */
-        if ($subject->mayReceive(GuardianPermission::Results)) {
+        if ($subject->mayReceive(GuardianPermission::Messages)) {
             yield from ExportWalk::keyed(
                 'chat_message',
                 Message::query()

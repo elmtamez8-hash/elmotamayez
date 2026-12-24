@@ -49,6 +49,7 @@ use App\Modules\Notifications\Models\Notification;
 use App\Modules\Notifications\Support\NotificationChannel;
 use App\Modules\Notifications\Support\NotificationType;
 use App\Modules\Payments\Data\CreditMovement;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Enums\OrderKind;
 use App\Modules\Payments\Enums\PaymentMethod;
@@ -375,9 +376,13 @@ function courseWithRate(int $workspaceId, ?int $amountMinor = 5000): Course
  * once and shared — a factory call per balance would give one person several
  * accounts, which is the defect PlatformOwnershipTest exists to catch.
  */
-function billingBalance(Workspace $workspace, User $student, ?Course $course = null): CreditBalance
-{
-    return app(CreditAccounts::class)->balanceFor($student, $course ?? billingCourse($workspace));
+function billingBalance(
+    Workspace $workspace,
+    User $student,
+    ?Course $course = null,
+    CreditSessionType $type = CreditSessionType::Any,
+): CreditBalance {
+    return app(CreditAccounts::class)->balanceFor($student, $course ?? billingCourse($workspace), $type);
 }
 
 /**

@@ -21,6 +21,18 @@ class SettlementSettings
         return (int) PlatformSettings::get('settlement.period_days', 30);
     }
 
+    /** A subscriber's seat in a lesson shorter than this waits for an officer. */
+    public function subscriberMinMinutes(): int
+    {
+        return (int) PlatformSettings::get('settlement.subscriber_min_minutes', 30);
+    }
+
+    /** One subscriber's paid lessons with one teacher in thirty days; the rest wait for an officer. */
+    public function subscriberSessionsPer30Days(): int
+    {
+        return (int) PlatformSettings::get('settlement.subscriber_sessions_per_30_days', 20);
+    }
+
     public function currency(): string
     {
         return (string) PlatformSettings::get('settlement.currency', 'QAR');

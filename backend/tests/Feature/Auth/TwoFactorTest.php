@@ -378,7 +378,7 @@ it('burns the challenge after five wrong answers', function (): void {
         expect(fn () => $action->handle($challenge, $code, $recovery))->toThrow(DomainException::class);
     }
 
-    expect(TwoFactorChallenges::userId($challenge))->toBeNull();
+    expect(TwoFactorChallenges::user($challenge)?->getKey())->toBeNull();
 
     // The right code no longer opens anything: the challenge is gone.
     expect(fn () => $action->handle($challenge, currentCode($user), null))
@@ -480,4 +480,34 @@ it('refuses a code that was already accepted', function (): void {
 
     expect($codes->verify($secret, $code))->toBeTrue()
         ->and($codes->verify($secret, $code))->toBeFalse();
+});
+
+/*
+| ⛔ Security scan 2026-12-22, F3 — THE FAILURE COUNTER WAS READABLE AS A CHALLENGE.
+|
+| It lived under `<challenge prefix><uuid>:failures`, so a caller who sent
+| `challenge = "<uuid>:failures"` made `userId()` read the COUNT as an account id:
+| after one wrong answer the challenge "belonged" to user 1, after two to user 2.
+*/
+it('never reads the failure counter as somebody\'s challenge', function (): void {
+    $victim = teacherAccount();
+    enrolTwoFactor($victim);
+    app('auth')->forgetGuards();
+
+    $challenge = TwoFactorChallenges::issue($victim);
+
+    // Up to the account's own id, short of the failure that spends the challenge:
+    // MySQL never resets the ids between tests, so an id there can be in the hundreds.
+    foreach (range(1, min((int) $victim->getKey(), TwoFactorChallenges::MAX_FAILURES - 1)) as $_) {
+        TwoFactorChallenges::recordFailure($challenge);
+    }
+
+    expect(TwoFactorChallenges::user($challenge.':failures')?->getKey())->toBeNull()
+        ->and(TwoFactorChallenges::user($challenge)?->getKey())->toBe($victim->getKey());
+
+    // The victim's own valid code, so nothing but the challenge can refuse it.
+    $this->postJson('/api/v1/auth/2fa/challenge', [
+        'challenge' => $challenge.':failures',
+        'code' => currentCode($victim),
+    ])->assertStatus(422)->assertJsonMissingPath('token');
 });

@@ -349,7 +349,7 @@ class PurchaseSubscription extends Action
      * through. The teacher is never null and is what the requirement protects:
      * two transfers to one teacher for one thing.
      */
-    private function guardNoPendingOrder(User $student, int $workspaceId, bool $onBehalf): void
+    public function guardNoPendingOrder(User $student, int $workspaceId, bool $onBehalf): void
     {
         $exists = Order::query()
             ->withoutWorkspaceScope()

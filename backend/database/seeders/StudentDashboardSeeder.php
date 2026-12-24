@@ -37,6 +37,7 @@ use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Modules\Payments\Data\CreditMovement;
 use App\Modules\Payments\Enums\ConsentDocument;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Models\TermsConsent;
 use App\Modules\Payments\Support\ConsentRegistry;
@@ -185,7 +186,7 @@ class StudentDashboardSeeder extends Seeder
     private function credits(User $student, Course $course): void
     {
         app(CreditLedger::class)->post(new CreditMovement(
-            balance: app(CreditAccounts::class)->balanceFor($student, $course),
+            balance: app(CreditAccounts::class)->balanceFor($student, $course, CreditSessionType::Any),
             type: CreditTransactionType::Purchase,
             credits: 12,
             sourceType: 'student_dashboard_seed',

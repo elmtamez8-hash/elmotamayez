@@ -33,11 +33,14 @@ use App\Modules\Marketplace\Models\AvailabilitySlot;
  */
 final class AvailabilityRules
 {
+    /** Ten windows a day — every public listing loads them all. */
+    public const MAX_SLOTS = 70;
+
     /** @return array<string, array<int, mixed>> */
     public static function fields(string $key = 'availability'): array
     {
         return [
-            $key => ['required', 'array', 'min:1'],
+            $key => ['required', 'array', 'min:1', 'max:'.self::MAX_SLOTS],
             $key.'.*.day_of_week' => ['required', 'integer', 'between:0,6'],
             $key.'.*.start_time' => ['required', 'date_format:H:i,H:i:s'],
             $key.'.*.end_time' => ['required', 'date_format:H:i,H:i:s'],
@@ -85,6 +88,7 @@ final class AvailabilityRules
     {
         return [
             'required' => 'هذا الحقل مطلوب.',
+            $key.'.max' => 'لا يمكن إضافة أكثر من '.self::MAX_SLOTS.' فترة في الأسبوع.',
             $key.'.min' => 'أضف فترة توفّر واحدة على الأقل.',
             $key.'.*.start_time.date_format' => 'صيغة الوقت غير صحيحة.',
             $key.'.*.end_time.date_format' => 'صيغة الوقت غير صحيحة.',

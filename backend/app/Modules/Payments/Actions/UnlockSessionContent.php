@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Courses\Models\Course;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\Payments\Data\CreditMovement;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\CreditTransactionType;
 use App\Modules\Payments\Models\SessionUnlock;
 use App\Modules\Payments\Support\CreditAccounts;
@@ -79,7 +80,7 @@ class UnlockSessionContent extends Action
             throw new DomainException('لا يمكن فتح محتوى حصّة بلا كورس.');
         }
 
-        $balance = $this->accounts->balanceFor($student, $course);
+        $type = CreditSessionType::forSession($session->type);
 
         /*
         | ⚠️ ONE OUTER TRANSACTION AROUND BOTH WRITES, and the failure is
@@ -87,8 +88,15 @@ class UnlockSessionContent extends Action
         | credit spent on content still locked with no record of why, and a crash
         | after the row is a free unlock.
         */
-        return DB::transaction(function () use ($student, $session, $balance, $reason, $credits): SessionUnlock {
-            $entry = $credits > 0
+        return DB::transaction(function () use ($student, $course, $session, $type, $reason, $credits): SessionUnlock {
+            // The lesson's own type, then the old credit; with neither, the ledger's
+            // floor refuses it on the row it would have been charged to.
+            $balance = $credits > 0
+                ? $this->accounts->creditsFor($student, (int) $course->getKey(), lock: true)->rowWithCredit($type)
+                    ?? $this->accounts->balanceFor($student, $course, $type)
+                : null;
+
+            $entry = $balance !== null
                 ? $this->ledger->post(new CreditMovement(
                     balance: $balance,
                     type: CreditTransactionType::Consume,

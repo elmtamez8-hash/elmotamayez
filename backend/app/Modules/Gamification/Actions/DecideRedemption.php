@@ -6,9 +6,11 @@ namespace App\Modules\Gamification\Actions;
 
 use App\Models\User;
 use App\Modules\Gamification\Enums\RedemptionStatus;
+use App\Modules\Gamification\Enums\RewardType;
 use App\Modules\Gamification\Models\Redemption;
 use App\Modules\Gamification\Support\ProgressWriter;
 use App\Shared\Actions\Action;
+use DomainException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -48,6 +50,13 @@ class DecideRedemption extends Action
             }
 
             if ($outcome === RedemptionStatus::Rejected) {
+                // A shield is handed over at once, so its coins come back only with it.
+                if ($redemption->reward?->type === RewardType::StreakShield
+                    && DB::table('student_progress')->where('user_id', $redemption->user_id)
+                        ->where('shield_count', '>', 0)->decrement('shield_count', 1, ['updated_at' => now()]) === 0) {
+                    throw new DomainException('استخدم الطالب هذا الدرع، فلا يُرَدّ ثمنه.');
+                }
+
                 $this->release($redemption);
             }
 

@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\Courses\Policies;
 
 use App\Models\User;
+use App\Modules\Courses\Enums\CourseVisibility;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Modules\Tenancy\Support\Roles;
 use App\Policies\BasePolicy;
 use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Contracts\EnrollmentDirectory;
 use App\Shared\Support\StaffScope;
 use App\Shared\Support\WorkspaceContext;
 use Illuminate\Auth\Access\Response;
@@ -21,6 +23,8 @@ class CoursePolicy extends BasePolicy
 
     /** The refusal an assistant reads when they try to price a course or make it free. */
     public const PRICING_REFUSAL = 'سعر الكورس وجعله مجانياً يقرّرهما مدرّس الكورس وحده.';
+
+    public const JOIN_LINK_REFUSAL = 'رابط دعوة الطلاب يديره مدرّس الكورس وحده.';
 
     public const TRIAL_REFUSAL = 'اختيار الحصة التجريبية لمدرّس الكورس أو لمن فوّضه.';
 
@@ -42,10 +46,18 @@ class CoursePolicy extends BasePolicy
     | The workspace is a question about drafts, not about the published: the
     | draft branch below stays behind the check, and since 2026-09-26 it asks
     | COURSES_UPDATE or the author, never COURSES_VIEW (a student holds that).
+    |
+    | ⛔ AND «PUBLISHED» IS OPEN TO EVERYBODY ONLY WHEN THE COURSE IS PUBLIC
+    | (owner decision 2026-12-23). A private or hidden course is read by whoever
+    | is enrolled in it and by its own staff — the branch below, the one a draft
+    | takes. `EnrollmentController::enroll()` authorises on this ability, so it is
+    | also what keeps a stranger from enrolling themselves in a private free one.
     */
     public function view(User $user, Course $course): Response
     {
-        if ($course->isPublished()) {
+        if ($course->isPublished()
+            && ($course->visibility === CourseVisibility::Public->value
+                || app(EnrollmentDirectory::class)->hasActiveEnrollment($user, (int) $course->getKey()))) {
             return Response::allow();
         }
 
@@ -127,9 +139,34 @@ class CoursePolicy extends BasePolicy
             return $workspaceCheck;
         }
 
+        // «hidden» is the platform's own value, so only the platform takes it off.
+        if ($course->visibility === CourseVisibility::Hidden->value && ! $user->is_super_admin) {
+            return Response::deny('أخفت المنصة هذا الكورس. تواصل معنا لإظهاره.');
+        }
+
         return $user->decidesCourseVisibilityIn((int) $course->workspace_id)
             ? Response::allow()
             : Response::deny(self::VISIBILITY_REFUSAL);
+    }
+
+    /**
+     * Reading, renewing or switching off the course's join link — it lets people
+     * INTO the course, so it is the teacher's call exactly like its visibility
+     * (owner decision 2026-12-24), and a colleague's course is not theirs to open.
+     */
+    public function manageJoinLink(User $user, Course $course): Response
+    {
+        if (($workspaceCheck = $this->belongsToCurrentWorkspace($course))->denied()) {
+            return $workspaceCheck;
+        }
+
+        if (($scopeCheck = $this->withinAssistantScope($user, $course))->denied()) {
+            return $scopeCheck;
+        }
+
+        return $user->decidesCourseVisibilityIn((int) $course->workspace_id)
+            ? Response::allow()
+            : Response::deny(self::JOIN_LINK_REFUSAL);
     }
 
     /**

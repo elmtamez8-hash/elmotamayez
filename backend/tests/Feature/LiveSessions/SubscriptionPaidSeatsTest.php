@@ -13,6 +13,7 @@ use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\Payments\Actions\CancelSubscription;
 use App\Modules\Payments\Actions\PlaceCreditHold;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Enums\PlanCoverage;
 use App\Modules\Payments\Enums\SubscriptionStatus;
 use App\Modules\Payments\Models\Plan;
@@ -100,7 +101,7 @@ function paidSeat(CarbonImmutable $startsAt, ClassSessionType $type = ClassSessi
 function holdCreditFor(SessionBooking $seat): void
 {
     $test = test();
-    $balance = app(CreditAccounts::class)->balanceFor($test->student, $test->course);
+    $balance = app(CreditAccounts::class)->balanceFor($test->student, $test->course, CreditSessionType::Any);
     // Funded: a prepaid balance refuses a hold at zero, which is not the question.
     $balance->forceFill(['remaining_credits' => 5, 'purchased_credits' => 5])->save();
 

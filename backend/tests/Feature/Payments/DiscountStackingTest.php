@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Identity\Models\ParentStudentRelation;
+use App\Modules\Payments\Enums\OrderKind;
 use App\Modules\Payments\Models\Coupon;
 use App\Modules\Payments\Models\CouponRedemption;
+use App\Modules\Payments\Models\Order;
 use App\Modules\Store\Actions\PurchaseStoreItem;
 use App\Modules\Store\Data\PurchaseData;
 use App\Modules\Store\Models\StoreItem;
@@ -43,6 +45,8 @@ beforeEach(function (): void {
             'student_user_id' => $child->getKey(),
         ]);
     }
+
+    Order::create(['workspace_id' => $this->workspace->getKey(), 'user_id' => $child->getKey(), 'kind' => OrderKind::Course, 'amount_minor' => 5_000, 'currency' => 'QAR', 'provider' => 'manual', 'status' => 'approved']);
 
     PlatformSettings::set('billing.sibling_discount', 10);
 });

@@ -381,6 +381,12 @@ export default function PurchaseCreditsPage() {
                   <span className="text-sm font-medium text-ink-muted">حصة</span>
                 </p>
 
+                {/* What the credit can be spent on (spec 044) — before the price,
+                    because the other kind of lesson will not accept it. */}
+                <p className="mt-1 text-sm font-medium text-ink">
+                  {offer.session_type === "group" ? "للحصص الجماعية فقط" : "للحصص الفردية فقط"}
+                </p>
+
                 {/* One number. There is no breakdown to expand, and no toggle
                     that would suggest there is. */}
                 <p className="mt-1 text-lg font-bold text-ink">

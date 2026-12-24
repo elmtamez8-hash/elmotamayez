@@ -21,8 +21,15 @@ namespace App\Shared\Support;
  */
 final class CsvCell
 {
+    /**
+     * Pair it with `fputcsv(…, escape: '')`: the default escape leaves a quote
+     * after a backslash undoubled, and the rest of a name becomes a new cell.
+     */
     public static function safe(string $value): string
     {
+        // One line per row: a break inside a name reads as a row of its own.
+        $value = (string) preg_replace('/[\r\n]+/', ' ', $value);
+
         if ($value === '' || is_numeric($value)) {
             return $value;
         }

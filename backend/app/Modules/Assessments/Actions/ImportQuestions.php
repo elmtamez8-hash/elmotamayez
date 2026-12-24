@@ -46,6 +46,11 @@ class ImportQuestions extends Action
     /** Options are one cell, separated by this. A pipe survives Arabic text and Excel. */
     private const OPTION_SEPARATOR = '|';
 
+    public const MAX_ROWS = 5000;
+
+    /** Rows described in the report; the counters always carry the true totals. */
+    public const MAX_REPORT = 300;
+
     public function __construct(
         private readonly SaveQuestion $saveQuestion,
     ) {}
@@ -98,28 +103,49 @@ class ImportQuestions extends Action
                 continue;
             }
 
+            if ($rows >= self::MAX_ROWS) {
+                array_unshift($report, [
+                    'line' => $line,
+                    'reason' => 'توقّف الاستيراد هنا: الحد الأقصى '.self::MAX_ROWS.' صف في الملف الواحد. ضع الباقي في ملف آخر.',
+                    'content' => '',
+                ]);
+
+                break;
+            }
+
             $rows++;
 
             try {
                 $outcome = $this->importRow($import, $header, $row, $concepts, $seen);
             } catch (Throwable $exception) {
                 $failed++;
-                $report[] = [
-                    'line' => $line,
-                    'reason' => $exception->getMessage(),
-                    'content' => $this->preview($header, $row),
-                ];
+                $ours = $exception instanceof DomainException;
+
+                // A database error carries the query and the server's address.
+                if (! $ours) {
+                    report($exception);
+                }
+
+                if (count($report) < self::MAX_REPORT) {
+                    $report[] = [
+                        'line' => $line,
+                        'reason' => $ours ? $exception->getMessage() : 'تعذّر حفظ هذا الصف. راجع القيم المكتوبة فيه.',
+                        'content' => $this->preview($header, $row),
+                    ];
+                }
 
                 continue;
             }
 
             if ($outcome === null) {
                 $skipped++;
-                $report[] = [
-                    'line' => $line,
-                    'reason' => 'سؤالٌ بالنصّ نفسه موجود في البنك — تُخطّي بحسب السياسة المختارة.',
-                    'content' => $this->preview($header, $row),
-                ];
+                if (count($report) < self::MAX_REPORT) {
+                    $report[] = [
+                        'line' => $line,
+                        'reason' => 'سؤالٌ بالنصّ نفسه موجود في البنك — تُخطّي بحسب السياسة المختارة.',
+                        'content' => $this->preview($header, $row),
+                    ];
+                }
 
                 continue;
             }

@@ -7,6 +7,7 @@ namespace App\Modules\Settlement\Models;
 use App\Models\BaseModel;
 use App\Models\User;
 use App\Modules\LiveSessions\Enums\ClassSessionType;
+use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Modules\Settlement\Enums\SettlementBasis;
 use App\Modules\Settlement\Enums\TeachingUnitStatus;
@@ -123,6 +124,12 @@ class TeachingUnit extends BaseModel
     public function student(): BelongsTo
     {
         return $this->belongsTo(User::class, 'student_user_id');
+    }
+
+    /** @return BelongsTo<ClassSession, $this> */
+    public function classSession(): BelongsTo
+    {
+        return $this->belongsTo(ClassSession::class);
     }
 
     /** @return BelongsTo<SettlementRate, $this> */

@@ -8,10 +8,13 @@ use App\Models\User;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Payments\Actions\RecordTermsConsent;
 use App\Modules\Payments\Enums\ConsentDocument;
+use App\Modules\Payments\Enums\CreditSessionType;
 use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\StudentCreditAccount;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection as SupportCollection;
+use RuntimeException;
 
 /**
  * Where an account and a balance come from — lazily, and never twice.
@@ -88,57 +91,75 @@ class CreditAccounts
      * Use this wherever the question is «what does this student have», and
      * `balanceFor()` only where a row is about to be written to.
      */
-    public function existingBalanceFor(User $student, Course $course): ?CreditBalance
+    public function creditsFor(User|int $student, int $courseId, bool $lock = false): CourseCredits
     {
-        return $this->existingBalanceInCourse($student, (int) $course->getKey());
+        return $this->creditsForMany([$student instanceof User ? (int) $student->getKey() : $student], $courseId, $lock)
+            ->first() ?? new CourseCredits(new Collection);
     }
 
     /**
-     * The same read keyed by the course id, for a caller that holds no model —
-     * `AccountStanding::refusalFor()` is asked with an id at every booking, at
-     * the room and before every high-value file, and needs this ONE row, never
-     * the account plus every balance the student holds with every teacher.
+     * Every row these students hold in one course, in ONE query, by student id.
+     *
+     * ⚠️ `$lock` IS FOR READING THE CURRENT VALUE, NOT FOR THE CLAIM. Choosing a
+     * row needs the rows as they are now, and on MySQL a plain read inside a
+     * transaction returns the snapshot of its first read. The claim itself stays
+     * a conditional UPDATE. Always by id, so two writers never wait on each other.
+     *
+     * @param  list<int>  $studentIds
+     * @return SupportCollection<int, CourseCredits>
      */
-    public function existingBalanceInCourse(User $student, int $courseId): ?CreditBalance
+    public function creditsForMany(array $studentIds, int $courseId, bool $lock = false): SupportCollection
     {
         return CreditBalance::query()
             ->withoutWorkspaceScope()
             ->where('course_id', $courseId)
-            ->where('student_user_id', $student->getKey())
-            ->first();
+            ->whereIn('student_user_id', $studentIds)
+            ->orderBy('id')
+            ->when($lock, fn ($query) => $query->lockForUpdate())
+            ->get()
+            ->groupBy(fn (CreditBalance $row): int => (int) $row->student_user_id)
+            ->map(fn (Collection $rows): CourseCredits => new CourseCredits($rows));
     }
 
-    public function balanceFor(User $student, Course $course): CreditBalance
+    public function balanceFor(User $student, Course $course, CreditSessionType $type): CreditBalance
     {
-        $account = $this->accountFor($student);
+        $rows = $this->creditsFor($student, (int) $course->getKey());
 
-        $attributes = [
-            'student_credit_account_id' => $account->getKey(),
-            'course_id' => $course->getKey(),
-        ];
+        // Off, typed rows are read and none is created (see the config note).
+        if ($rows->row($type) === null && ! (bool) config('billing.typed_credits')) {
+            $type = CreditSessionType::Any;
+        }
 
-        $existing = CreditBalance::query()->withoutWorkspaceScope()->where($attributes)->first();
+        $existing = $rows->row($type);
 
         if ($existing !== null) {
             return $existing;
         }
 
-        // The cadence and the mode are read from it, so no workspace means no
-        // ceiling — the same answer WithholdingReader gives a balance whose
-        // tenant cannot be resolved.
+        $sibling = $rows->rows->first();
         $workspace = $course->workspace;
 
         try {
-            return CreditBalance::query()->create($attributes + [
+            return CreditBalance::query()->create([
+                'student_credit_account_id' => $this->accountFor($student)->getKey(),
+                'course_id' => $course->getKey(),
+                'session_type' => $type,
                 'student_user_id' => $student->getKey(),
                 'workspace_id' => $course->workspace_id,
-                'credit_limit_credits' => $workspace !== null
-                    && $this->consent->has($student, ConsentDocument::DeferredPaymentTerms)
-                        ? $this->settings->initialLimitFor($workspace)
-                        : 0,
+                // The ceiling, the payment record and the alert rank belong to the
+                // COURSE: a second row starts where its siblings stand.
+                'on_time_payments' => $sibling->on_time_payments ?? 0,
+                'notified_tier' => $sibling->notified_tier ?? 0,
+                'credit_limit_credits' => match (true) {
+                    $sibling !== null => $sibling->credit_limit_credits,
+                    $workspace !== null && $this->consent->has($student, ConsentDocument::DeferredPaymentTerms) => $this->settings->initialLimitFor($workspace),
+                    default => 0,
+                },
             ]);
         } catch (UniqueConstraintViolationException) {
-            return CreditBalance::query()->withoutWorkspaceScope()->where($attributes)->firstOrFail();
+            // Locked, because the row that won may be newer than this snapshot.
+            return $this->creditsFor($student, (int) $course->getKey(), lock: true)->row($type)
+                ?? throw new RuntimeException('A credit balance exists that cannot be read back.');
         }
     }
 

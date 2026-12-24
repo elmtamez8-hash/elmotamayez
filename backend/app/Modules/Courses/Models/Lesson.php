@@ -6,6 +6,7 @@ namespace App\Modules\Courses\Models;
 
 use App\Models\BaseModel;
 use App\Modules\Courses\Enums\ContentStatus;
+use App\Modules\Courses\Enums\CourseVisibility;
 use App\Modules\Courses\Enums\ExamGate;
 use App\Modules\Courses\Enums\LessonType;
 use App\Modules\Courses\Support\HasSiblingOrder;
@@ -39,6 +40,13 @@ class Lesson extends BaseModel implements OrdersSiblings
 {
     /** @use HasFactory<LessonFactory> */
     use BelongsToWorkspace, HasFactory, HasSiblingOrder, HasUuid;
+
+    /** Every column but `content` (a lesson's whole text) — what a LIST of lessons reads. */
+    public const LIST_COLUMNS = [
+        'id', 'uuid', 'workspace_id', 'course_id', 'section_id', 'chapter_id', 'title', 'type', 'status', 'order',
+        'duration_seconds', 'is_preview', 'is_free', 'is_high_value', 'class_session_id', 'release_session_id',
+        'reference_id', 'external_url', 'exam_gate', 'link_reported_at', 'created_at', 'updated_at',
+    ];
 
     public function siblingScopeColumn(): string
     {
@@ -187,8 +195,9 @@ class Lesson extends BaseModel implements OrdersSiblings
     }
 
     /**
-     * Whether the lesson's COURSE is published and not deleted — what an open
-     * lesson needs before it opens to somebody holding no enrolment.
+     * Whether the lesson's COURSE is published, public and not deleted — what an
+     * open lesson needs before it opens to somebody holding no enrolment. A
+     * private course's open lessons are for the people in it.
      *
      * ⛔ `isVisibleChain()` asks the lesson, chapter and section, never the
      * course, so a free lesson stayed readable — text and files — after its
@@ -218,6 +227,7 @@ class Lesson extends BaseModel implements OrdersSiblings
             ->withoutWorkspaceScope()
             ->whereIn('id', array_values(array_unique($courseIds)))
             ->where('status', 'published')
+            ->where('visibility', CourseVisibility::Public->value)
             ->pluck('id')
             ->all()));
     }
@@ -239,11 +249,17 @@ class Lesson extends BaseModel implements OrdersSiblings
      * `IssuePlaybackGrant::mayWatch()` answers yes to ANY signed-in account for
      * ANY open lesson, across every workspace. An embed has no media asset, so
      * its uuid opens no bytes there.
+     *
+     * ⚠️ A lesson tied to a session, or narrowed to a group, is not for visitors.
+     * The first is a column and is asked here; the second is a table, so a list
+     * asks it in one query (`PublicCourseDetailResource::narrowedLessonIds()`) and
+     * the door in its own SQL (`ReadPublicPreviewLesson::readable()`).
      */
     public function isPubliclyReadable(): bool
     {
         return $this->isOpen()
             && $this->type === LessonType::Embed->value
+            && $this->release_session_id === null
             && $this->isVisibleChain();
     }
 

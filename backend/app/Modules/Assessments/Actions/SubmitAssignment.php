@@ -151,7 +151,13 @@ class SubmitAssignment extends Action
             | hand-in and this is a replacement of it.
             */
             if (! $existing->claimForSubmission($values)) {
-                $existing->update($values);
+                // Asked in the write: a grade may land after the check above.
+                $written = Submission::query()->withoutWorkspaceScope()
+                    ->whereKey($existing->getKey())->whereNull('graded_at')->update($values);
+
+                if ($written === 0) {
+                    throw new DomainException('صُحّح هذا التسليم، فلا يُستبدل.');
+                }
             }
 
             return $existing->refresh();

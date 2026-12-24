@@ -7,6 +7,7 @@ namespace App\Modules\Notifications\Http\Requests;
 use App\Modules\Notifications\Channels\ChannelRegistry;
 use App\Modules\Notifications\Support\NotificationChannel;
 use App\Modules\Notifications\Support\NotificationType;
+use App\Shared\Support\InputSize;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -18,12 +19,20 @@ class UpdatePreferencesRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        InputSize::refuseOver(
+            'preferences', $this->input('preferences'),
+            count(NotificationType::cases()), 'channels', count(NotificationChannel::cases()),
+        );
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {
         return [
             'preferences' => ['required', 'array', 'min:1'],
-            'preferences.*.type' => ['required', Rule::enum(NotificationType::class)],
+            'preferences.*.type' => ['required', 'distinct', Rule::enum(NotificationType::class)],
             'preferences.*.channels' => ['present', 'array'],
             'preferences.*.channels.*' => ['string', Rule::in($this->implementedChannels())],
             'preferences.*.digest_window_minutes' => ['nullable', 'integer', 'between:5,1440'],

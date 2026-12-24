@@ -45,6 +45,7 @@ function publishAtPrice(Course $course, int $priceMinor = 0, bool $markedFree = 
     // the ONLY thing that makes a course free; a zero price alone never does.
     $course->forceFill([
         'status' => 'published',
+        'visibility' => 'public',
         'price_minor' => $priceMinor,
         'is_free_enrollment' => $markedFree,
     ])->save();

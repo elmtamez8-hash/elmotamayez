@@ -127,7 +127,11 @@ function balanceRow(over: Record<string, unknown> = {}) {
    | `undefined` — وهو بالضبط شكلُ العطبِ الذي كلّفَ عرضَ الفتحِ تهجئتَه: نصفانِ
    | صحيحانِ ولا شيءَ يقيسُ اللُّحمة.
   */
-  return { available_credits: row.remaining_credits, ...row };
+  return {
+    available_credits: row.remaining_credits,
+    by_type: { individual: row.remaining_credits, group: row.remaining_credits },
+    ...row,
+  };
 }
 
 const BOOKS_SHELF = {

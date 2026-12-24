@@ -135,9 +135,12 @@ class PaymentsPersonalData implements PersonalDataOwner
                 'categories' => $consent->categories,
                 'signed_for_self' => (int) $consent->student_user_id === (int) $consent->user_id,
                 // Their own address at their own signature — the evidence that the
-                // consent was theirs. Withholding it would remove from a person's
-                // copy the one field that proves what they agreed to.
-                'ip_address' => $consent->ip_address,
+                // consent was theirs. ⛔ And nobody else's: a guardian's signature
+                // sits in the child's record too, and the archive may be downloaded
+                // by the other guardian.
+                'ip_address' => $subject->grantedScope === null && (int) $consent->user_id === $userId
+                    ? $consent->ip_address
+                    : null,
                 'consented_at' => ExportWalk::at($consent->consented_at),
             ],
         );
