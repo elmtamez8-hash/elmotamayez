@@ -7,7 +7,7 @@ namespace App\Modules\Settlement\Events;
 use App\Modules\Settlement\Models\TeachingUnit;
 use Illuminate\Foundation\Events\Dispatchable;
 
-/** The first pay of a teacher's to wait for an officer; those that join it later are silent. */
+/** A teacher's pay is waiting for an officer; at most once a day per teacher. */
 class TeachingUnitsHeld
 {
     use Dispatchable;

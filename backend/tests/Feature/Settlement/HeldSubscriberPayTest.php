@@ -99,7 +99,8 @@ it('pays an accepted seat once, and a refused one never', function (): void {
     Livewire::test(ReviewHeldUnits::class)
         ->assertCanSeeTableRecords([$accepted, $refused])
         ->callTableAction('accept', $accepted)
-        ->callTableAction('refuse', $refused, ['note' => 'حصة لم تكتمل']);
+        ->callTableAction('refuse', $refused, ['note' => 'حصة لم تكتمل'])
+        ->assertDispatched('refresh-sidebar');
 
     expect(ReviewHeldUnits::getNavigationBadge())->toBeNull()
         ->and(app(DecideHeldUnit::class)->handle($accepted, $this->finance, false, 'متأخر'))->toBeFalse();
@@ -142,6 +143,11 @@ it('is the platform\'s decision, and the platform hears of it once', function ()
         ->and($notices->first()->recipient_user_id)->toBe($this->finance->getKey())
         ->and($notices->first()->action_url)->toBe('/admin/review-held-units')
         ->and(fn () => app(DecideHeldUnit::class)->handle($unit, $this->owner, true))->toThrow(AuthorizationException::class);
+
+    // The queue is still unanswered a day later, and new pay joins it.
+    $this->travel(25)->hours();
+    heldPayLesson(10);
+    expect(Notification::query()->withoutGlobalScopes()->where('type', NotificationType::HeldPayPending->value)->count())->toBe(2);
 
     $this->actingAs($this->owner);
     expect(ReviewHeldUnits::canAccess())->toBeFalse();

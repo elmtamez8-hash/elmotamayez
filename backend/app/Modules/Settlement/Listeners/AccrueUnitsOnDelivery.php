@@ -107,7 +107,7 @@ class AccrueUnitsOnDelivery implements ShouldQueueAfterCommit
     }
 
     /**
-     * One notice when a teacher's pay STARTS waiting, not one per seat per lesson.
+     * One notice a day while a teacher's pay keeps being held, not one per seat per lesson.
      *
      * @param  array<int, TeachingUnit>  $units
      */
@@ -127,6 +127,7 @@ class AccrueUnitsOnDelivery implements ShouldQueueAfterCommit
             ->where('teacher_profile_id', $held[0]->teacher_profile_id)
             ->where('status', TeachingUnitStatus::Disputed->value)
             ->where('class_session_id', '!=', $held[0]->class_session_id)
+            ->where('created_at', '>', now()->subDay())
             ->exists();
 
         if (! $alreadyWaiting) {
