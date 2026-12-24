@@ -6,6 +6,7 @@ namespace App\Modules\Assessments\Support;
 
 use App\Modules\Assessments\Enums\BloomLevel;
 use App\Modules\Assessments\Models\Concept;
+use App\Modules\Assessments\Models\ExamItem;
 use App\Modules\Assessments\Models\Question;
 use App\Modules\Courses\Models\Lesson;
 use App\Shared\Support\WorkspaceContext;
@@ -31,22 +32,44 @@ final class BankSearch
 {
     /**
      * @param  array<string, mixed>  $filters  concept · lesson · difficulty · bloom · active · q
+     * @param  list<int>|null  $scoped  spec 043 — the reader's courses; null = every one
      * @param  list<string>  $with  the caller's declared eager-load plan, applied to
      *                              BOTH branches — a Resource runs once per row, so a
      *                              relation missing from here is an N+1 by construction
      * @return LengthAwarePaginator<int, Question>
      */
-    public function paginate(array $filters, array $with = [], int $perPage = 20): LengthAwarePaginator
+    public function paginate(array $filters, array $with = [], int $perPage = 20, ?array $scoped = null, bool $withOrphans = false): LengthAwarePaginator
     {
         $term = trim((string) ($filters['q'] ?? ''));
 
-        if ($term !== '') {
+        // Spec 043: a scoped reader never searches through Scout — `lesson_id IN`
+        // a subquery is not an engine filter, and filtering after the engine
+        // paginated makes the total lie. Their bank is small; the database answers.
+        if ($term !== '' && $scoped === null) {
             return $this->scout($term, $filters)
                 ->query(fn ($query) => $query->with($with)->withCount('examItems'))
                 ->paginate($perPage);
         }
 
         $query = Question::query()->with($with)->withCount('examItems');
+
+        if ($scoped !== null) {
+            // The lesson's course, or an exam of a course in scope; the orphans
+            // (no lesson, no exam) are the owner's (Q2).
+            $query->where(fn ($own) => $own
+                ->whereIn('lesson_id', Lesson::query()->withoutWorkspaceScope()->select('id')->whereIn('course_id', $scoped))
+                ->orWhereIn('id', ExamItem::query()->withoutWorkspaceScope()
+                    ->select('exam_items.question_id')
+                    ->join('exams', 'exams.id', '=', 'exam_items.exam_id')
+                    ->whereIn('exams.course_id', $scoped))
+                ->when($withOrphans, fn ($loose) => $loose->orWhere(fn ($orphan) => $orphan
+                    ->whereNull('lesson_id')
+                    ->whereNotIn('id', ExamItem::query()->withoutWorkspaceScope()->select('exam_items.question_id')))));
+
+            if ($term !== '') {
+                $query->where('content', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], $term).'%');
+            }
+        }
 
         // Column order matches the composite index the migration declared:
         // (workspace_id, concept_id, difficulty) and (workspace_id, lesson_id).

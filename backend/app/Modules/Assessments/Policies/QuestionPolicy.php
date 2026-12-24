@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\Assessments\Policies;
 
 use App\Models\User;
+use App\Modules\Assessments\Models\ExamItem;
 use App\Modules\Assessments\Models\Question;
+use App\Modules\Courses\Models\Lesson;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
+use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -34,9 +38,12 @@ class QuestionPolicy extends BasePolicy
             return $workspaceCheck;
         }
 
-        return $user->can(Permissions::BANK_VIEW)
-            ? Response::allow()
-            : Response::deny();
+        if (! $user->can(Permissions::BANK_VIEW)) {
+            return Response::deny();
+        }
+
+        // Spec 043 — the lesson's course, or an exam of a course in scope.
+        return $this->mayReach($user, $question, viaExams: true) ? Response::allow() : StaffScope::rowRefusal();
     }
 
     public function create(User $user): Response
@@ -52,9 +59,13 @@ class QuestionPolicy extends BasePolicy
             return $workspaceCheck;
         }
 
-        return $user->can(Permissions::QUESTIONS_MANAGE)
-            ? Response::allow()
-            : Response::deny();
+        if (! $user->can(Permissions::QUESTIONS_MANAGE)) {
+            return Response::deny();
+        }
+
+        // Spec 043 — writing is the lesson's course alone: a question shared into
+        // a colleague's exam is still the lesson's teacher's to change.
+        return $this->mayReach($user, $question, viaExams: false) ? Response::allow() : StaffScope::rowRefusal();
     }
 
     /**
@@ -81,5 +92,42 @@ class QuestionPolicy extends BasePolicy
     public function include(User $user, Question $question): Response
     {
         return $this->view($user, $question);
+    }
+
+    /**
+     * Spec 043 — a bank question follows its lesson's course. A question with no
+     * lesson and in no exam is the owner's (Q2): `mayActOnCourse(…, null)`.
+     */
+    private function mayReach(User $user, Question $question, bool $viaExams): bool
+    {
+        $scope = app(AssistantScopeDirectory::class);
+        $workspaceId = (int) $question->workspace_id;
+        $scoped = $scope->scopedCourseIdsFor($user, $workspaceId);
+
+        if ($scoped === null) {
+            return true;
+        }
+
+        $courseId = $question->lesson_id === null ? null : Lesson::query()
+            ->withoutWorkspaceScope()
+            ->whereKey($question->lesson_id)
+            ->value('course_id');
+
+        if ($courseId !== null && in_array((int) $courseId, $scoped, true)) {
+            return true;
+        }
+
+        $examCourses = ExamItem::query()
+            ->withoutWorkspaceScope()
+            ->join('exams', 'exams.id', '=', 'exam_items.exam_id')
+            ->where('exam_items.question_id', $question->getKey());
+
+        if ($viaExams && (clone $examCourses)->whereIn('exams.course_id', $scoped)->exists()) {
+            return true;
+        }
+
+        return $question->lesson_id === null
+            && ! $examCourses->exists()
+            && $scope->mayActOnCourse($user, $workspaceId, null);
     }
 }

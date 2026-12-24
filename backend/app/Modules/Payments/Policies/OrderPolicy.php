@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Modules\Payments\Models\Order;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
+use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 class OrderPolicy extends BasePolicy
@@ -52,9 +54,16 @@ class OrderPolicy extends BasePolicy
         | that decision; view and reject are the same decision, and were the two
         | halves left behind.
         */
-        return $user->can(Permissions::ORDERS_VIEW_ALL)
-            ? Response::allow()
-            : Response::deny();
+        if (! $user->can(Permissions::ORDERS_VIEW_ALL)) {
+            return Response::deny();
+        }
+
+        // Spec 043 — an order follows its course; one with no course is the owner's.
+        return app(AssistantScopeDirectory::class)->mayActOnCourse(
+            $user,
+            (int) $order->workspace_id,
+            $order->course_id === null ? null : (int) $order->course_id,
+        ) ? Response::allow() : StaffScope::rowRefusal();
     }
 
     /**

@@ -9,6 +9,8 @@ use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\CreditTransaction;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
+use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -49,9 +51,19 @@ class CreditTransactionPolicy extends BasePolicy
         | list. `billing.balance.view` answers "how many credits, and are they
         | blocked"; it was never meant to answer "what did this family pay".
         */
-        return $user->can(Permissions::ORDERS_VIEW_ALL)
-            ? Response::allow()
-            : Response::deny();
+        if (! $user->can(Permissions::ORDERS_VIEW_ALL)) {
+            return Response::deny();
+        }
+
+        // Spec 043 — an entry follows its balance's course.
+        $courseId = CreditBalance::query()->withoutWorkspaceScope()
+            ->whereKey($transaction->credit_balance_id)->value('course_id');
+
+        return app(AssistantScopeDirectory::class)->mayActOnCourse(
+            $user,
+            (int) $transaction->workspace_id,
+            $courseId === null ? null : (int) $courseId,
+        ) ? Response::allow() : StaffScope::rowRefusal();
     }
 
     public function viewAny(User $user): Response

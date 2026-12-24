@@ -7,6 +7,7 @@ use App\Modules\Assessments\Models\Exam;
 use App\Modules\Community\Models\AssistantAssignment;
 use App\Modules\Community\Models\AssistantScope;
 use App\Modules\Courses\Models\Course;
+use App\Modules\Courses\Models\Lesson;
 use App\Modules\Learning\Models\Enrollment;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Modules\Tenancy\Support\Roles;
@@ -94,7 +95,11 @@ function exConfineTo(Course $course): void
 function exDoors(Exam $exam, bool $withDelete = true): array
 {
     $test = test();
-    $question = bankQuestion($test->workspace);
+    // Spec 043: the question hangs off a lesson of the paper's own course — a
+    // lesson-less question is the owner's (Q2), so a confined assistant may not put it in.
+    $question = bankQuestion($test->workspace, null, $exam->course_id === null ? [] : [
+        'lesson_id' => Lesson::factory()->create(['workspace_id' => $test->workspace->getKey(), 'course_id' => $exam->course_id])->getKey(),
+    ]);
 
     $doors = [
         'show' => $test->getJson("/api/v1/exams/{$exam->uuid}")->getStatusCode(),
