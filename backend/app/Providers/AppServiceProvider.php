@@ -608,7 +608,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('whiteboard-autosave', fn (Request $request) => Limit::perMinute(240)
             ->by('user:'.(string) $request->user()?->getKey()));
         // Opening a board is two reads, and each can carry every page.
-        RateLimiter::for('whiteboard-open', fn (Request $request) => Limit::perMinute(60)
+        RateLimiter::for('whiteboard-open', fn (Request $request) => Limit::perMinute(180)
             ->by('whiteboard-open:'.(string) $request->user()?->getKey()));
         RateLimiter::for('whiteboard-files', fn (Request $request) => Limit::perMinute(600)
             ->by('user:'.(string) $request->user()?->getKey()));

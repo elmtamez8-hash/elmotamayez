@@ -78,7 +78,7 @@ class BoardController extends Controller
         }
 
         try {
-            return Cache::lock('board-open:'.$this->currentUser($request)->getKey(), 60)->block(5, $detail);
+            return Cache::lock('board-open:'.$this->currentUser($request)->getKey(), 60)->block(2, $detail);
         } catch (LockTimeoutException) {
             abort(429, 'سبّورة أخرى تُفتح الآن. انتظر لحظة ثم أعد المحاولة.');
         }
