@@ -10,6 +10,7 @@ use App\Modules\Tenancy\Models\Workspace;
 use App\Modules\Tenancy\Support\RoleGrants;
 use App\Modules\Tenancy\Support\StaffAccounts;
 use App\Shared\Actions\Action;
+use DomainException;
 use Illuminate\Support\Str;
 
 class InviteMember extends Action
@@ -35,6 +36,10 @@ class InviteMember extends Action
         */
         if ($account !== null && $workspace->members()->where('user_id', $account->getKey())->exists()) {
             StaffAccounts::guard($account, $role);
+
+            // A second invitation is not a role change: accepting it wrote the new
+            // role beside the old membership row, and the two disagreed.
+            throw new DomainException('هذا الشخص ضمن فريقك بالفعل. غيّر دوره من قائمة الفريق.');
         }
 
         /*
@@ -44,6 +49,10 @@ class InviteMember extends Action
         */
         $this->grants->guard($workspace, $inviter, $account, $role);
 
+        // The newest invitation is the only live one: a wider role sent first by
+        // mistake must not stay redeemable behind its correction.
+        Invitation::voidPending((int) $workspace->getKey(), $email);
+
         $plain = Str::random(64);
 
         $invitation = Invitation::create([
@@ -52,6 +61,7 @@ class InviteMember extends Action
             'role' => $role,
             'token' => Invitation::hashToken($plain),
             'expires_at' => now()->addDays(7),
+            'invited_by' => $inviter->getKey(),
         ]);
 
         // The one moment the plain value exists — see `Invitation::$plainToken`.

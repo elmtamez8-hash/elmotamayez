@@ -106,7 +106,7 @@ class StudentScope
 
         // The reader's own workspace — the arm `forReader()` adds back to a list.
         if ($context !== null && (int) $record->getAttribute('workspace_id') === $context
-            && ($record->getAttribute('course_id') === null || self::isStaffOf($user, $context))) {
+            && self::isMemberOf($user, $context, staffOnly: $record->getAttribute('course_id') !== null)) {
             return true;
         }
 
@@ -147,13 +147,17 @@ class StudentScope
                 ->where('workspace_id', $context)
                 // Inside the same statement, never a read of its own: the
                 // homework list's query budget counts every round trip.
-                ->where(fn (Builder $either): Builder => $either
-                    ->whereNull('course_id')
-                    ->orWhereExists(fn ($staff) => $staff->selectRaw('1')
-                        ->from('workspace_members')
-                        ->where('workspace_members.workspace_id', $context)
-                        ->where('workspace_members.user_id', $user->getKey())
-                        ->where('workspace_members.role', '!=', 'student'))))));
+                //
+                // ⛔ A MEMBERSHIP ROW ON BOTH ARMS (2026-12-24): the context
+                // outlives the membership — `last_workspace_id`, a session key —
+                // so a removed person kept every course-less paper.
+                ->whereExists(fn ($member) => $member->selectRaw('1')
+                    ->from('workspace_members')
+                    ->where('workspace_members.workspace_id', $context)
+                    ->where('workspace_members.user_id', $user->getKey())
+                    ->where(fn ($either) => $either
+                        ->where('workspace_members.role', '!=', 'student')
+                        ->orWhereNull($query->qualifyColumn('course_id')))))));
     }
 
     /**
@@ -165,12 +169,12 @@ class StudentScope
      * arm for COURSE-LESS papers (set for every student of the workspace) and
      * reads every course paper through the enrolment arm like anyone else.
      */
-    private static function isStaffOf(User $user, int $workspaceId): bool
+    private static function isMemberOf(User $user, int $workspaceId, bool $staffOnly): bool
     {
         return DB::table('workspace_members')
             ->where('workspace_id', $workspaceId)
             ->where('user_id', $user->getKey())
-            ->where('role', '!=', 'student')
+            ->when($staffOnly, fn ($query) => $query->where('role', '!=', 'student'))
             ->exists();
     }
 }

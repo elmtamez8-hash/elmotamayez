@@ -264,14 +264,15 @@ class AuthController extends Controller
         $user = User::query()->find((int) $request->route('id'));
 
         /*
-        | ⛔ A PARENT'S CLICK IS NOT ENOUGH (security scan 2026-12-22, F76). It proves who
+        | ⛔ A CLICK IS NOT ENOUGH (security scan 2026-12-22, F76). It proves who
         | reads the mailbox, not who holds the account — and a confirmed parent address is
         | what hands somebody a child. A stranger who signed up with the real parent's
         | email was confirmed by that parent's own click. So a parent finishes signed in,
-        | on `/verify-email` → `confirmEmail()`. Parents only: nothing else reads this
-        | column, and a minor awaiting consent cannot sign in at all.
+        | on `/verify-email` → `confirmEmail()`. So does everybody else but a student:
+        | a staff invitation is accepted on a confirmed address (2026-12-24). A student's
+        | account never becomes staff, and a minor awaiting consent cannot sign in at all.
         */
-        if ($user?->platform_role === PlatformRole::Parent && ! $user->hasVerifiedEmail()) {
+        if ($user !== null && $user->platform_role !== PlatformRole::Student && ! $user->hasVerifiedEmail()) {
             return redirect()->away(config('cms.site_url').'/verify-email?'.http_build_query([
                 'id' => $request->route('id'),
                 'hash' => $request->route('hash'),

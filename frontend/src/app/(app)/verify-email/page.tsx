@@ -14,12 +14,12 @@ import { userMessage } from "@/lib/errors";
 const SLIDES: AuthSlide[] = [
   {
     title: "لماذا نطلب الدخول؟",
-    body: "بريد وليّ الأمر هو ما يربطه بأبنائه، فلا نؤكّده إلا لصاحب الحساب نفسه.",
+    body: "تأكيد بريدك يفتح لك ما يخصّك، كدعوة فريق أو طلب ربط ابنك، فلا نؤكّده إلا لصاحب الحساب نفسه.",
   },
 ];
 
 /**
- * Where a PARENT's confirmation link lands (security scan 2026-12-22, F76).
+ * Where the confirmation link of everybody but a student lands.
  *
  * ⛔ The click proves who reads the mailbox, not who holds the account: a stranger
  * who signed up with the real parent's address was confirmed by that parent's own
@@ -90,11 +90,19 @@ function VerifyEmail() {
     return (
       <div className="space-y-4">
         <Alert tone="success" title="تم تأكيد بريدك الإلكتروني">
-          إن أدخل ابنك هذا البريد عند تسجيله، يظهر طلبه في صفحة «المرتبطون».
+          {user.platform_role === "parent"
+            ? "إن أدخل ابنك هذا البريد عند تسجيله، يظهر طلبه في صفحة «المرتبطون»."
+            : "إن كانت لديك دعوة للانضمام إلى فريق، فارجع إلى رابطها واقبلها."}
         </Alert>
-        <Button href="/family" fullWidth>
-          إلى صفحة «المرتبطون»
-        </Button>
+        {user.platform_role === "parent" ? (
+          <Button href="/family" fullWidth>
+            إلى صفحة «المرتبطون»
+          </Button>
+        ) : (
+          <Button href="/dashboard" fullWidth>
+            إلى لوحة التحكم
+          </Button>
+        )}
       </div>
     );
   }
