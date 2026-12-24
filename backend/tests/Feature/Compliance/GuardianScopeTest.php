@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Modules\Community\Models\Conversation;
+use App\Modules\Community\Models\Message;
 use App\Modules\Compliance\Actions\CreateDataRequest;
 use App\Modules\Compliance\Enums\DataRequestType;
 use App\Modules\Compliance\Jobs\FulfilDataRequestJob;
@@ -184,4 +186,25 @@ it('answers identically for an unknown uuid and for somebody else s child', func
 
     expect($unknown)->not->toBeNull()
         ->and($notYours)->toBe($unknown);
+});
+
+it('gives a guardian the child s messages only with the permission for them', function (): void {
+    $thread = Conversation::factory()->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'kind' => 'private',
+        'student_user_id' => $this->student->getKey(),
+    ]);
+    Message::factory()->create([
+        'workspace_id' => $this->workspace->getKey(),
+        'conversation_id' => $thread->getKey(),
+        'sender_user_id' => $this->student->getKey(),
+    ]);
+
+    $rows = fn (GuardianPermission ...$held): array => ExportArchive::rows(
+        scopedExport(guardianWith($this->student, [GuardianPermission::DataRights, ...$held]), $this->student),
+        'chat_message',
+    );
+
+    expect($rows(GuardianPermission::Results))->toBe([])
+        ->and($rows(GuardianPermission::Messages))->toHaveCount(1);
 });

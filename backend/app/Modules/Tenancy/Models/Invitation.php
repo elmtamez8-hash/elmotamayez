@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
 /**
  * @property-read Carbon $expires_at
  * @property-read Carbon|null $accepted_at
+ * @property-read User|null $inviter
  * @property-read Workspace $workspace
  */
 class Invitation extends BaseModel
@@ -42,6 +43,7 @@ class Invitation extends BaseModel
         'expires_at',
         'accepted_at',
         'accepted_by',
+        'invited_by',
     ];
 
     /** @return array<string, mixed> */
@@ -63,6 +65,27 @@ class Invitation extends BaseModel
     public function accepter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'accepted_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function inviter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'invited_by');
+    }
+
+    /**
+     * Void every unused invitation to this workspace — or only those naming one
+     * address. A link is live for seven days, and one left behind by a removal
+     * walked the removed person straight back in.
+     */
+    public static function voidPending(int $workspaceId, ?string $email = null): void
+    {
+        self::query()
+            ->withoutWorkspaceScope()
+            ->where('workspace_id', $workspaceId)
+            ->whereNull('accepted_at')
+            ->when($email !== null, fn ($query) => $query->where('email', $email))
+            ->delete();
     }
 
     public function isExpired(): bool

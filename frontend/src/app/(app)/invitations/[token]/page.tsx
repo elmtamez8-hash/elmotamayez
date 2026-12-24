@@ -9,6 +9,7 @@ import { Alert } from "@/components/ui/Alert";
 import { AuthShell } from "@/components/auth/AuthShell";
 import type { AuthSlide } from "@/components/auth/AuthSlides";
 import { Button } from "@/components/ui/Button";
+import { EmailVerificationSection } from "@/app/(app)/(shell)/settings/security/EmailVerificationSection";
 
 interface InvitationDetails {
   workspace_name: string;
@@ -117,7 +118,9 @@ export default function InvitationPage({
       )}
 
       {user ? (
-        <div className="mt-6">
+        <div className="mt-6 space-y-4">
+          {/* A staff invitation needs a confirmed address; draws nothing once it is. */}
+          {invitation.role !== "student" && <EmailVerificationSection />}
           <Button
             fullWidth
             loading={joining}

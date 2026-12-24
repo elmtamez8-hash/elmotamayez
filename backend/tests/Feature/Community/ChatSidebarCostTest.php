@@ -132,3 +132,18 @@ it('reads nothing when a job for a room with nobody to tell is already on the qu
         ->and($listener->shouldQueue(new MessagePosted($message, (string) $conversation->uuid, ['u-1'])))->toBeTrue()
         ->and($queries)->toBe(0);
 });
+
+it('says nothing of a hidden message on the list', function (): void {
+    [$workspace, $teacher, $student, $conversation] = sidebarPrivateThread();
+
+    Sanctum::actingAs($student);
+    $this->postJson("/api/v1/conversations/{$conversation->uuid}/messages", ['body' => 'كلام مسحوب'])->assertCreated();
+    Message::query()->withoutWorkspaceScope()->where('conversation_id', $conversation->getKey())->update(['hidden_at' => now()]);
+
+    $this->setCurrentWorkspace($workspace, $teacher);
+    Sanctum::actingAs($teacher);
+
+    $last = $this->getJson('/api/v1/conversations')->assertOk()->json('0.last_message');
+
+    expect($last['body'])->toBe('رسالة محذوفة')->and($last['sender_name'])->toBeNull();
+});

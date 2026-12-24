@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Community\Actions;
 
 use App\Modules\Community\Models\AssistantAssignment;
+use App\Modules\Tenancy\Models\Invitation;
 use App\Modules\Tenancy\Models\WorkspaceMember;
 use App\Shared\Actions\Action;
 use App\Shared\Support\WorkspaceContext;
@@ -66,6 +67,18 @@ class RevokeAssistant extends Action
                 ->where('user_id', $userId)
                 ->delete();
         });
+
+        // The two things `RemoveMember` also ends: an unused link back in, and a
+        // context that kept resolving the workspace this person has left.
+        $assistant = $assignment->assistant;
+
+        if ($assistant !== null) {
+            Invitation::voidPending($workspaceId, $assistant->email);
+
+            if ((int) $assistant->last_workspace_id === $workspaceId) {
+                $assistant->forceFill(['last_workspace_id' => null])->save();
+            }
+        }
 
         return $assignment->refresh();
     }
