@@ -102,15 +102,13 @@ class UpdateClassSession extends Action
             $duration = (int) ($attributes['duration_minutes'] ?? $session->duration_minutes);
 
             /*
-            | ⛔ NOT SHORTER ONCE THE SEATS ARE COMMITTED. The delivery bar is a
-            | share of the duration, so an hour cut to five minutes after the
-            | free cancellation closed is a full charge for a lesson nobody
-            | agreed to. Before the deadline a holder can still give the seat back.
+            | ⛔ NEVER SHORTER ONCE ANYBODY HOLDS A SEAT (owner decision 2026-12-24).
+            | The delivery bar is a share of the duration, so an hour cut to five
+            | minutes is a full charge for a lesson nobody agreed to.
             */
             if ($duration < $session->duration_minutes
-                && $session->seats_taken > 0
-                && ! $session->cancellationDeadline()->isFuture()) {
-                throw new DomainException('انتهت مهلة الإلغاء المجاني لهذه الحصة، فلا يمكن تقصير مدتها.');
+                && $session->seats_taken > 0) {
+                throw new DomainException('في هذه الحصة طلاب حجزوا بالفعل، فلا يمكن تقصير مدتها.');
             }
 
             $attributes['starts_at'] = $startsAt;

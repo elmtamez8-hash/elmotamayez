@@ -6,7 +6,9 @@ namespace App\Modules\Payments\Support;
 
 use App\Models\User;
 use App\Modules\Courses\Models\Course;
+use App\Modules\LiveSessions\Enums\BookingStatus;
 use App\Modules\LiveSessions\Models\ClassSession;
+use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\Payments\Actions\PlaceCreditHold;
 use App\Modules\Payments\Actions\SettleCreditHold;
 use App\Modules\Payments\Enums\CreditSessionType;
@@ -35,6 +37,7 @@ class EloquentSessionCreditHolds implements SessionCreditHolds
         private readonly SettleCreditHold $settle,
         private readonly SubscriptionEligibility $subscriptions,
         private readonly CreditLedger $ledger,
+        private readonly BillingSettings $settings,
     ) {}
 
     public function place(User $student, int $classSessionId, int $courseId, int $workspaceId): CreditHoldResult
@@ -114,7 +117,9 @@ class EloquentSessionCreditHolds implements SessionCreditHolds
         });
 
         if ($placed === null) {
-            return new CreditHoldResult(granted: true);
+            return $this->unpaidRoomLeft($student, $course, $classSessionId)
+                ? new CreditHoldResult(granted: true)
+                : CreditHoldResult::refused(availableCredits: 0, firstReleaseAt: null);
         }
 
         if ($placed) {
@@ -140,6 +145,45 @@ class EloquentSessionCreditHolds implements SessionCreditHolds
      * Each step is `PlaceCreditHold`'s conditional UPDATE, so the row is tried and
      * not judged beforehand.
      */
+    /**
+     * A student with no balance row owes nothing and has nothing to freeze, so nothing
+     * counted what they had booked: the whole timetable was open before the first
+     * payment. They may hold this many coming lessons in one course until one is charged
+     * (owner decision 2026-12-24) — unless the workspace only reminds at zero.
+     */
+    private const UNPAID_BOOKINGS = 4;
+
+    private function unpaidRoomLeft(User $student, Course $course, int $classSessionId): bool
+    {
+        $workspace = $course->workspace;
+
+        if ($workspace === null || ! $this->settings->zeroBalanceBehavior($workspace)->blocks()) {
+            return true;
+        }
+
+        $coming = ClassSession::query()
+            ->withoutWorkspaceScope()
+            ->where('course_id', $course->getKey())
+            ->whereKeyNot($classSessionId)
+            ->where('ends_at', '>', now())
+            ->whereIn('id', SessionBooking::query()
+                ->withoutWorkspaceScope()
+                ->where('student_user_id', $student->getKey())
+                ->where('status', BookingStatus::Booked->value)
+                ->select('class_session_id'))
+            ->limit(50)
+            ->get();
+
+        return $coming->count() < self::UNPAID_BOOKINGS
+            || $coming->reject(fn (ClassSession $session): bool => $this->subscriptions->coversCourse(
+                (int) $student->getKey(),
+                (int) $course->getKey(),
+                $session->starts_at,
+                $session->type->value,
+                $session->cohort_id,
+            ))->count() < self::UNPAID_BOOKINGS;
+    }
+
     private function freeze(User $student, Course $course, CourseCredits $credits, CreditSessionType $type, int $sessionId): bool
     {
         foreach ($credits->payingRows($type) as $row) {

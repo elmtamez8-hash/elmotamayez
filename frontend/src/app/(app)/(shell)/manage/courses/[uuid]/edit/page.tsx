@@ -374,6 +374,7 @@ export default function EditCoursePage({
             id="subject"
             label="المادّة"
             value={form.subject}
+            disabled={course.can_change_pricing !== true}
             onChange={(v) => setForm({ ...form, subject: v })}
             placeholder="اختر المادّة"
             options={subjects.map((subject) => ({ value: subject.uuid, label: subject.label }))}
@@ -385,6 +386,7 @@ export default function EditCoursePage({
             id="grade_level"
             label="المرحلة الدراسية"
             value={form.grade_level}
+            disabled={course.can_change_pricing !== true}
             onChange={(v) => setForm({ ...form, grade_level: v })}
             placeholder="بلا مرحلة محدّدة"
             options={stages.map((stage) => ({ value: stage.slug, label: stage.name }))}
