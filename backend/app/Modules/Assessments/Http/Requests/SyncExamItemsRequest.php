@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Assessments\Http\Requests;
 
 use App\Modules\Assessments\Models\Exam;
+use App\Modules\Assessments\Models\ExamItem;
 use App\Shared\Support\WorkspaceRules;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
@@ -31,7 +32,7 @@ class SyncExamItemsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'items' => ['present', 'array', 'max:200'],
+            'items' => ['present', 'array', 'max:'.ExamItem::MAX_PER_EXAM],
             'items.*.uuid' => ['required', 'uuid', WorkspaceRules::exists('questions', 'uuid')],
             // Null means "whatever the bank says". Absent means the same thing;
             // a zero does not — it is a question worth nothing, which is a

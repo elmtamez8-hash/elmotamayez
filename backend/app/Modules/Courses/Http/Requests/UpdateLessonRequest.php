@@ -9,6 +9,7 @@ use App\Modules\Courses\Enums\LessonType;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Models\Lesson;
 use App\Modules\Courses\Rules\AcceptedEmbedUrl;
+use App\Modules\Courses\Support\MarkdownRenderer;
 use App\Shared\Support\WorkspaceRules;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
@@ -94,7 +95,7 @@ class UpdateLessonRequest extends FormRequest
             */
             'release_session_uuid' => ['sometimes', 'nullable', 'string', $sessionRule],
             'title' => ['sometimes', 'string', 'max:255'],
-            'content' => ['nullable', 'string'],
+            'content' => ['nullable', 'string', 'max:'.MarkdownRenderer::MAX_LENGTH],
             /*
             | Spec 032 · FR-002/FR-004.
             |

@@ -58,7 +58,7 @@ class MistakeController extends Controller
             $this->readableWorkspaces($request, $enrollments),
             (int) $this->currentUser($request)->getKey(),
             $this->filters($request),
-            (int) $request->integer('per_page', 20),
+            max(1, min(50, $request->integer('per_page', 20))),
         );
 
         return response()->json([

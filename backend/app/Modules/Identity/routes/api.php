@@ -115,7 +115,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     |
     | ولا مُعامِلَ مسارٍ في أيٍّ منها: لا شيءَ يُسمّى فلا فحصَ ملكيّةٍ يُنسى.
     */
-    Route::post('/me/photo', [AccountPhotoController::class, 'store']);
+    Route::post('/me/photo', [AccountPhotoController::class, 'store'])->middleware('throttle:upload');
     Route::delete('/me/photo', [AccountPhotoController::class, 'destroy']);
     Route::patch('/me/student-profile', [StudentProfileController::class, 'update']);
     // The clock this account reads (2026-09-25) — stamped by the browser on

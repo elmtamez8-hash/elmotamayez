@@ -80,7 +80,7 @@ class AnalyticsController extends Controller
                     ->whereNotIn('id', ExamItem::query()->select('exam_items.question_id'))))));
         }
 
-        $stats = $this->ordered($query)->paginate((int) $request->integer('per_page', 25));
+        $stats = $this->ordered($query)->paginate(max(1, min(50, $request->integer('per_page', 25))));
 
         return response()->json([
             // Wrapped by hand: JsonResource::withoutWrapping() is on globally, and

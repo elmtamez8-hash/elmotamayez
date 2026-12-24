@@ -83,6 +83,10 @@ class SaveQuestion extends Action
             return $existing;
         }
 
+        if (ExamItem::query()->where('exam_id', $exam->getKey())->count() >= ExamItem::MAX_PER_EXAM) {
+            throw new DomainException('بلغ هذا الاختبار الحدّ الأعلى: '.ExamItem::MAX_PER_EXAM.' سؤال.');
+        }
+
         return ExamItem::create([
             'workspace_id' => $exam->workspace_id,
             'exam_id' => $exam->getKey(),
@@ -178,6 +182,11 @@ class SaveQuestion extends Action
     {
         if ($options === []) {
             return;
+        }
+
+        // Here and not only in the request: the importer comes through too.
+        if (count($options) > Question::MAX_OPTIONS) {
+            throw new DomainException('للسؤال ستة اختيارات على الأكثر.');
         }
 
         $correct = array_filter($options, static fn (array $option): bool => (bool) ($option['is_correct'] ?? false));

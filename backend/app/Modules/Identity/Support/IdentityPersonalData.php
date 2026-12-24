@@ -19,6 +19,7 @@ use App\Shared\Support\ExpiryBehaviour;
 use App\Shared\Support\ExportWalk;
 use App\Shared\Support\GuardianPermission;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -174,9 +175,10 @@ class IdentityPersonalData implements PersonalDataOwner
             */
             yield from ExportWalk::keyed(
                 'guardian_link',
-                ParentStudentRelation::query()
+                // Grouped: the walk adds «id > last», and a loose OR escapes it.
+                ParentStudentRelation::query()->where(fn (Builder $query) => $query
                     ->where('student_user_id', $user->getKey())
-                    ->orWhere('guardian_user_id', $user->getKey()),
+                    ->orWhere('guardian_user_id', $user->getKey())),
                 fn (ParentStudentRelation $relation): array => [
                     /*
                     | جهةُ القارئِ من العلاقة، بلا تسميةِ الطرفِ الآخر — وهي
@@ -230,9 +232,9 @@ class IdentityPersonalData implements PersonalDataOwner
 
         yield from ExportWalk::keyed(
             'referral_record',
-            Referral::query()
+            Referral::query()->where(fn (Builder $query) => $query
                 ->where('referrer_user_id', $user->getKey())
-                ->orWhere('referred_user_id', $user->getKey()),
+                ->orWhere('referred_user_id', $user->getKey())),
             fn (Referral $referral): array => [
                 'uuid' => $referral->uuid,
                 // Which side they were on, without naming who was on the other.

@@ -35,6 +35,9 @@ use Laravel\Scout\Searchable;
  */
 class Question extends BaseModel
 {
+    /** Four or five is what a paper has; six is the most a choice question takes. */
+    public const int MAX_OPTIONS = 6;
+
     /** @use HasFactory<QuestionFactory> */
     use BelongsToWorkspace, HasFactory, HasUuid, Searchable;
 

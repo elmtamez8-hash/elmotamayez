@@ -44,7 +44,7 @@ class BankController extends Controller
             'difficulty' => $request->string('difficulty')->toString(),
             'bloom' => $request->string('bloom')->toString(),
             'active' => $request->query('active'),
-        ], self::EAGER, (int) $request->integer('per_page', 20));
+        ], self::EAGER, max(1, min(50, $request->integer('per_page', 20))));
 
         /*
          | ⚠️ WRAPPED BY HAND, because `JsonResource::withoutWrapping()` is on

@@ -299,7 +299,8 @@ export function QuestionForm({
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-ink">الخيارات</h2>
-              {!readOnly && (
+              {/* `Question::MAX_OPTIONS` on the server. */}
+              {!readOnly && options.length < 6 && (
                 <Button
                   variant="secondary"
                   size="sm"

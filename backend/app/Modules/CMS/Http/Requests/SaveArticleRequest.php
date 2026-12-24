@@ -6,7 +6,9 @@ namespace App\Modules\CMS\Http\Requests;
 
 use App\Modules\CMS\Enums\ArticleStatus;
 use App\Modules\CMS\Models\Article;
+use App\Modules\Courses\Support\MarkdownRenderer;
 use App\Modules\Tenancy\Support\Permissions;
+use App\Shared\Support\InputSize;
 use App\Shared\Support\WorkspaceRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -31,6 +33,11 @@ class SaveArticleRequest extends FormRequest
         return $this->user()?->can($needed) ?? false;
     }
 
+    protected function prepareForValidation(): void
+    {
+        InputSize::refuseOver('tag_ids', $this->input('tag_ids'), 5);
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {
@@ -38,7 +45,7 @@ class SaveArticleRequest extends FormRequest
 
         return [
             'title' => ['required', 'string', 'max:255'],
-            'body' => ['nullable', 'string'],
+            'body' => ['nullable', 'string', 'max:'.MarkdownRenderer::MAX_LENGTH],
             'excerpt' => ['nullable', 'string', 'max:500'],
             /*
             | ⚠️ UNIQUE ACROSS THE WHOLE PLATFORM, INCLUDING TRASHED ROWS — and

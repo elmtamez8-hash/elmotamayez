@@ -34,7 +34,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     | not one caller under `frontend/src`.
     */
     Route::get('/certificate-designs', [CertificateDesignController::class, 'index']);
-    Route::post('/certificate-designs', [CertificateDesignController::class, 'store']);
+    Route::post('/certificate-designs', [CertificateDesignController::class, 'store'])->middleware('throttle:upload');
     Route::patch('/certificate-designs/{design}', [CertificateDesignController::class, 'update']);
     Route::delete('/certificate-designs/{design}', [CertificateDesignController::class, 'destroy']);
 });
