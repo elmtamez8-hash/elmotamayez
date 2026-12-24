@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\PanelLogin;
 use App\Filament\NavigationGroups;
 use App\Filament\Widgets\DecisionQueueWidget;
 use App\Modules\Analytics\Filament\Widgets\EnrollmentStatsWidget;
@@ -69,7 +70,7 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->login()
+            ->login(PanelLogin::class)
             // One enrolment, both surfaces: this reads the same
             // user_security_settings row the API writes, so a teacher who set up
             // their authenticator app in the product signs in with it here too.

@@ -357,7 +357,7 @@ it('reaches an account that was erased before this feature shipped', function ()
     // which is exactly the state every account erased before 038 is in.
     DB::table('users')
         ->where('id', $this->subject->getKey())
-        ->update(['email' => 'anonymised+'.$this->subject->getKey().'@example.test']);
+        ->update(['email' => 'anonymised+'.$this->subject->getKey().'@deleted.invalid']);
 
     $written = (new AuthSessionRetention)->backfillErasedAccounts(app(LegalHoldDirectory::class));
 
@@ -381,7 +381,7 @@ it('spares an erased account a hold arrived for afterwards, and still reaches th
         ]);
 
         DB::table('users')->where('id', $user->getKey())
-            ->update(['email' => 'anonymised+'.$user->getKey().'@example.test']);
+            ->update(['email' => 'anonymised+'.$user->getKey().'@deleted.invalid']);
     }
 
     [$heldSession, $otherSession] = $sessions;

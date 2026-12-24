@@ -167,7 +167,8 @@ it('replaces the identity with a fixed value that identifies only the row', func
     $anonymiser = app(Anonymiser::class);
 
     expect($user?->first_name)->toBe($anonymiser->name())
-        ->and($user?->email)->toBe($anonymiser->email((int) $this->subject->getKey()));
+        ->and($user?->email)->toStartWith('anonymised+'.$this->subject->getKey().'.')
+        ->and(Anonymiser::isAnonymised((string) $user?->email))->toBeTrue();
 });
 
 /*

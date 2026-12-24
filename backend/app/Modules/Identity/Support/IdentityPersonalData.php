@@ -436,6 +436,6 @@ class IdentityPersonalData implements PersonalDataOwner
 
     private function alreadyAnonymised(User $user): bool
     {
-        return str_starts_with((string) $user->email, 'anonymised+');
+        return Anonymiser::isAnonymised((string) $user->email);
     }
 }

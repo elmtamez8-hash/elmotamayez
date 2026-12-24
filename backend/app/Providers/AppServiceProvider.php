@@ -206,6 +206,14 @@ class AppServiceProvider extends ServiceProvider
         return $ip !== null && IpUtils::checkIp($ip, $ranges);
     }
 
+    private static function accountKey(mixed $email): string
+    {
+        $email = is_string($email) ? Str::lower(trim($email)) : '';
+        $id = $email === '' ? null : User::query()->where('email', $email)->value('id');
+
+        return $id === null ? $email : 'account:'.$id;
+    }
+
     /**
      * Named limiters, one bucket per concern.
      *
@@ -225,7 +233,19 @@ class AppServiceProvider extends ServiceProvider
             // ⛔ LOWER-CASED (security scan 2026-10-10, F6). The lookup runs on a
             // case-insensitive collation, so `Victim@` and `vICTIM@` reach one
             // account — and each spelling used to get a fresh bucket of its own.
-            Limit::perMinute(5)->by('email:'.Str::lower(trim((string) $request->input('email')))),
+            //
+            // ⛔ AND KEYED BY THE ACCOUNT IT REACHES. That collation ignores accents
+            // and invisible characters too, so folding the text here is a list the
+            // database always beats; the lookup itself answers which account it is.
+            // The path keeps a stranger's guesses out of the owner's own recovery.
+            Limit::perMinute(5)->by('email:'.$request->path().':'.self::accountKey($request->input('email'))),
+        ]);
+
+        // One confirmation mail a minute, five an hour: the address was typed at
+        // sign-up, not proved, so it may be a stranger's mailbox.
+        RateLimiter::for('verification-mail', fn (Request $request) => [
+            Limit::perMinute(1)->by('user:'.(string) $request->user()?->getKey()),
+            Limit::perHour(5)->by('hour:'.(string) $request->user()?->getKey()),
         ]);
 
         /*
