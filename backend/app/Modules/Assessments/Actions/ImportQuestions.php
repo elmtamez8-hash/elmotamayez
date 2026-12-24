@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Modules\Assessments\Actions;
 
+use App\Models\User;
 use App\Modules\Assessments\Enums\BloomLevel;
 use App\Modules\Assessments\Enums\DuplicatePolicy;
 use App\Modules\Assessments\Enums\ImportStatus;
 use App\Modules\Assessments\Models\Concept;
 use App\Modules\Assessments\Models\Question;
 use App\Modules\Assessments\Models\QuestionImport;
+use App\Modules\Courses\Models\Lesson;
 use App\Shared\Actions\Action;
+use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Traits\LogsActivity;
 use DomainException;
 use Illuminate\Support\Facades\Storage;
@@ -39,7 +42,7 @@ class ImportQuestions extends Action
     use LogsActivity;
 
     /** The header, in the order the template gives it. */
-    public const COLUMNS = ['content', 'concept', 'difficulty', 'bloom_level', 'type', 'points', 'explanation', 'options', 'correct'];
+    public const COLUMNS = ['content', 'concept', 'difficulty', 'bloom_level', 'type', 'points', 'explanation', 'options', 'correct', 'lesson'];
 
     private const BOM = "\xEF\xBB\xBF";
 
@@ -78,6 +81,8 @@ class ImportQuestions extends Action
 
         $header = $this->readHeader($handle);
         $concepts = $this->conceptIndex((int) $import->workspace_id);
+        $lessons = $this->lessonIndex($import);
+        $unplaced = [];
 
         // Two rows with the same text INSIDE one file are duplicates of each
         // other, and the policy applies to them exactly as it applies against the
@@ -116,7 +121,9 @@ class ImportQuestions extends Action
             $rows++;
 
             try {
-                $outcome = $this->importRow($import, $header, $row, $concepts, $seen);
+                $lessonName = trim($this->cell($header, $row, 'lesson'));
+                $lessonId = $lessons[$this->plain($lessonName)] ?? null;
+                $outcome = $this->importRow($import, $header, $row, $concepts, $seen, $lessonId);
             } catch (Throwable $exception) {
                 $failed++;
                 $ours = $exception instanceof DomainException;
@@ -151,6 +158,16 @@ class ImportQuestions extends Action
             }
 
             $imported++;
+
+            // Never a reason to lose the question: it is on the course, and the
+            // report names what is left to place by hand.
+            if ($lessonName !== '' && $lessonId === null && count($unplaced) < self::MAX_REPORT) {
+                $unplaced[] = [
+                    'line' => $line,
+                    'reason' => "أُضيف السؤال، ولم نربطه بدرس: لا يوجد درس واحد بالاسم «{$lessonName}» في الكورس المختار.",
+                    'content' => $this->preview($header, $row),
+                ];
+            }
         }
 
         fclose($handle);
@@ -161,7 +178,8 @@ class ImportQuestions extends Action
             'imported_count' => $imported,
             'skipped_count' => $skipped,
             'failed_count' => $failed,
-            'report' => $report,
+            // What was lost comes first, and keeps its room.
+            'report' => array_slice([...$report, ...$unplaced], 0, self::MAX_REPORT + 1),
             'finished_at' => now(),
         ]);
 
@@ -179,7 +197,7 @@ class ImportQuestions extends Action
      * @param  array<string, true>  $seen  content hashes already inserted by THIS file
      * @return Question|null null means skipped by policy
      */
-    private function importRow(QuestionImport $import, array $header, array $row, array &$concepts, array &$seen): ?Question
+    private function importRow(QuestionImport $import, array $header, array $row, array &$concepts, array &$seen, ?int $lessonId): ?Question
     {
         $content = trim($this->cell($header, $row, 'content'));
 
@@ -196,6 +214,8 @@ class ImportQuestions extends Action
         $question = $this->saveQuestion->createInBank(
             (int) $import->workspace_id,
             [
+                'course_id' => $import->course_id,
+                'lesson_id' => $lessonId,
                 'concept_id' => $this->conceptId($import, $this->cell($header, $row, 'concept'), $concepts),
                 'type' => $this->type($this->cell($header, $row, 'type')),
                 'difficulty' => $this->difficulty($this->cell($header, $row, 'difficulty')),
@@ -234,9 +254,16 @@ class ImportQuestions extends Action
             return true;
         }
 
+        $uploader = User::query()->find($import->uploaded_by);
+        $scoped = $uploader === null
+            ? []
+            : app(AssistantScopeDirectory::class)->scopedCourseIdsFor($uploader, (int) $import->workspace_id);
+
         return Question::query()
             ->where('workspace_id', $import->workspace_id)
             ->where('content_hash', $hash)
+            // «موجود في البنك» about a colleague's question would say what is in it.
+            ->when($scoped !== null, fn ($query) => $query->whereIn('course_id', $scoped ?? []))
             ->exists();
     }
 
@@ -295,6 +322,37 @@ class ImportQuestions extends Action
         }
 
         return $header;
+    }
+
+    /**
+     * The course's lessons by name. A name two lessons carry is dropped: guessing
+     * between them would file the question under the wrong one in silence.
+     *
+     * @return array<string, int>
+     */
+    private function lessonIndex(QuestionImport $import): array
+    {
+        if ($import->course_id === null) {
+            return [];
+        }
+
+        return Lesson::query()
+            ->withoutWorkspaceScope()
+            ->where('course_id', $import->course_id)
+            ->get(['id', 'title'])
+            ->groupBy(fn (Lesson $lesson): string => $this->plain((string) $lesson->title))
+            ->filter(fn ($same, $name): bool => $same->count() === 1 && $name !== '')
+            ->map(fn ($same): int => (int) $same->first()?->getKey())
+            ->all();
+    }
+
+    /** The same name as people type it: hamzas, tatweel, marks and spacing aside. */
+    private function plain(string $name): string
+    {
+        $name = preg_replace('/[\x{064B}-\x{0652}\x{0640}]/u', '', $name) ?? $name;
+        $name = strtr($name, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ى' => 'ي', 'ة' => 'ه']);
+
+        return mb_strtolower(trim(preg_replace('/\s+/u', ' ', $name) ?? $name));
     }
 
     /**

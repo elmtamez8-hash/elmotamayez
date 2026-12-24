@@ -7,7 +7,9 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { CheckboxField, NumberField, RadioField, SelectField, TextField, TextareaField } from "@/components/ui/Field";
+import { QuestionPlacement } from "@/components/bank/QuestionPlacement";
 import { fieldErrors } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { userMessage } from "@/lib/errors";
 import {
   BLOOM_LEVELS,
@@ -53,6 +55,7 @@ export function QuestionForm({
   readOnly?: boolean;
 }) {
   const router = useRouter();
+  const { user } = useAuth();
 
   const [concepts, setConcepts] = useState<Concept[]>([]);
   const [conceptsLoaded, setConceptsLoaded] = useState(false);
@@ -61,6 +64,10 @@ export function QuestionForm({
   const [newConcept, setNewConcept] = useState("");
   const [creatingConcept, setCreatingConcept] = useState(false);
   const [conceptError, setConceptError] = useState<string | undefined>(undefined);
+  const [placement, setPlacement] = useState({
+    course: question?.course?.uuid ?? "",
+    lesson: question?.lesson?.uuid ?? "",
+  });
   const [type, setType] = useState<QuestionType>(question?.type ?? "mcq");
   const [difficulty, setDifficulty] = useState<Difficulty>(question?.difficulty ?? "medium");
   const [bloom, setBloom] = useState<BloomLevel>(question?.bloom_level ?? "understand");
@@ -128,6 +135,9 @@ export function QuestionForm({
     try {
       const payload = {
         concept_id: conceptId,
+        // Both sent every time: the server reads an absent one as «detach it».
+        course_id: placement.course === "" ? null : placement.course,
+        lesson_id: placement.lesson === "" ? null : placement.lesson,
         type,
         difficulty,
         bloom_level: bloom,
@@ -184,6 +194,12 @@ export function QuestionForm({
               required
               error={errors.concept_id}
               options={concepts.map((c) => ({ value: c.uuid, label: c.name }))}
+            />
+            <QuestionPlacement
+              value={placement}
+              onChange={setPlacement}
+              courseRequired={user?.acts_for_whole_academy !== true}
+              errors={errors}
             />
             <SelectField
               id="type"

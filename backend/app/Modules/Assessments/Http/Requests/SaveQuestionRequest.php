@@ -7,17 +7,14 @@ namespace App\Modules\Assessments\Http\Requests;
 use App\Modules\Assessments\Actions\SaveQuestion;
 use App\Modules\Assessments\Enums\BloomLevel;
 use App\Modules\Assessments\Models\Question;
+use App\Modules\Assessments\Support\QuestionPlacement;
 use App\Modules\Courses\Models\Lesson;
 use App\Modules\Tenancy\Support\Permissions;
-use App\Shared\Contracts\AssistantScopeDirectory;
-use App\Shared\Support\StaffScope;
-use App\Shared\Support\WorkspaceContext;
 use App\Shared\Support\WorkspaceRules;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 
 /**
@@ -54,7 +51,7 @@ class SaveQuestionRequest extends FormRequest
             // uuid, never the autoincrement id — and scoped, because Laravel's
             // bare `exists` is a raw query that no global scope reaches.
             'concept_id' => ['required', 'uuid', WorkspaceRules::exists('concepts', 'uuid')],
-            'lesson_id' => ['nullable', 'uuid', WorkspaceRules::exists('lessons', 'uuid')],
+            ...QuestionPlacement::rules(),
             // `text` from before spec 008 is deliberately not offered: it has no
             // options to mark and no essay screen to grade, so every attempt at
             // one scores zero for ever.
@@ -78,29 +75,13 @@ class SaveQuestionRequest extends FormRequest
 
     protected function withValidator(Validator $validator): void
     {
-        $validator->after(function (): void {
-            // Spec 043 (Q2) — a question hangs off a lesson of the reader's own
-            // courses; one with no lesson is the owner's (or their assistant's).
-            $user = $this->user();
-            $workspaceId = app(WorkspaceContext::class)->id();
-
-            if ($user === null || $workspaceId === null) {
+        $validator->after(function (Validator $validator): void {
+            // A malformed uuid is already a field error; resolving it would be a 404.
+            if ($validator->errors()->hasAny(['course_id', 'lesson_id'])) {
                 return;
             }
 
-            $scope = app(AssistantScopeDirectory::class);
-            $lesson = $this->input('lesson_id');
-
-            if ($lesson === null || $lesson === '') {
-                if (! $scope->mayActOnCourse($user, $workspaceId, null)) {
-                    throw ValidationException::withMessages(['lesson_id' => 'اختر درساً من دروس كورساتك.']);
-                }
-
-                return;
-            }
-
-            $courseId = Lesson::query()->where('uuid', $lesson)->value('course_id');
-            StaffScope::abortUnlessReachable($scope->mayActOnCourse($user, $workspaceId, $courseId === null ? null : (int) $courseId));
+            QuestionPlacement::resolve($this->user(), $this->input('course_id'), $this->input('lesson_id'));
         });
 
         $validator->after(function (Validator $validator): void {

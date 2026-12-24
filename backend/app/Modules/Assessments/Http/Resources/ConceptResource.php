@@ -23,6 +23,7 @@ class ConceptResource extends JsonResource
             // The one row a teacher did not create. The screen greys out its edit
             // control rather than letting the request come back 403.
             'is_default' => $this->name === Concept::UNCLASSIFIED,
+            'can_rename' => $request->user()?->can('update', $this->resource) ?? false,
         ];
     }
 }

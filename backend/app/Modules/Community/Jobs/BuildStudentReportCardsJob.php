@@ -10,6 +10,7 @@ use App\Modules\Community\Models\PeriodicReview;
 use App\Modules\Community\Models\ReportCard;
 use App\Modules\Community\Models\ReportCardSegment;
 use App\Modules\Community\Support\GradeWeighting;
+use App\Modules\Courses\Models\Course;
 use App\Modules\Tenancy\Models\Workspace;
 use App\Shared\Contracts\SessionAttendanceDirectory;
 use App\Shared\Contracts\StudentGradeDirectory;
@@ -249,7 +250,12 @@ class BuildStudentReportCardsJob implements ShouldQueue
             return $workspaceWide->weights;
         }
 
-        if ($schemes->count() === 1) {
+        // ⛔ One teacher's weights never grade a colleague's students: a lone course
+        // scheme speaks for the academy only where one teacher teaches.
+        if ($schemes->count() === 1 && Course::query()->withoutWorkspaceScope()
+            ->where('workspace_id', $workspaceId)
+            ->distinct()
+            ->count('teacher_user_id') <= 1) {
             return $schemes->firstOrFail()->weights;
         }
 

@@ -12,6 +12,7 @@ use App\Modules\Community\Data\PeriodicReviewData;
 use App\Modules\Community\Http\Requests\SavePeriodicReviewRequest;
 use App\Modules\Community\Http\Resources\PeriodicReviewResource;
 use App\Modules\Community\Models\PeriodicReview;
+use App\Modules\Community\Support\ReviewAuthors;
 use App\Modules\Tenancy\Models\Workspace;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Support\WorkspaceContext;
@@ -51,7 +52,10 @@ class PeriodicReviewController extends Controller
             (int) ($student?->getKey() ?? 0),
         ), 404);
 
+        $authors = ReviewAuthors::for($this->currentUser($request), (int) $this->workspace()->getKey());
+
         $reviews = PeriodicReview::query()
+            ->when($authors !== null, fn ($query) => $query->whereIn('teacher_user_id', $authors ?? []))
             ->whereHas('student', fn ($query) => $query->where('uuid', $studentUuid))
             ->with('teacher:id,uuid,first_name,last_name')
             ->orderByDesc('period_start')

@@ -9,6 +9,8 @@ use App\Modules\Community\Actions\SaveGradingScheme;
 use App\Modules\Community\Data\GradingSchemeData;
 use App\Modules\Community\Http\Requests\SaveGradingSchemeRequest;
 use App\Modules\Community\Models\GradingScheme;
+use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\WorkspaceContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -19,7 +21,14 @@ class GradingSchemeController extends Controller
     {
         abort_if($request->user()?->cannot('manage', GradingScheme::class) ?? true, 403);
 
+        $workspaceId = app(WorkspaceContext::class)->id();
+        $scoped = $workspaceId === null
+            ? null
+            : app(AssistantScopeDirectory::class)->scopedCourseIdsFor($this->currentUser($request), $workspaceId);
+
         return GradingScheme::query()
+            // Their own courses, and the academy's default, which grades them too.
+            ->when($scoped !== null, fn ($query) => $query->whereIn('course_id', [GradingScheme::ALL_COURSES, ...($scoped ?? [])]))
             ->latest('period_end')
             ->get()
             ->map(fn (GradingScheme $scheme): array => [

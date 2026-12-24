@@ -38,6 +38,10 @@ class BankQuestionResource extends JsonResource
                 'uuid' => $this->concept->uuid,
                 'name' => $this->concept->name,
             ]),
+            'course' => $this->whenLoaded('course', fn () => $this->course === null ? null : [
+                'uuid' => $this->course->uuid,
+                'title' => $this->course->title,
+            ]),
             'lesson' => $this->whenLoaded('lesson', fn () => $this->lesson === null ? null : [
                 'uuid' => $this->lesson->uuid,
                 'title' => $this->lesson->title,

@@ -1,18 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
+import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { QuestionBankIcon } from "@/components/icons";
-import { SelectField, TextField } from "@/components/ui/Field";
+import { CheckboxField, SelectField, TextField } from "@/components/ui/Field";
 import { Table, type Column } from "@/components/ui/Table";
 import { ConceptManager } from "@/components/bank/ConceptManager";
+import { NO_PLACEMENT, QuestionPlacement } from "@/components/bank/QuestionPlacement";
 import { useAuth } from "@/lib/auth-context";
+import { userMessage } from "@/lib/errors";
 import { can, P } from "@/lib/permissions";
+import { useNewest } from "@/lib/use-newest";
 import {
   BLOOM_LEVELS,
   DIFFICULTIES,
@@ -50,17 +54,29 @@ export default function BankPage() {
   const [difficulty, setDifficulty] = useState<Difficulty | "">("");
   const [bloom, setBloom] = useState<BloomLevel | "">("");
   const [showDisabled, setShowDisabled] = useState(false);
+  const [loose, setLoose] = useState(false);
+  const [page, setPage] = useState(1);
+  const [lastPage, setLastPage] = useState(1);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [placement, setPlacement] = useState(NO_PLACEMENT);
+  const [placing, setPlacing] = useState(false);
+  const [placeError, setPlaceError] = useState("");
+  const newest = useNewest();
 
   const load = useCallback((filters: BankFilters) => {
     setLoading(true);
     setFailed(false);
+    // A tick on a row that left the screen would be moved unseen.
+    setChosen([]);
 
-    bank
-      .questions(filters)
-      .then((response) => setQuestions(response.data ?? []))
+    newest(bank.questions(filters))
+      .then((response) => {
+        setQuestions(response.data ?? []);
+        setLastPage(response.meta?.last_page ?? 1);
+      })
       .catch(() => setFailed(true))
       .finally(() => setLoading(false));
-  }, []);
+  }, [newest]);
 
   useEffect(() => {
     bank
@@ -69,19 +85,61 @@ export default function BankPage() {
       .catch(() => setConcepts([]));
   }, []);
 
+  const filters = useMemo<BankFilters>(
+    () => ({ q, concept, difficulty, bloom, active: showDisabled ? "0" : "1", loose: loose ? "1" : "", page }),
+    [q, concept, difficulty, bloom, showDisabled, loose, page],
+  );
+
+  // Another question asked is another list, so it is read from its first page.
+  useEffect(() => setPage(1), [q, concept, difficulty, bloom, showDisabled, loose]);
+
+  const place = async () => {
+    setPlacing(true);
+    setPlaceError("");
+
+    try {
+      await bank.place(chosen, placement.course, placement.lesson);
+      load(filters);
+    } catch (err: unknown) {
+      setPlaceError(userMessage(err));
+    } finally {
+      setPlacing(false);
+    }
+  };
+
   useEffect(() => {
     // Debounced, because the free-text half of this reaches a search engine and
     // a request per keystroke is a request per keystroke however cheap the first
     // one looks.
     const timer = setTimeout(
-      () => load({ q, concept, difficulty, bloom, active: showDisabled ? "0" : "1" }),
+      () => load(filters),
       300,
     );
 
     return () => clearTimeout(timer);
-  }, [load, q, concept, difficulty, bloom, showDisabled]);
+  }, [load, filters]);
 
   const columns: Column<BankQuestion>[] = [
+    ...(mayWrite
+      ? [
+          {
+            key: "choose",
+            header: "تحديد",
+            render: (row: BankQuestion) => (
+              <CheckboxField
+                id={`choose-${row.uuid}`}
+                label={<span className="sr-only">حدِّد السؤال: {row.content.slice(0, 60)}</span>}
+                checked={chosen.includes(row.uuid)}
+                onChange={(checked) =>
+                  setChosen((current) =>
+                    checked ? [...current, row.uuid] : current.filter((uuid) => uuid !== row.uuid),
+                  )
+                }
+              />
+            ),
+          },
+        ]
+      : []),
     {
       key: "content",
       header: "السؤال",
@@ -109,6 +167,12 @@ export default function BankPage() {
       key: "concept",
       header: "الفكرة",
       render: (row) => row.concept?.name ?? "—",
+    },
+    {
+      key: "place",
+      header: "الكورس والدرس",
+      render: (row) =>
+        row.course == null ? "—" : row.lesson == null ? row.course.title : `${row.course.title} — ${row.lesson.title}`,
     },
     {
       key: "tags",
@@ -197,15 +261,50 @@ export default function BankPage() {
           />
         </div>
 
-        <div className="mt-4">
+        <div className="mt-4 flex flex-wrap gap-2">
           <Button
             variant={showDisabled ? "primary" : "ghost"}
             onClick={() => setShowDisabled((value) => !value)}
           >
             {showDisabled ? "عرض المفعَّل" : "عرض المعطَّل"}
           </Button>
+          <Button variant={loose ? "primary" : "ghost"} onClick={() => setLoose((value) => !value)}>
+            {loose ? "عرض كل الأسئلة" : "الأسئلة بلا درس"}
+          </Button>
         </div>
       </Card>
+
+      {mayWrite && chosen.length > 0 && (
+        <Card>
+          <div className="space-y-4">
+            <p className="text-sm font-medium text-ink">
+              المحدَّد: <bdi>{arabicNumber(chosen.length)}</bdi>
+            </p>
+            {placeError !== "" && <Alert tone="danger" title="تعذّر الربط">{placeError}</Alert>}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <QuestionPlacement value={placement} onChange={setPlacement} courseRequired />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={place} disabled={placing || placement.course === ""}>
+                {placing ? "جارٍ الربط…" : "اربط المحدَّد"}
+              </Button>
+              <Button variant="ghost" onClick={() => setChosen([])}>
+                إلغاء التحديد
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {mayWrite && questions.length > 0 && (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => setChosen(chosen.length === questions.length ? [] : questions.map((row) => row.uuid))}
+        >
+          {chosen.length === questions.length ? "إلغاء تحديد الصفحة" : "حدِّد كل أسئلة الصفحة"}
+        </Button>
+      )}
 
       <Table
         columns={columns}
@@ -216,8 +315,22 @@ export default function BankPage() {
         emptyTitle={showDisabled ? "لا أسئلة معطَّلة" : "لا أسئلة بعد"}
         emptyDescription="ابدأ بسؤالٍ واحد، أو استورد ملفاً فيه مئات."
         emptyAction={mayWrite ? <Button href="/manage/bank/import">استيراد من ملف</Button> : undefined}
-        onRetry={() => load({ q, concept, difficulty, bloom, active: showDisabled ? "0" : "1" })}
+        onRetry={() => load(filters)}
       />
+
+      {lastPage > 1 && (
+        <nav aria-label="صفحات بنك الأسئلة" className="flex items-center justify-center gap-3">
+          <Button size="sm" variant="secondary" disabled={page <= 1 || loading} onClick={() => setPage(page - 1)}>
+            السابق
+          </Button>
+          <span className="text-sm text-ink-muted">
+            <bdi>{arabicNumber(page)}</bdi> من <bdi>{arabicNumber(lastPage)}</bdi>
+          </span>
+          <Button size="sm" variant="secondary" disabled={page >= lastPage || loading} onClick={() => setPage(page + 1)}>
+            التالي
+          </Button>
+        </nav>
+      )}
 
       {/* A rename is `questions.manage` at the door (ConceptPolicy::update). */}
       {mayWrite && (

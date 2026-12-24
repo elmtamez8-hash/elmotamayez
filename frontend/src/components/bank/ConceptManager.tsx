@@ -107,7 +107,7 @@ export function ConceptManager({
                     </span>
                   )}
                 </div>
-                {concept.is_default ? (
+                {concept.is_default || concept.can_rename === false ? (
                   <span className="text-xs text-ink-muted">الفكرة الافتراضية لا تُعاد تسميتها</span>
                 ) : (
                   <Button variant="ghost" size="sm" onClick={() => start(concept)}>

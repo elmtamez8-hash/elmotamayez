@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Modules\Learning\Models\Enrollment;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Policies\BasePolicy;
+use App\Shared\Contracts\AssistantScopeDirectory;
+use App\Shared\Support\StaffScope;
 use Illuminate\Auth\Access\Response;
 
 class EnrollmentPolicy extends BasePolicy
@@ -52,6 +54,11 @@ class EnrollmentPolicy extends BasePolicy
 
         if (($workspaceCheck = $this->belongsToCurrentWorkspace($enrollment))->denied()) {
             return $workspaceCheck;
+        }
+
+        if ($user->can(Permissions::ENROLLMENTS_VIEW_ALL)
+            && ! app(AssistantScopeDirectory::class)->mayActOnCourse($user, (int) $enrollment->workspace_id, (int) $enrollment->course_id)) {
+            return StaffScope::rowRefusal();
         }
 
         return $user->can(Permissions::ENROLLMENTS_VIEW_ALL)

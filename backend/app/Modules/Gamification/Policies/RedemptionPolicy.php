@@ -23,13 +23,14 @@ class RedemptionPolicy extends BasePolicy
 {
     public function viewAny(User $user): Response
     {
-        return $user->can(Permissions::REDEMPTIONS_FULFILL) ? Response::allow() : Response::deny();
+        return $user->can(Permissions::REDEMPTIONS_FULFILL) && $this->doesAcademyWork($user) ? Response::allow() : Response::deny();
     }
 
     public function decide(User $user, Redemption $redemption): Response
     {
         return $user->can(Permissions::REDEMPTIONS_FULFILL)
             && (int) $redemption->workspace_id === (int) $user->last_workspace_id
+            && $this->doesAcademyWork($user, (int) $redemption->workspace_id)
             ? Response::allow()
             : Response::deny();
     }

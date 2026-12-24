@@ -96,7 +96,7 @@ class ArticlePolicy extends BasePolicy
             return $workspaceCheck;
         }
 
-        return $user->can(Permissions::CMS_UPDATE)
+        return $user->can(Permissions::CMS_UPDATE) && $this->mayEdit($user, $article)
             ? Response::allow()
             : Response::deny();
     }
@@ -107,8 +107,15 @@ class ArticlePolicy extends BasePolicy
             return $workspaceCheck;
         }
 
-        return $user->can(Permissions::CMS_DELETE)
+        return $user->can(Permissions::CMS_DELETE) && $this->mayEdit($user, $article)
             ? Response::allow()
             : Response::deny();
+    }
+
+    /** Its author, or whoever runs the academy — never a colleague teacher (spec 043). */
+    private function mayEdit(User $user, Article $article): bool
+    {
+        return (int) $article->author_id === (int) $user->getKey()
+            || $this->doesAcademyWork($user, (int) $article->workspace_id);
     }
 }

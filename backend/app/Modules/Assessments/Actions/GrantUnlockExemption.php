@@ -7,6 +7,7 @@ namespace App\Modules\Assessments\Actions;
 use App\Models\User;
 use App\Modules\Assessments\Models\UnlockExemption;
 use App\Shared\Actions\Action;
+use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\EnrollmentDirectory;
 use App\Shared\Traits\LogsActivity;
 use DomainException;
@@ -38,7 +39,9 @@ class GrantUnlockExemption extends Action
      */
     public function handle(int $workspaceId, int $classSessionId, User $actor, User $student, string $reason): UnlockExemption
     {
-        if (! $this->enrollments->hasActiveEnrollmentInWorkspace($student, $workspaceId)) {
+        // A colleague's student answers exactly like nobody (spec 043).
+        if (! $this->enrollments->hasActiveEnrollmentInWorkspace($student, $workspaceId)
+            || ! app(AssistantScopeDirectory::class)->mayActOnStudent($actor, $workspaceId, (int) $student->getKey())) {
             throw new DomainException('لا يوجد طالبٌ بهذا المعرّف.');
         }
 

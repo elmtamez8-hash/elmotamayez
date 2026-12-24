@@ -108,12 +108,7 @@ class QuestionPolicy extends BasePolicy
             return true;
         }
 
-        $courseId = $question->lesson_id === null ? null : Lesson::query()
-            ->withoutWorkspaceScope()
-            ->whereKey($question->lesson_id)
-            ->value('course_id');
-
-        if ($courseId !== null && in_array((int) $courseId, $scoped, true)) {
+        if ($question->course_id !== null && in_array((int) $question->course_id, $scoped, true)) {
             return true;
         }
 
@@ -126,7 +121,7 @@ class QuestionPolicy extends BasePolicy
             return true;
         }
 
-        return $question->lesson_id === null
+        return $question->course_id === null
             && ! $examCourses->exists()
             && $scope->mayActOnCourse($user, $workspaceId, null);
     }

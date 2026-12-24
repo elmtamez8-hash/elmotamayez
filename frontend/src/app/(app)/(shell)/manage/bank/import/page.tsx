@@ -13,7 +13,9 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
 import { QuestionBankIcon, ScheduleIcon } from "@/components/icons";
 import { SelectField } from "@/components/ui/Field";
 import { Table, type Column } from "@/components/ui/Table";
+import { NO_PLACEMENT, QuestionPlacement } from "@/components/bank/QuestionPlacement";
 import { fieldErrors } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { userMessage } from "@/lib/errors";
 import { bank, importStatusLabel, type DuplicatePolicy, type ImportReport } from "@/lib/bank";
 import { RequirePermission } from "@/components/ui/states/RefusedState";
@@ -38,9 +40,12 @@ export default function ImportPage() {
 
 function ImportScreen() {
   const router = useRouter();
+  const { user } = useAuth();
+  const courseRequired = user?.acts_for_whole_academy !== true;
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [policy, setPolicy] = useState<DuplicatePolicy>("skip");
+  const [placement, setPlacement] = useState(NO_PLACEMENT);
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
@@ -71,7 +76,7 @@ function ImportScreen() {
     setErrors({});
 
     try {
-      const started = await bank.startImport(file, policy);
+      const started = await bank.startImport(file, policy, placement.course);
       router.push(`/manage/bank/import/${started.data.uuid}`);
     } catch (err: unknown) {
       setErrors(fieldErrors(err));
@@ -144,6 +149,14 @@ function ImportScreen() {
             )}
           </div>
 
+          <QuestionPlacement
+            value={placement}
+            onChange={setPlacement}
+            courseRequired={courseRequired}
+            withLesson={false}
+            errors={errors}
+          />
+
           <SelectField
             id="duplicate_policy"
             label="لو وُجد سؤالٌ بالنصّ نفسه"
@@ -160,11 +173,12 @@ function ImportScreen() {
           <p className="text-sm text-ink-muted">
             الأعمدة المطلوبة: <bdi>content</bdi> · <bdi>concept</bdi> · <bdi>difficulty</bdi> ·{" "}
             <bdi>bloom_level</bdi>. والاختيارية: <bdi>type</bdi> · <bdi>points</bdi> ·{" "}
-            <bdi>explanation</bdi> · <bdi>options</bdi> · <bdi>correct</bdi>. الخيارات تُفصَل
-            بـ<bdi>|</bdi>، و<bdi>correct</bdi> يحمل ترتيب الإجابة الصحيحة لا نصَّها.
+            <bdi>explanation</bdi> · <bdi>options</bdi> · <bdi>correct</bdi> · <bdi>lesson</bdi>. الخيارات تُفصَل
+            بـ<bdi>|</bdi>، و<bdi>correct</bdi> يحمل ترتيب الإجابة الصحيحة لا نصَّها. اكتب في <bdi>lesson</bdi> اسم
+            الدرس كما هو في الكورس؛ ولو تركته فارغاً يُضاف السؤال على الكورس وتربطه بدرسه لاحقاً من البنك.
           </p>
 
-          <Button onClick={upload} disabled={file === null || uploading}>
+          <Button onClick={upload} disabled={file === null || uploading || (courseRequired && placement.course === "")}>
             {uploading ? "جارٍ الرفع…" : "ابدأ الاستيراد"}
           </Button>
         </div>

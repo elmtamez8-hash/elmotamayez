@@ -253,17 +253,17 @@ description: "Task list for 043 — teacher isolation inside one academy (revisi
   - cohorts, plans, announcements, unlock rules;
   - certificates, playback grants, whiteboards;
   - orders, credit transactions.
-- [ ] T037 [US2] In `backend/app/Modules/Assessments/Policies/QuestionPolicy.php` (`:49-71`):
+- [x] T037 [US2] In `backend/app/Modules/Assessments/Policies/QuestionPolicy.php` (`:49-71`):
   - view and include: the lesson's course, or an exam of a scoped course;
   - update, disable and delete: the lesson's course only;
   - no lesson and no exam: owner-only.
-- [ ] T038 [US2] Scope orders by course:
+- [x] T038 [US2] Scope orders by course:
   - `backend/app/Modules/Payments/Policies/OrderPolicy.php::view` and `CreditTransactionPolicy::view`:
     - a course or plan order → its course;
     - a store order → its item's course;
     - anything else → owner-only.
   - `OrderController::index` (`:39-74`) filters by the same rule.
-- [ ] T039 [US2] Add Action-level reference checks that answer 404 when the referenced row is outside the actor's scope:
+- [x] T039 [US2] Add Action-level reference checks that answer 404 when the referenced row is outside the actor's scope:
   - `SyncExamItems.php:102-104`;
   - `SaveAssignmentRequest.php:45-46`;
   - `StoreExamRequest.php:29`;
@@ -419,7 +419,7 @@ description: "Task list for 043 — teacher isolation inside one academy (revisi
   - concept writes.
 
   Add 422 cases for a course-less create by a teacher.
-- [ ] T065 [US6] Gate these with `actsForWholeAcademy`:
+- [x] T065 [US6] Gate these with `actsForWholeAcademy`:
   - `RewardPolicy`, `RedemptionPolicy`, `ShipmentPolicy` and the store policies;
   - `FreezePeriodPolicy` (workspace scope);
   - `GradingSchemePolicy` and the unlock defaults;
@@ -428,8 +428,8 @@ description: "Task list for 043 — teacher isolation inside one academy (revisi
   - `CertificateDesignPolicy`;
   - `ConceptPolicy`, write abilities only.
 - [ ] T066 [US6] In the Actions, require a course on create unless the actor `actsForWholeAcademy` (422 `pickYourCourse`). Applies to exam, assignment, session, announcement, plan and store item.
-- [ ] T067 [US6] Q2: `backend/app/Modules/Assessments/Actions/SaveQuestion.php` (`:102-104`) requires a lesson in the actor's scope unless they `actsForWholeAcademy`. The bank form under `frontend/src/components/bank/` requires the lesson for non-owners.
-- [ ] T068 [US6] Q2: `backend/app/Modules/Assessments/Actions/ImportQuestions.php` changes:
+- [x] T067 [US6] Q2: `backend/app/Modules/Assessments/Actions/SaveQuestion.php` (`:102-104`) requires a lesson in the actor's scope unless they `actsForWholeAcademy`. The bank form under `frontend/src/components/bank/` requires the lesson for non-owners.
+- [x] T068 [US6] Q2: `backend/app/Modules/Assessments/Actions/ImportQuestions.php` changes:
   - the upload carries `lesson`, required unless `actsForWholeAcademy`, applied to every row (`:170`);
   - the `content_hash` dedupe (`:205-214`) looks within the uploader's scope only;
   - a missing concept fails the import and names it (`:317`, owner-only `Concept::create`);

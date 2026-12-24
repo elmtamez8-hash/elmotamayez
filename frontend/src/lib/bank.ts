@@ -41,6 +41,7 @@ export interface BankQuestion {
   difficulty: Difficulty;
   bloom_level: BloomLevel;
   concept?: { uuid: string; name: string };
+  course?: { uuid: string; title: string } | null;
   lesson?: { uuid: string; title: string } | null;
   is_active: boolean;
   content: string;
@@ -62,6 +63,8 @@ export interface Concept {
   /** The row the teacher did not create. The screen greys its edit control
    *  rather than letting the request come back 403. */
   is_default: boolean;
+  /** False on a colleague's concept: a name every teacher's questions share. */
+  can_rename?: boolean;
 }
 
 export type DuplicatePolicy = "skip" | "create";
@@ -93,6 +96,7 @@ export interface ImportReport {
 
 export interface SaveQuestionPayload {
   concept_id: string;
+  course_id?: string | null;
   lesson_id?: string | null;
   type: QuestionType;
   difficulty: Difficulty;
@@ -107,6 +111,10 @@ export interface SaveQuestionPayload {
 export interface BankFilters {
   q?: string;
   concept?: string;
+  course?: string;
+  /** «1»: only the questions tied to no lesson yet. */
+  loose?: "1" | "";
+  page?: number;
   lesson?: string;
   difficulty?: Difficulty | "";
   bloom?: BloomLevel | "";
@@ -130,6 +138,14 @@ function query(filters: BankFilters): string {
 export const bank = {
   questions: (filters: BankFilters = {}) =>
     api.get<Paginated<BankQuestion>>(`/manage/bank/questions${query(filters)}`),
+
+  /** Moves the chosen questions to one course, or one lesson of it. */
+  place: (questions: string[], course: string, lesson: string) =>
+    api.put<{ data: { placed: number } }>("/manage/bank/questions/placement", {
+      questions,
+      course_id: course === "" ? null : course,
+      lesson_id: lesson === "" ? null : lesson,
+    }),
 
   question: (uuid: string) => api.get<{ data: BankQuestion }>(`/manage/bank/questions/${uuid}`),
 
@@ -170,10 +186,11 @@ export const bank = {
   importReport: (uuid: string) => api.get<{ data: ImportReport }>(`/manage/bank/imports/${uuid}`),
 
   /** Answers 202 with an id; the report is polled at `importReport`. */
-  startImport: (file: File, policy: DuplicatePolicy) => {
+  startImport: (file: File, policy: DuplicatePolicy, course = "") => {
     const form = new FormData();
     form.append("file", file);
     form.append("duplicate_policy", policy);
+    if (course !== "") form.append("course_id", course);
 
     return api.upload<{ data: ImportReport }>("/manage/bank/imports", form);
   },

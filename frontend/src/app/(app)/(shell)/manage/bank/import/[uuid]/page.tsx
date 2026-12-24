@@ -132,7 +132,7 @@ function ImportReportScreen({ params }: { params: Promise<{ uuid: string }> }) {
       </div>
 
       <section aria-labelledby="failed-rows" className="space-y-3">
-        <SectionHeading id="failed-rows" Icon={AlertIcon} title="الصفوف التي لم تُضَف" />
+        <SectionHeading id="failed-rows" Icon={AlertIcon} title="صفوف تحتاج مراجعتك" />
         <Table
           columns={columns}
           rows={report.rows}

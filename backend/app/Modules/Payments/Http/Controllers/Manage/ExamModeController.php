@@ -57,6 +57,9 @@ class ExamModeController extends Controller
         ManageExamModeWindow $action,
         WorkspaceContext $context,
     ): JsonResponse {
+        // The window opens and closes for the whole academy: the owner's.
+        $this->authorize('create', ExamModeWindow::class);
+
         $workspace = Workspace::query()->findOrFail($this->workspaceFor($request, $context));
 
         $window = $action->handle(
@@ -78,6 +81,8 @@ class ExamModeController extends Controller
         ManageExamModeWindow $action,
         WorkspaceContext $context,
     ): JsonResponse {
+        $this->authorize('create', ExamModeWindow::class);
+
         $workspace = Workspace::query()->findOrFail($this->workspaceFor($request, $context));
 
         $action->handle($workspace, performedBy: $this->currentUser($request));
