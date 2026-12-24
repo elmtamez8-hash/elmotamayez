@@ -501,7 +501,6 @@ export interface Workspace {
   name: string;
   slug: string;
   type: string;
-  settings: Record<string, unknown> | null;
   is_owner: boolean;
   /** Present only when the workspace came from the membership list. */
   pivot_role?: string;

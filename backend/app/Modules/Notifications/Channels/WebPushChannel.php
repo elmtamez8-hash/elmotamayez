@@ -200,7 +200,7 @@ class WebPushChannel implements NotificationChannelInterface
     private function subscriptionsFor(NotificationEnvelope $envelope): Collection
     {
         return PushSubscription::query()
-            ->where('user_id', $envelope->recipient->getKey())
+            ->hearing($envelope->recipient)
             ->get();
     }
 

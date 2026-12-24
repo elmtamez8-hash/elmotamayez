@@ -8,6 +8,7 @@ use App\Models\BaseModel;
 use App\Models\User;
 use App\Shared\Traits\HasUuid;
 use Database\Factories\Modules\Notifications\PushSubscriptionFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -34,6 +35,7 @@ class PushSubscription extends BaseModel
 
     protected $fillable = [
         'user_id',
+        'token_id',
         'endpoint',
         'endpoint_hash',
         'p256dh',
@@ -60,6 +62,20 @@ class PushSubscription extends BaseModel
     public static function hashOf(string $endpoint): string
     {
         return hash('sha256', $endpoint);
+    }
+
+    /**
+     * The devices that may be sent to: one whose sign-in was ended hears nothing
+     * until it signs in again.
+     *
+     * @param  Builder<$this>  $query
+     * @return Builder<$this>
+     */
+    public function scopeHearing(Builder $query, User $user): Builder
+    {
+        return $query->where('user_id', $user->getKey())->where(fn (Builder $device) => $device
+            ->whereNull('token_id')
+            ->orWhereIn('token_id', $user->tokens()->select('id')));
     }
 
     /** @return BelongsTo<User, $this> */

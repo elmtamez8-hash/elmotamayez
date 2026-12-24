@@ -73,7 +73,8 @@ class NotificationsPersonalData implements PersonalDataOwner
             array_filter(NotificationType::cases(), function (NotificationType $type) use ($subject): bool {
                 $required = $type->requiredGuardianPermission();
 
-                return $required === null || $subject->mayReceive($required);
+                // A type no guardian is ever sent is the child's alone.
+                return $required === null ? $subject->grantedScope === null : $subject->mayReceive($required);
             }),
         ));
 

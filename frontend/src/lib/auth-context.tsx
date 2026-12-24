@@ -3,7 +3,8 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { auth, setToken, setSessionUuid, clearToken, type SignedIn } from "@/lib/api";
 import { twoFactor } from "@/lib/two-factor";
-import { currentSubscription, unsubscribeFromPush } from "@/lib/push";
+import { forgetWheels } from "@/lib/whiteboard/wheel-store";
+import { currentSubscription, renewPush, unsubscribeFromPush } from "@/lib/push";
 import { isLearner } from "@/lib/dashboard-audience";
 import { browserTimeZone, isValidTimeZone } from "@/lib/timezone";
 import { setStoredViewerTimeZone } from "@/lib/viewer-time-zone";
@@ -223,6 +224,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(token);
     setSessionUuid(session_uuid);
     setUser(user);
+    // Best effort: a failed renewal must not fail the sign-in.
+    void renewPush().catch(() => {});
 
     return user;
   };
@@ -287,6 +290,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await auth.logout();
     } finally {
       clearToken();
+      forgetWheels();
       signedOutOnPurpose = true;
       setUser(null);
     }

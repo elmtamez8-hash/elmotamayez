@@ -107,7 +107,10 @@ class DispatchNotification extends Action
             'recipient_user_id' => $recipient->getKey(),
             'workspace_id' => $request->workspaceId,
             'type' => $request->type->value,
-            'subject_user_id' => $request->subject?->getKey(),
+            // A guardian's copy always names the child, so the check at sending time has
+            // somebody to ask about when the link was revoked in between.
+            'subject_user_id' => $request->subject?->getKey()
+                ?? ($request->type->requiredGuardianPermission() === null ? null : $request->recipient->getKey()),
             'source_type' => $request->sourceType,
             'source_id' => $request->sourceId,
             'payload' => $request->variables,

@@ -148,8 +148,9 @@ it('refuses to link the same student twice', function (): void {
     $this->postJson('/api/v1/family/relations', $payload)->assertStatus(422);
 });
 
-// FR-019: one parent, many guardians. The second parent is refused; a guardian
-// with the same details is not.
+// FR-019: one parent, many guardians. Once the student has ACCEPTED a parent the
+// second is refused; a guardian with the same details is not. A request nobody
+// answered refuses nobody: any account can send one (2026-12-24).
 it('allows one parent and several guardians for the same student', function (): void {
     $child = User::factory()->create(['platform_role' => PlatformRole::Student]);
 
@@ -157,6 +158,7 @@ it('allows one parent and several guardians for the same student', function (): 
     Sanctum::actingAs($first);
     $this->postJson('/api/v1/family/relations', relationPayload(['student_uuid' => $child->uuid]))
         ->assertStatus(201);
+    ParentStudentRelation::query()->where('guardian_user_id', $first->id)->update(['status' => 'active']);
 
     $second = User::factory()->create(['platform_role' => PlatformRole::Parent]);
     Sanctum::actingAs($second);

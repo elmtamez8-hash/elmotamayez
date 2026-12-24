@@ -8,6 +8,7 @@ use App\Models\BaseModel;
 use App\Models\User;
 use App\Modules\CMS\Enums\ArticleStatus;
 use App\Modules\CMS\Jobs\PingSearchEnginesJob;
+use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Shared\Traits\BelongsToWorkspace;
 use App\Shared\Traits\HasUuid;
 use App\Shared\Traits\IsPubliclyListed;
@@ -226,7 +227,13 @@ class Article extends BaseModel
         return $query
             ->where('cms_articles.status', ArticleStatus::Published->value)
             ->whereNotNull('cms_articles.published_at')
-            ->where('cms_articles.published_at', '<=', now());
+            ->where('cms_articles.published_at', '<=', now())
+            // A teacher the platform suspended is off its public pages, the blog included.
+            ->whereNotIn('cms_articles.author_id', TeacherProfile::query()
+                ->withoutWorkspaceScope()
+                ->where('approval_status', TeacherProfile::STATUS_SUSPENDED)
+                ->whereNotNull('user_id')
+                ->select('user_id'));
     }
 
     /** @return BelongsTo<User, $this> */

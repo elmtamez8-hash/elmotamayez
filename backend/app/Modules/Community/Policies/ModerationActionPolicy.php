@@ -101,6 +101,15 @@ class ModerationActionPolicy
             return Response::deny(self::STAFF_REFUSAL);
         }
 
+        // The newest ban is the whole answer, so a short one over the teacher's would lift it.
+        if ($this->assistants->isAssistantIn($user, $workspaceId) && $this->hasScopeRows($user, $workspaceId)) {
+            $placedBy = $this->bans->liveBanActorId($subjectUserId, $workspaceId);
+
+            if ($placedBy !== null && $placedBy !== (int) $user->getKey()) {
+                return Response::deny('هذا الطالب موقوف بالفعل، ولا يغيّر المنع إلا من وضعه أو المعلّم.');
+            }
+        }
+
         // Spec 043, Q4: the workspace ban stays academy-wide — a teacher may ban
         // a prospect who wrote to them, who is enrolled in nothing. Only an
         // assistant is held to their own students.
@@ -135,7 +144,10 @@ class ModerationActionPolicy
         // Spec 043, Q4: workspace bans stay academy-wide, so a TEACHER, the owner
         // and an assistant with no scope rows (unconfined within their teacher)
         // still lift any of them; a CONFINED assistant only their own.
-        if (! $this->assistants->isAssistantIn($user, $workspaceId) || ! $this->hasScopeRows($user, $workspaceId)) {
+        // No scope rows means «all their teacher's courses» — and also a paused assistant
+        // with no teacher, whose courses are none at all.
+        if (! $this->assistants->isAssistantIn($user, $workspaceId)
+            || (! $this->hasScopeRows($user, $workspaceId) && $this->assistants->scopedCourseIdsFor($user, $workspaceId) !== [])) {
             return Response::allow();
         }
 

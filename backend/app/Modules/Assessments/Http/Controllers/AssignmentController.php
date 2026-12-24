@@ -25,6 +25,7 @@ use App\Modules\Learning\Models\Cohort;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\EnrollmentDirectory;
+use App\Shared\Contracts\SessionContentAccess;
 use App\Shared\Scopes\WorkspaceScope;
 use App\Shared\Support\StaffScope;
 use App\Shared\Support\WorkspaceContext;
@@ -201,6 +202,19 @@ class AssignmentController extends Controller
 
         $page = $query->paginate(min(50, max(5, (int) $request->integer('per_page', 20))));
 
+        if (! $manages) {
+            $sessionIds = array_values(array_unique(array_map(intval(...), array_filter(
+                array_map(static fn (Assignment $row) => $row->class_session_id, $page->items()),
+            ))));
+            $open = $sessionIds === [] ? [] : app(SessionContentAccess::class)->openableSessionIds($user, $sessionIds);
+
+            foreach ($page->items() as $row) {
+                if ($row->class_session_id !== null && ! in_array((int) $row->class_session_id, $open, true)) {
+                    $row->setAttribute('description', 'محتوى هذه الحصة مقفول — افتحه بخصم حصة من رصيدك.');
+                }
+            }
+        }
+
         $meta = [
             'total' => $page->total(),
             'current_page' => $page->currentPage(),
@@ -245,6 +259,11 @@ class AssignmentController extends Controller
         abort_if(AssignmentAudience::hides($user, $assignment), 404);
 
         if (! $user->can(Permissions::ASSIGNMENTS_MANAGE)) {
+            // The same question the hand-in asks: a session's homework is part of what it sells.
+            abort_if($assignment->class_session_id !== null
+                && ! app(SessionContentAccess::class)->mayOpenSessionContent($user, (int) $assignment->class_session_id),
+                403, 'محتوى هذه الحصة مقفول — افتحه بخصم حصة من رصيدك.');
+
             $assignment->load(['submissions' => fn ($q) => $q->withoutGlobalScope(WorkspaceScope::class)->where('student_user_id', $user->getKey())->with('media')]);
         }
 

@@ -12,6 +12,7 @@ use App\Shared\Data\DataSubject;
 use App\Shared\Support\ErasureMode;
 use App\Shared\Support\ExpiryBehaviour;
 use App\Shared\Support\ExportWalk;
+use App\Shared\Support\GuardianPermission;
 use Carbon\CarbonImmutable;
 
 /**
@@ -90,6 +91,13 @@ class LearningPersonalData implements PersonalDataOwner
         | is the answer. The same shape as the six early returns
         | `ExportWalk::none()` covers.
         */
+        // What the child opened and for how long is part of their results.
+        if (! $subject->mayReceive(GuardianPermission::Results)) {
+            yield from ExportWalk::none('lesson_progress', 'course_waitlist');
+
+            return;
+        }
+
         if ($subject->enrollmentIds === []) {
             yield from ExportWalk::none('lesson_progress');
         }

@@ -201,6 +201,8 @@ class LinkGuardian extends Action
 
     private function hasActiveParent(User $student): bool
     {
-        return ParentStudentRelation::hasLiveParent($student);
+        // An ACCEPTED one only: anyone can ask, and a request the student never
+        // answered kept the real parent out. `AcceptRelation` keeps it to one.
+        return ParentStudentRelation::hasActiveParent($student);
     }
 }

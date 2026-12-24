@@ -36,6 +36,17 @@ export function loadWheel(board: string): WheelMemory {
   }
 }
 
+/** On sign-out: these are students' names, and a school computer has a next user. */
+export function forgetWheels(): void {
+  try {
+    for (const name of Object.keys(localStorage)) {
+      if (name.startsWith(key(""))) localStorage.removeItem(name);
+    }
+  } catch {
+    // Storage is blocked, so nothing was kept either.
+  }
+}
+
 export function saveWheel(board: string, memory: WheelMemory): void {
   try {
     localStorage.setItem(key(board), JSON.stringify(memory));

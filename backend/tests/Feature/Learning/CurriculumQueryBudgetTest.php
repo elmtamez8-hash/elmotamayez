@@ -212,7 +212,9 @@ function narrowAndDefer(array $fixture): array
 }
 
 it('answers a narrowed, release-linked tree at the same cost whatever its size', function (): void {
-    [$small, $smallPayload] = measureCurriculum($this, narrowAndDefer($this->curriculumOfSize(10)));
+    // 50, not 10: a small tree has no free lesson that is also a recording, and that
+    // kind asks its own fixed set of session questions.
+    [$small, $smallPayload] = measureCurriculum($this, narrowAndDefer($this->curriculumOfSize(50)));
     [$large, $largePayload] = measureCurriculum($this, narrowAndDefer($this->curriculumOfSize(200)));
 
     $rowsIn = function (array $payload): int {
@@ -238,10 +240,10 @@ it('answers a narrowed, release-linked tree at the same cost whatever its size',
     expect($largeRows)->toBeGreaterThan(0)
         ->and($largeRows)->toBeLessThan(200)
         ->and($smallRows)->toBeGreaterThan(0)
-        ->and($smallRows)->toBeLessThan(10);
+        ->and($smallRows)->toBeLessThan(50);
 
     expect($large)->toBe(
         $small,
-        "curriculum cost {$small} queries for 10 lessons and {$large} for 200 — the audience verdict is being asked per row",
+        "curriculum cost {$small} queries for 50 lessons and {$large} for 200 — the audience verdict is being asked per row",
     );
 });

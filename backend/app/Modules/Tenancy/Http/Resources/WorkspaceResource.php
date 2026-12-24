@@ -21,7 +21,6 @@ class WorkspaceResource extends JsonResource
             'name' => $this->name,
             'slug' => $this->slug,
             'type' => $this->type,
-            'settings' => $this->settings,
             'is_owner' => $request->user()?->getKey() === $this->owner_user_id,
             // Which workspace the request is acting in — the client shouldn't have
             // to infer it from the membership list.

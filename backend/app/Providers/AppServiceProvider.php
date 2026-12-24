@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Filament\Notifications\EscapedNotification;
 use App\Http\JsonResponseFactory;
 use App\Models\User;
 use App\Modules\Community\Support\CommunitySettings;
 use App\Modules\Identity\Support\TwoFactorChallenges;
+use App\Modules\Notifications\Support\PhoneNumber;
 use App\Modules\Tenancy\Support\PlatformSettings;
 use App\Shared\Scopes\WorkspaceScope;
 use App\Shared\Support\WorkspaceContext;
+use Filament\Notifications\Notification;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Routing\ResponseFactory as ResponseFactoryContract;
 use Illuminate\Contracts\View\Factory as ViewFactoryContract;
@@ -44,6 +47,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(Notification::class, EscapedNotification::class);
         $this->app->singleton(WorkspaceContext::class);
         $this->app->singleton(WorkspaceScope::class);
 
@@ -337,7 +341,13 @@ class AppServiceProvider extends ServiceProvider
             | bucket for every account on the platform.
             */
             if ($request->filled('contact_value')) {
-                $limits[] = Limit::perHour(10)->by('contact:'.Str::lower((string) preg_replace('/\s+/', '', (string) $request->input('contact_value'))));
+                $written = (string) $request->input('contact_value');
+                // The number as it is dialled: «+974-33…» and «0097433…» are one phone.
+                $contact = str_contains($written, '@')
+                    ? null
+                    : PhoneNumber::toE164($written, (string) config('notifications.default_country_code'));
+
+                $limits[] = Limit::perHour(10)->by('contact:'.($contact ?? Str::lower((string) preg_replace('/\s+/', '', $written))));
             }
 
             return $limits;
@@ -425,8 +435,9 @@ class AppServiceProvider extends ServiceProvider
         | most.
         */
         RateLimiter::for('webhook', fn (Request $request) => [
-            Limit::perMinute(300)->by('provider:'.(string) $request->route('provider')),
             Limit::perMinute(120)->by('ip:'.$request->ip()),
+            // A route that names no provider would share one bucket with every stranger.
+            ...($request->route('provider') === null ? [] : [Limit::perMinute(300)->by('provider:'.$request->route('provider'))]),
         ]);
 
         // Two-factor setup and challenge. By account as well as IP: the challenge
@@ -458,7 +469,7 @@ class AppServiceProvider extends ServiceProvider
         | `panel-handoff` below exists to undo.
         */
         RateLimiter::for('two-factor-challenge', function (Request $request) {
-            $userId = TwoFactorChallenges::userId((string) $request->input('challenge'));
+            $userId = TwoFactorChallenges::user((string) $request->input('challenge'))?->getKey();
             $account = $userId !== null ? 'user:'.$userId : 'ip:'.$request->ip();
 
             return [
@@ -572,9 +583,17 @@ class AppServiceProvider extends ServiceProvider
          * than the wider: an attacker with one address and a thousand accounts is
          * the shape this endpoint attracts.
          */
-        RateLimiter::for('coupon', fn (Request $request) => [
+        // On the purchase routes too, where only a request that carries a code spends
+        // from it: a guess costs the same whichever door it is tried at.
+        RateLimiter::for('coupon', fn (Request $request) => $request->filled('coupon_code') || $request->filled('code') ? [
             Limit::perMinute(10)->by('user:'.(string) $request->user()?->getKey()),
             Limit::perMinute(20)->by('ip:'.$request->ip()),
+        ] : Limit::none());
+
+        // Anyone may report a leak, but one address may not bury the queue.
+        RateLimiter::for('breach-report', fn (Request $request) => [
+            Limit::perHour(5)->by('ip:'.$request->ip()),
+            Limit::perDay(15)->by('ip-day:'.$request->ip()),
         ]);
 
         // Course authoring: creating, renaming, reordering, publishing, deleting.

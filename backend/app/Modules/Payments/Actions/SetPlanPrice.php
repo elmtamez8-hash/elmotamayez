@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Payments\Exceptions\PlanTermsChanged;
 use App\Modules\Payments\Models\Plan;
 use App\Modules\Tenancy\Support\Permissions;
+use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Actions\Action;
 use App\Shared\Traits\LogsActivity;
 use DomainException;
@@ -54,6 +55,12 @@ class SetPlanPrice extends Action
     {
         if (! $by->can(Permissions::PLANS_PRICE)) {
             throw new AuthorizationException('سعر الباقة تحدّده المنصّة.');
+        }
+
+        // An officer may own a teaching workspace too, and nobody prices what they sell.
+        if (! $by->isSuperAdmin() && $by->workspaces()->withoutGlobalScopes()
+            ->where('workspaces.id', $plan->workspace_id)->wherePivot('role', '!=', Roles::STUDENT)->exists()) {
+            throw new AuthorizationException('لا تُسعّر باقات مساحتك بنفسك. اطلبها من زميل في المنصّة.');
         }
 
         if ($priceMinor !== null && $priceMinor < 0) {

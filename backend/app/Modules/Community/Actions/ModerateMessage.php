@@ -70,6 +70,14 @@ class ModerateMessage extends Action
             Gate::forUser($actor)->authorize('moderate', $conversation);
         }
 
+        // A verdict belongs to one kind of subject: «hidden» on a person would hide the
+        // message that happens to share their id.
+        $forPerson = in_array($data->verdict, [ModerationVerdict::Banned, ModerationVerdict::Unbanned], true);
+
+        if ($forPerson !== ($data->subjectType === ModerationAction::SUBJECT_USER)) {
+            throw new DomainException('هذا الإجراء لا يناسب ما اخترته.');
+        }
+
         $action = ModerationAction::query()->create([
             'workspace_id' => $workspaceId,
             'actor_user_id' => $actor->getKey(),

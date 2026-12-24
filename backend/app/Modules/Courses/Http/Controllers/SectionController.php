@@ -20,7 +20,9 @@ use App\Modules\Courses\Http\Resources\SectionResource;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Models\Lesson;
 use App\Modules\Courses\Models\Section;
+use App\Modules\Courses\Support\LessonAudience;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class SectionController extends Controller
 {
@@ -32,7 +34,7 @@ class SectionController extends Controller
      * matter of forgetting a query string, and what leaks is the unfinished
      * lesson itself.
      */
-    public function index(Course $course): JsonResponse
+    public function index(Request $request, Course $course): JsonResponse
     {
         $this->authorize('view', $course);
 
@@ -44,6 +46,8 @@ class SectionController extends Controller
             ])
             ->orderBy('order')
             ->get();
+
+        LessonAudience::pruneOutline($this->currentUser($request), $sections);
 
         return response()->json(CourseSectionResource::collection($sections));
     }

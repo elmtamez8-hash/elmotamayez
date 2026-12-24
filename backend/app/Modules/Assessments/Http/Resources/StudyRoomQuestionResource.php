@@ -32,7 +32,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class StudyRoomQuestionResource extends JsonResource
 {
-    public function __construct(AttemptItem $item, private readonly ?Answer $answer = null)
+    public function __construct(AttemptItem $item, private readonly ?Answer $answer = null, private readonly bool $withheld = false)
     {
         parent::__construct($item);
     }
@@ -68,8 +68,8 @@ class StudyRoomQuestionResource extends JsonResource
         return $payload + [
             'selected_option_ids' => $answer->selected_option_ids ?? [],
             'is_correct' => (bool) $answer->is_correct,
-            'correct_option_ids' => $this->correctOptionIds(),
-            'explanation' => is_string($snapshot['explanation'] ?? null) ? $snapshot['explanation'] : null,
+            'correct_option_ids' => $this->withheld ? [] : $this->correctOptionIds(),
+            'explanation' => ! $this->withheld && is_string($snapshot['explanation'] ?? null) ? $snapshot['explanation'] : null,
         ];
     }
 }

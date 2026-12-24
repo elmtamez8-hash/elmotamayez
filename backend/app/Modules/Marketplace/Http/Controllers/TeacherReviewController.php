@@ -126,7 +126,12 @@ class TeacherReviewController extends Controller
     {
         $this->authorizePermission($request, Permissions::MARKETPLACE_TEACHERS_SUSPEND);
 
-        $teacher = $action->handle($this->teacher($uuid), $this->currentUser($request));
+        $teacher = $this->teacher($uuid);
+
+        // A pending or rejected teacher is admitted through `approve`, never through here.
+        abort_unless($teacher->approval_status === TeacherProfile::STATUS_SUSPENDED, 422, 'هذا المدرّس ليس موقوفاً.');
+
+        $teacher = $action->handle($teacher, $this->currentUser($request));
 
         return response()->json([
             'approval_status' => $teacher->approval_status,

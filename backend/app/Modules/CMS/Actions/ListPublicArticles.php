@@ -32,6 +32,8 @@ class ListPublicArticles extends Action
     public function handle(int $page = 1, int $perPage = 12, ?string $category = null, ?string $tag = null): LengthAwarePaginator
     {
         return Article::query()
+            // The card's columns: 200 whole articles is what this read used to load.
+            ->select(['id', 'uuid', 'workspace_id', 'author_id', 'category_id', 'slug', 'title', 'excerpt', 'cover_path', 'is_indexable', 'status', 'published_at', 'created_at', 'updated_at'])
             ->publiclyListed()
             ->with(['category:id,slug,name', 'tags:id,slug,name'])
             ->when($category !== null, fn ($query) => $query->whereHas(

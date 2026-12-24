@@ -125,7 +125,11 @@ class RewardController extends Controller
     {
         $this->authorize('decide', $redemption);
 
-        $decided = $this->decide->handle($redemption, $this->currentUser($request), $outcome);
+        try {
+            $decided = $this->decide->handle($redemption, $this->currentUser($request), $outcome);
+        } catch (DomainException $refusal) {
+            return response()->json(['message' => $refusal->getMessage()], 422);
+        }
 
         /*
          * ⚠️ ALREADY DECIDED IS A 409, NOT A SILENT SUCCESS. The claim is atomic,

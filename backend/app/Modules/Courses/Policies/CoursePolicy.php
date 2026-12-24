@@ -139,6 +139,11 @@ class CoursePolicy extends BasePolicy
             return $workspaceCheck;
         }
 
+        // «hidden» is the platform's own value, so only the platform takes it off.
+        if ($course->visibility === CourseVisibility::Hidden->value && ! $user->is_super_admin) {
+            return Response::deny('أخفت المنصة هذا الكورس. تواصل معنا لإظهاره.');
+        }
+
         return $user->decidesCourseVisibilityIn((int) $course->workspace_id)
             ? Response::allow()
             : Response::deny(self::VISIBILITY_REFUSAL);

@@ -72,6 +72,7 @@ final class CallbackPayloadSanitizer
             $clean[$key] = match (true) {
                 is_array($value) => self::scrub($value, $depth + 1),
                 is_string($value) => self::scrubString($value),
+                (is_int($value) || is_float($value)) && self::looksLikeCardNumber(is_int($value) ? (string) $value : sprintf('%.0F', $value)) => self::REDACTED,
                 is_scalar($value), $value === null => $value,
                 // An object, a resource — not something a JSON body produces, so
                 // not something to store.
@@ -115,6 +116,13 @@ final class CallbackPayloadSanitizer
         if (self::looksLikeCardNumber($value)) {
             return self::REDACTED;
         }
+
+        // And one written inside a sentence.
+        $value = preg_replace_callback(
+            '/(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/',
+            static fn (array $run): string => self::looksLikeCardNumber($run[0]) ? self::REDACTED : $run[0],
+            $value,
+        ) ?? self::REDACTED;
 
         return mb_strlen($value) > self::MAX_STRING
             ? mb_substr($value, 0, self::MAX_STRING).'…'
