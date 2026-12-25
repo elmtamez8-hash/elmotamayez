@@ -6,9 +6,12 @@ namespace App\Modules\Notifications\Listeners;
 
 use App\Models\User;
 use App\Modules\Assessments\Events\AssignmentSubmitted;
+use App\Modules\Assessments\Models\Assignment;
+use App\Modules\Courses\Models\Course;
 use App\Modules\Notifications\Actions\DispatchNotification;
 use App\Modules\Notifications\Data\NotificationRequest;
 use App\Modules\Notifications\Support\NotificationType;
+use App\Shared\Contracts\AssistantScopeDirectory;
 use Illuminate\Contracts\Queue\ShouldQueue;
 
 /**
@@ -22,6 +25,7 @@ class NotifyTeacherAssignmentSubmitted implements ShouldQueue
 {
     public function __construct(
         private readonly DispatchNotification $dispatch,
+        private readonly AssistantScopeDirectory $scope,
     ) {}
 
     public function handle(AssignmentSubmitted $event): void
@@ -33,7 +37,7 @@ class NotifyTeacherAssignmentSubmitted implements ShouldQueue
             return;
         }
 
-        $author = User::query()->find($assignment->created_by);
+        $author = $this->recipient($assignment);
         $student = $submission->student;
 
         if ($author === null || $student === null) {
@@ -51,5 +55,29 @@ class NotifyTeacherAssignmentSubmitted implements ShouldQueue
             actionUrl: '/manage/assignments',
             workspaceId: (int) $submission->workspace_id,
         ));
+    }
+
+    /**
+     * Whoever wrote it, while the course is still theirs to act on; its teacher
+     * after that (spec 043: a transferred course tells its new teacher).
+     */
+    private function recipient(Assignment $assignment): ?User
+    {
+        $author = User::query()->find($assignment->created_by);
+        $course = $assignment->course_id === null
+            ? null
+            : Course::query()->withoutWorkspaceScope()->find($assignment->course_id);
+
+        if ($course === null) {
+            return $author;
+        }
+
+        $workspaceId = (int) $course->workspace_id;
+        $still = $author !== null && ($course->teacherUserId() === (int) $author->getKey()
+            || $this->scope->actsForWholeAcademy($author, $workspaceId)
+            || ($this->scope->isAssistantIn($author, $workspaceId)
+                && $this->scope->mayActOnCourse($author, $workspaceId, (int) $course->getKey())));
+
+        return $still ? $author : $course->teacherUser();
     }
 }

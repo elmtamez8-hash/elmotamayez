@@ -88,7 +88,7 @@ export function AssistantScopeForm({
           while the assistant reaches nothing at all — saying «every course» there
           invited the one save that widens them to the whole workspace. */}
       {selected.length === 0 && confinedToDeletedOnly ? (
-        <Alert tone="warning" title="مقصور على كورسات حُذفت">
+        <Alert tone="warning" title="مقصور على كورسات لم تعد متاحة له">
           لا يصل هذا المساعد الآن إلى أيّ كورس. اختر كورساً أو أكثر لتقصره عليها، أو احفظ بلا
           كورس لترفع التقييد فيعمل على <strong>كلّ</strong> كورساتك.
         </Alert>

@@ -15,6 +15,7 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
 import { CoursesIcon } from "@/components/icons";
 import { CourseJoinLink } from "@/components/courses/CourseJoinLink";
 import { CoursePublicReach } from "@/components/courses/CoursePublicReach";
+import { TransferCourse } from "@/components/courses/TransferCourse";
 import { RowsSkeleton } from "@/components/ui/states/LoadingSkeleton";
 import { ErrorState } from "@/components/ui/states/ErrorState";
 import { EmptyState } from "@/components/ui/states/EmptyState";
@@ -257,6 +258,10 @@ export default function CourseDetailPage({
             ))}
           </div>
         </Card>
+      )}
+
+      {user?.acts_for_whole_academy === true && course.teacher !== undefined && (
+        <TransferCourse courseUuid={course.uuid} teacher={course.teacher} onMoved={load} />
       )}
     </div>
   );

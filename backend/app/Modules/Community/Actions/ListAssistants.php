@@ -33,11 +33,7 @@ class ListAssistants extends Action
     public const RELATIONS = [
         'assistant:id,uuid,first_name,last_name',
         'teacher:id,uuid,first_name,last_name',
-        'scopes.course:id,uuid,workspace_id,title,cover_path,status,created_by,teacher_profile_id',
-        'scopes.course.creator:id,first_name,last_name',
-        // The course's TEACHER (2026-09-30) — see `AssistantCourseResource`.
-        'scopes.course.teacherProfile:id,user_id',
-        'scopes.course.teacherProfile.user:id,first_name,last_name',
+        'scopes.course:id,uuid,workspace_id,title,cover_path,status,teacher_user_id',
     ];
 
     /** @return Collection<int, AssistantAssignment> */
@@ -51,7 +47,7 @@ class ListAssistants extends Action
             ->get();
 
         // «Who teaches it» for every course chip at once — see `AssistantCourseResource`.
-        Course::primeCreatorTeaches($assignments->flatMap->scopes->map->course->filter());
+        Course::primeTeachers($assignments->flatMap->scopes->map->course->filter());
 
         return $assignments;
     }

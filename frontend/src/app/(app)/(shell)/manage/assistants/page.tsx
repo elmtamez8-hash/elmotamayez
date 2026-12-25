@@ -287,13 +287,13 @@ function Rule({ Icon, children }: { Icon: ComponentType<IconProps>; children: Re
   );
 }
 
-/** «وفي نطاقه كورسان حُذفا» — the course is the fronted predicate's subject, so nominative. */
+/** «وفي نطاقه كورسان لم يعودا متاحين له» — the course is the fronted predicate's subject, so nominative. */
 const DELETED_COURSES = {
-  one: "كورس واحد حُذف",
-  two: "كورسان حُذفا",
-  few: "كورسات حُذفت",
-  many: "كورساً حُذف",
-  other: "كورس حُذف",
+  one: "كورس واحد لم يعد متاحاً له",
+  two: "كورسان لم يعودا متاحين له",
+  few: "كورسات لم تعد متاحة له",
+  many: "كورساً لم يعد متاحاً له",
+  other: "كورس لم يعد متاحاً له",
 };
 
 function AssistantCard({
@@ -357,8 +357,8 @@ function AssistantCard({
               : row.courses.length === 0
                 ? `مقصور على ${counted(row.unavailable_courses_count ?? 0, {
                     ...DELETED_COURSES,
-                    zero: "كورسات حُذفت",
-                    two: "كورسين حُذفا",
+                    zero: "كورسات لم تعد متاحة له",
+                    two: "كورسين لم يعودا متاحين له",
                   })}، فلا يصل الآن إلى أيّ كورس`
                 : `مقصور على ${counted(row.courses.length, { ...NOUNS.courses, two: "كورسين" })}`}
           </p>

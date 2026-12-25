@@ -13,7 +13,6 @@ use App\Modules\Learning\Models\Enrollment;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\Marketplace\Models\Subject;
 use App\Modules\Marketplace\Models\TeacherProfile;
-use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Scopes\WorkspaceScope;
 use App\Shared\Support\MinorUnits;
 use App\Shared\Traits\BelongsToWorkspace;
@@ -29,11 +28,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection as BaseCollection;
 use Illuminate\Support\Facades\DB;
 use Laravel\Scout\Searchable;
-use stdClass;
 
 /**
  * @property string $status
@@ -411,6 +410,10 @@ class Course extends BaseModel
      */
     public function teacherUser(): ?User
     {
+        if ($this->isPrimed()) {
+            return $this->primedTeacher[1];
+        }
+
         $id = $this->teacherUserId();
 
         if ($id === null) {
@@ -460,118 +463,93 @@ class Course extends BaseModel
     }
 
     /**
-     * The teacher's profile as the marketplace judges it — {@see teacherUser()}'s
-     * rule: the creator's own profile when the creator teaches here (or no
-     * profile is recorded — the legacy truth), else the course's recorded one.
-     * `publicListingConstraints()`, `ListPublicCourses::throughTeacher()` and
-     * `ShowPublicTeacher::coursesOf()` spell the same arms in SQL.
+     * The profile the marketplace judges the course by: its teacher's own
+     * ({@see teacherUser()}). {@see taughtByClause()} is the same rule in SQL, and
+     * the two must move together.
+     *
+     * Read without the workspace scope: a signed-in reader's context must not
+     * hide a profile, and a queued reindex runs under any workspace.
      */
     public function teacherProfileForListing(): ?TeacherProfile
     {
-        if ($this->creatorTeaches() || $this->teacher_profile_id === null) {
-            return $this->creator?->teacherProfile;
+        if ($this->isPrimed()) {
+            return $this->primedTeacher[1]?->teacherProfile;
         }
 
-        return $this->teacherProfile;
-    }
+        $id = $this->teacherUserId();
 
-    /** @var bool|null memo of {@see creatorTeaches()}, set by {@see primeCreatorTeaches()} */
-    private ?bool $creatorTeachesHere = null;
-
-    /**
-     * Whether `created_by` TEACHES in this course's workspace: a
-     * `tenant-owner`/`teacher` pivot row there and no live assistant
-     * assignment (the wall is at the check, never on the role name). A creator
-     * who left the workspace has no row and does not teach here.
-     */
-    public function creatorTeaches(): bool
-    {
-        if ($this->creatorTeachesHere === null) {
-            self::primeCreatorTeaches([$this]);
-        }
-
-        return (bool) $this->creatorTeachesHere;
+        return $id === null ? null : TeacherProfile::query()
+            ->withoutGlobalScope(WorkspaceScope::class)
+            ->where('user_id', $id)
+            ->first();
     }
 
     /**
-     * Answer {@see creatorTeaches()} for a whole list in two queries — a
-     * Resource runs once per row. The ONE spelling of the PHP side;
-     * {@see creatorTeachesClause()} is its SQL twin.
+     * The stored teacher id the memo was read for, and that teacher (or the
+     * owner answering for a course nobody teaches).
      *
-     * ⚠️ `workspace_members` and `assistant_assignments` are read as TABLES:
-     * this is a predicate over rows, and the models belong to Tenancy and
-     * Community.
+     * @var array{0: int|null, 1: User|null}|null
+     */
+    private ?array $primedTeacher = null;
+
+    /** @phpstan-assert-if-true !null $this->primedTeacher */
+    private function isPrimed(): bool
+    {
+        // A course handed over after the read is asked again, never answered from memory.
+        return $this->primedTeacher !== null && $this->primedTeacher[0] === $this->teacher_user_id;
+    }
+
+    /**
+     * Answer {@see teacherUser()} and {@see teacherProfileForListing()} for a whole
+     * list in at most three queries. A Resource runs once per row.
      *
      * @param  iterable<Course>  $courses
      */
-    public static function primeCreatorTeaches(iterable $courses): void
+    public static function primeTeachers(iterable $courses): void
     {
-        $pending = [];
+        $courses = is_array($courses) ? $courses : iterator_to_array($courses, false);
+        $unplaced = [];
 
         foreach ($courses as $course) {
-            if ($course->created_by === null) {
-                $course->creatorTeachesHere = false;
-
-                continue;
+            if ($course->teacher_user_id === null) {
+                $unplaced[] = (int) $course->workspace_id;
             }
-
-            $pending[] = $course;
         }
 
-        if ($pending === []) {
-            return;
-        }
+        $owners = $unplaced === []
+            ? collect()
+            : DB::table('workspaces')->whereIn('id', array_unique($unplaced))->pluck('owner_user_id', 'id');
+        $idOf = fn (Course $course): int => (int) ($course->teacher_user_id ?? $owners->get($course->workspace_id));
 
-        $users = array_values(array_unique(array_map(fn (Course $c): int => (int) $c->created_by, $pending)));
-        $workspaces = array_values(array_unique(array_map(fn (Course $c): int => (int) $c->workspace_id, $pending)));
+        $ids = array_filter(array_unique(array_map($idOf, $courses)));
+        $people = $ids === [] ? new EloquentCollection : User::query()
+            ->with(['teacherProfile' => fn ($query) => $query->withoutGlobalScope(WorkspaceScope::class)])
+            ->whereIn('id', $ids)
+            ->get()
+            ->keyBy('id');
 
-        $pair = fn (stdClass $row): string => $row->user_id.':'.$row->workspace_id;
-
-        $teaching = DB::table('workspace_members')
-            ->whereIn('user_id', $users)
-            ->whereIn('workspace_id', $workspaces)
-            ->whereIn('role', self::TEACHING_ROLES)
-            ->get(['user_id', 'workspace_id'])
-            ->map($pair)
-            ->flip();
-
-        $assisting = DB::table('assistant_assignments')
-            ->whereIn('assistant_user_id', $users)
-            ->whereIn('workspace_id', $workspaces)
-            ->whereNull('revoked_at')
-            ->get(['assistant_user_id as user_id', 'workspace_id'])
-            ->map($pair)
-            ->flip();
-
-        foreach ($pending as $course) {
-            $key = (int) $course->created_by.':'.(int) $course->workspace_id;
-            $course->creatorTeachesHere = $teaching->has($key) && ! $assisting->has($key);
+        foreach ($courses as $course) {
+            $course->primedTeacher = [$course->teacher_user_id, $people->get($idOf($course))];
         }
     }
 
     /**
-     * {@see creatorTeaches()} in SQL, against the outer `courses` row. Wrap it
-     * in `whereNot()` for «does not teach».
+     * «Taught by this person» in SQL, against the outer `courses` row: the stored
+     * teacher, or the workspace's owner on a course nobody teaches.
      *
      * @param  QueryBuilder|Builder<Course>  $query
+     * @param  int|Expression<'teacher_profiles.user_id'>  $user  an id, or the outer column that holds one
      */
-    public static function creatorTeachesClause(QueryBuilder|Builder $query): void
+    public static function taughtByClause(QueryBuilder|Builder $query, int|Expression $user): void
     {
-        $query
-            ->whereExists(fn (QueryBuilder $member) => $member->selectRaw('1')
-                ->from('workspace_members')
-                ->whereColumn('workspace_members.user_id', 'courses.created_by')
-                ->whereColumn('workspace_members.workspace_id', 'courses.workspace_id')
-                ->whereIn('workspace_members.role', self::TEACHING_ROLES))
-            ->whereNotExists(fn (QueryBuilder $assistant) => $assistant->selectRaw('1')
-                ->from('assistant_assignments')
-                ->whereColumn('assistant_assignments.assistant_user_id', 'courses.created_by')
-                ->whereColumn('assistant_assignments.workspace_id', 'courses.workspace_id')
-                ->whereNull('assistant_assignments.revoked_at'));
+        $query->where('courses.teacher_user_id', $user)
+            ->orWhere(fn (QueryBuilder|Builder $unplaced) => $unplaced
+                ->whereNull('courses.teacher_user_id')
+                ->whereExists(fn (QueryBuilder $owner) => $owner->selectRaw('1')
+                    ->from('workspaces')
+                    ->whereColumn('workspaces.id', 'courses.workspace_id')
+                    ->where('workspaces.owner_user_id', $user)));
     }
-
-    /** The pivot roles that TEACH — `User::decidesCourseVisibilityIn()`'s list. */
-    private const TEACHING_ROLES = [Roles::TENANT_OWNER, Roles::TEACHER];
 
     /**
      * هل لهذا الكورسِ حصّةٌ حيّةٌ واحدةٌ أصلاً؟
@@ -688,23 +666,8 @@ class Course extends BaseModel
             ->whereExists(function (QueryBuilder $sub): void {
                 $sub->selectRaw('1')
                     ->from('teacher_profiles')
-                    /*
-                    | ⛔ THE COURSE'S TEACHER (2026-09-30) — `teacherProfileForListing()`
-                    | in SQL, and the two must move together: the creator's own
-                    | profile when the creator teaches here or no profile is
-                    | recorded, else the recorded one. It read `user_id =
-                    | created_by` alone, so a course an ASSISTANT created was
-                    | judged by the assistant's profile.
-                    */
-                    ->where(fn (QueryBuilder $teacher) => $teacher
-                        ->where(fn (QueryBuilder $own) => $own
-                            ->whereColumn('teacher_profiles.user_id', 'courses.created_by')
-                            ->where(fn (QueryBuilder $why) => $why
-                                ->whereNull('courses.teacher_profile_id')
-                                ->orWhere(fn (QueryBuilder $teaches) => self::creatorTeachesClause($teaches))))
-                        ->orWhere(fn (QueryBuilder $recorded) => $recorded
-                            ->whereColumn('teacher_profiles.id', 'courses.teacher_profile_id')
-                            ->whereNot(fn (QueryBuilder $teaches) => self::creatorTeachesClause($teaches))))
+                    // The course's TEACHER — `teacherProfileForListing()` in SQL.
+                    ->where(fn (QueryBuilder $teacher) => self::taughtByClause($teacher, new Expression('teacher_profiles.user_id')))
                     ->where('teacher_profiles.is_publicly_listed', true)
                     // The constant rather than 'approved': a literal here is
                     // coupling to another module that nobody can grep for, and
@@ -754,9 +717,7 @@ class Course extends BaseModel
 
     /**
      * Loads what `isPubliclyListed()` reads for the whole batch, or an import
-     * pays about five queries per course. `creator.teacherProfile` keeps the
-     * bypass `publicListingBlockers()` asks for: a queued reindex runs under
-     * whatever workspace the worker last handled.
+     * pays about five queries per course.
      *
      * @param  BaseCollection<int, Course>  $models
      * @return BaseCollection<int, Course>
@@ -764,14 +725,10 @@ class Course extends BaseModel
     public function makeSearchableUsing(BaseCollection $models): BaseCollection
     {
         if ($models instanceof EloquentCollection) {
-            $models->load([
-                'workspace',
-                'teacherProfile',
-                'creator.teacherProfile' => fn ($query) => $query->withoutGlobalScope(WorkspaceScope::class),
-            ]);
+            $models->load('workspace');
         }
 
-        self::primeCreatorTeaches($models);
+        self::primeTeachers($models);
 
         return $models;
     }
@@ -801,10 +758,6 @@ class Course extends BaseModel
      * pressed «انشر الكورس» and sees nothing wrong. The reasons are codes, not
      * sentences: the screen owns the words.
      *
-     * Reads `teacherProfile`, `creator.teacherProfile` and `workspace`; a caller
-     * that renders this for a signed-in teacher must load `creator.teacherProfile`
-     * WITHOUT the workspace scope (a tenant model) or an approved teacher reads
-     * as unlisted (`teacherProfile` carries the bypass in its definition).
      *
      * @return list<'draft'|'archived'|'private'|'workspace_not_in_marketplace'|'teacher_not_listed'>
      */

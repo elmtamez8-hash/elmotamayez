@@ -19,7 +19,7 @@ use App\Shared\Scopes\WorkspaceScope;
  * owner's rate while the sessions they schedule settle on their own profile
  * (`SchedulableTeachers::ownProfile()`): two answers to «whose course».
  *
- * ⚠️ `created_by` + `workspace_id` are the protection: only THIS teacher's
+ * ⚠️ `teacher_user_id` + `workspace_id` are the protection: only THIS teacher's
  * courses in the profile's own workspace move, so a colleague's course is never
  * touched, and an owner's own approval moves nothing (their courses already
  * carry their profile). The `resolve()` check is a consistency guard only.
@@ -39,7 +39,7 @@ class RepointCoTeacherCourses
         Course::query()
             ->withoutGlobalScope(WorkspaceScope::class)
             ->where('workspace_id', $workspaceId)
-            ->where('created_by', $userId)
+            ->where('teacher_user_id', $userId)
             ->where(fn ($q) => $q->whereNull('teacher_profile_id')->orWhere('teacher_profile_id', '!=', $profile->getKey()))
             ->update(['teacher_profile_id' => $profile->getKey()]);
     }

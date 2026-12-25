@@ -365,24 +365,24 @@ description: "Task list for 043 — teacher isolation inside one academy (revisi
 
 **Independent Test**: spec US5, plus quickstart scenario 6.
 
-- [ ] T058 [US5] Switch every reader of `creatorTeaches()`, `primeCreatorTeaches()` and `creatorTeachesClause()` to `teacher_user_id` (find them with `grep -rln creatorTeaches backend/app`). The readers include:
+- [x] T058 [US5] Switch every reader of `creatorTeaches()`, `primeCreatorTeaches()` and `creatorTeachesClause()` to `teacher_user_id` (find them with `grep -rln creatorTeaches backend/app`). The readers include:
   - Marketplace;
   - Certificates;
   - Whiteboard `BoardOwnership`;
   - the 4 Notifications listeners.
 
   Add the index the public teacher page needs, then delete the derivation.
-- [ ] T059 [US5] Add the owner-only Action `backend/app/Modules/Courses/Actions/TransferCourse.php`. In one transaction, in this order:
+- [x] T059 [US5] Add the owner-only Action `backend/app/Modules/Courses/Actions/TransferCourse.php`. In one transaction, in this order:
   1. Claim the course with `UPDATE … WHERE teacher_user_id <=> ?`. If no row changes, answer 409.
   2. Bump `schedule_version`.
   3. Refuse with 422 `course_has_live_work` while there are sessions with `ends_at > now` (not cancelled or completed) or pending private/reschedule requests.
   4. Realign `teacher_profile_id`.
-  5. Delete other teachers' assistants' scope rows.
+  5. Keep other teachers' assistants' scope rows: the directory intersects them with their teacher's courses, and deleting an assistant's last row would open every course of that teacher.
   6. Call `forgetWorkspace`.
   7. Emit `CourseTeacherChanged`.
 
   Add the route `POST /manage/courses/{course}/transfer`.
-- [ ] T060 [P] [US5] Create `backend/tests/Feature/Courses/TransferCourseTest.php`:
+- [x] T060 [P] [US5] Create `backend/tests/Feature/Courses/TransferCourseTest.php`:
   - refused for a future session;
   - refused for a lesson in progress;
   - refused for a pending request;
@@ -393,13 +393,13 @@ description: "Task list for 043 — teacher isolation inside one academy (revisi
   - of two concurrent transfers, one wins and the other gets 409.
 
   This is mutation proof 6.
-- [ ] T061 [US5] Make `NotifyTeacherAssignmentSubmitted.php:17,44` filter the author through `mayActOnCourse` when sending. After a transfer, the old teacher receives nothing.
-- [ ] T062 [US5] Create `2027_01_05_000100_rebackfill_conversation_teachers.php`. It re-runs the conversation backfill with collision handling (research R6):
+- [x] T061 [US5] Make `NotifyTeacherAssignmentSubmitted.php:17,44` filter the author through `mayActOnCourse` when sending. After a transfer, the old teacher receives nothing.
+- [x] T062 [US5] Create `2027_01_05_000100_rebackfill_conversation_teachers.php`. It re-runs the conversation backfill with collision handling (research R6):
   - (S, T) is taken → move the row to the owner;
   - (S, owner) is taken too → merge its messages into the existing thread and hide the row.
 
   Add fixture cases to T052.
-- [ ] T063 [US5] Frontend: an owner-only «نقل الكورس» dialog on the course page. It lists the blocking sessions and requests from the 422.
+- [x] T063 [US5] Frontend: an owner-only «نقل الكورس» dialog on the course page. It lists the blocking sessions and requests from the 422.
 
 ---
 

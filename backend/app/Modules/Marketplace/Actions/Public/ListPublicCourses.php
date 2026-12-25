@@ -6,6 +6,7 @@ namespace App\Modules\Marketplace\Actions\Public;
 
 use App\Modules\Courses\Models\Course;
 use App\Modules\Marketplace\DTOs\CourseFilterDTO;
+use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Shared\Actions\Action;
 use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -28,11 +29,6 @@ class ListPublicCourses extends Action
             // Spec 040 — the card's «حصة تجريبية» badge, in the same SELECT.
             ->withTrialFlag()
             ->with([
-                'creator:id,first_name,last_name',
-                // Unscoped: a SIGNED-IN reader's context would hide a profile kept in
-                // another workspace — a 200 with no teacher on the card.
-                'creator.teacherProfile' => fn ($query) => $query->withoutWorkspaceScope(),
-                'teacherProfile.user:id,first_name,last_name',
                 'subject',
             ])
             ->withCount([
@@ -52,7 +48,7 @@ class ListPublicCourses extends Action
         $page = $query->paginate(perPage: $filters->perPage, page: $filters->page);
 
         // One answer for the page, not a query per card.
-        Course::primeCreatorTeaches($page->items());
+        Course::primeTeachers($page->items());
 
         return $page;
     }
@@ -99,25 +95,22 @@ class ListPublicCourses extends Action
 
     /**
      * Through the course's TEACHER — `Course::teacherProfileForListing()` in
-     * SQL: the creator's profile when the creator teaches here (or no profile is
-     * recorded), else the recorded one. It read `creator.teacherProfile` alone,
-     * so a course an ASSISTANT created was filed under the assistant's subjects
-     * and missing from its teacher's.
+     * SQL. The profiles are read without the workspace scope, so a signed-in
+     * reader's own workspace never narrows the marketplace.
      *
      * @param  Builder<Course>  $query
      * @return Builder<Course>
      */
     private static function throughTeacher(Builder $query, string $path, Closure $constraint): Builder
     {
+        $profiles = TeacherProfile::query()->withoutWorkspaceScope()->select('user_id');
+        $path === '' ? $constraint($profiles) : $profiles->whereHas(ltrim($path, '.'), $constraint);
+
         return $query->where(fn (Builder $teacher) => $teacher
-            ->where(fn (Builder $own) => $own
-                ->whereHas('creator.teacherProfile'.$path, $constraint)
-                ->where(fn (Builder $why) => $why
-                    ->whereNull('teacher_profile_id')
-                    ->orWhere(fn (Builder $teaches) => Course::creatorTeachesClause($teaches))))
-            ->orWhere(fn (Builder $recorded) => $recorded
-                ->whereHas('teacherProfile'.$path, $constraint)
-                ->whereNot(fn (Builder $teaches) => Course::creatorTeachesClause($teaches))));
+            ->whereIn('courses.teacher_user_id', $profiles)
+            ->orWhere(fn (Builder $unplaced) => $unplaced
+                ->whereNull('courses.teacher_user_id')
+                ->whereHas('workspace', fn (Builder $workspace) => $workspace->whereIn('owner_user_id', $profiles))));
     }
 
     /** @param Builder<Course> $query */

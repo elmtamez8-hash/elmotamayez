@@ -13,6 +13,7 @@ use App\Modules\Tenancy\Support\Roles;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
 /*
@@ -143,4 +144,36 @@ it('gives old threads their teacher once, and refuses a second thread with the s
         ->and((int) $teachers[$many])->toBe((int) $this->owner->getKey());
 
     expect(fn () => $old($this->shared))->toThrow(UniqueConstraintViolationException::class);
+});
+
+it('places a thread the old release wrote, joining the owner\'s when every place is taken', function (): void {
+    $onlyA = User::factory()->create();
+    $this->createEnrollment($this->workspace, $this->courseA, $onlyA);
+    $thread = fn (?int $teacher): int => (int) DB::table('conversations')->insertGetId([
+        'uuid' => (string) Str::uuid(), 'workspace_id' => $this->workspace->getKey(), 'kind' => 'private',
+        'student_user_id' => $onlyA->getKey(), 'teacher_user_id' => $teacher, 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $say = function (int $conversation) use ($onlyA): int {
+        $id = (int) DB::table('messages')->insertGetId([
+            'uuid' => (string) Str::uuid(), 'workspace_id' => $this->workspace->getKey(),
+            'conversation_id' => $conversation, 'sender_user_id' => $onlyA->getKey(), 'body' => 'x', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('conversations')->where('id', $conversation)->update(['last_message_id' => $id]);
+
+        return $id;
+    };
+
+    $thread((int) $this->a->getKey());
+    $late = $thread(null);
+    $say($late);
+    app(BackfillConversationTeachers::class)();
+    expect((int) DB::table('conversations')->where('id', $late)->value('teacher_user_id'))->toBe((int) $this->owner->getKey());
+
+    $later = $thread(null);
+    $last = $say($later);
+    app(BackfillConversationTeachers::class)();
+    expect((int) DB::table('messages')->where('id', $last)->value('conversation_id'))->toBe($late)
+        ->and((int) DB::table('conversations')->where('id', $late)->value('last_message_id'))->toBe($last)
+        ->and(DB::table('conversations')->where('id', $later)->value('last_message_id'))->toBeNull()
+        ->and(app(BackfillConversationTeachers::class)())->toBe(0);
 });
