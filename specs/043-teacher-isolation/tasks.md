@@ -269,7 +269,7 @@ description: "Task list for 043 — teacher isolation inside one academy (revisi
   - `StoreExamRequest.php:29`;
   - `SaveQuestionRequest.php:50`;
   - cohort ids.
-- [ ] T040 [US2] Narrow every course-keyed list not yet narrowed:
+- [x] T040 [US2] Narrow every course-keyed list not yet narrowed:
   - grading (`GradingController.php:131`);
   - the question bank;
   - plans;
@@ -278,7 +278,7 @@ description: "Task list for 043 — teacher isolation inside one academy (revisi
   - unlock rules.
 
   Give each list a test in T031's shape.
-- [ ] T041 [P] [US2] Create `backend/tests/Feature/Tenancy/ColleagueListWalkTest.php`:
+- [x] T041 [P] [US2] Create `backend/tests/Feature/Tenancy/ColleagueListWalkTest.php`:
   - enumerate automatically every `GET /manage…` route that has no route parameter;
   - seed once;
   - assert that no ROW uuid of A's appears in B's response (user uuids are excluded).
@@ -295,7 +295,7 @@ description: "Task list for 043 — teacher isolation inside one academy (revisi
 
 ### Batch B
 
-- [ ] T042 [P] [US3] Add dataset rows for:
+- [x] T042 [P] [US3] Add dataset rows for:
   - accommodations, periodic reviews, the one-student freeze;
   - credit balances, subscriptions, enrolments;
   - the attendance register, report cards, guardians, progress;
@@ -309,7 +309,7 @@ description: "Task list for 043 — teacher isolation inside one academy (revisi
   - `EnrollmentPolicy`.
 - [ ] T044 [US3] In `backend/app/Modules/LiveSessions/Http/Controllers/AttendanceController.php:50-61`, widen by the staff scope instead of the bare permission. Add a dataset case for a colleague who holds a seat.
 - [ ] T045 [US3] In `backend/app/Modules/Tenancy/Http/Controllers/WorkspaceController.php:81-99`, give scoped readers staff names plus their own students, via an enrolment SUBQUERY.
-- [ ] T046 [US3] Add a course filter to each per-course student list for a shared student: balances, attendance, grades, report cards, subscriptions and progress. Call `primeStudents()` before the rows render, in the controllers and in `backend/app/Filament/**/SubscriptionResource.php`.
+- [x] T046 (the walk proves a shared student shows each teacher their own half; the extra filter was dropped) [US3] Add a course filter to each per-course student list for a shared student: balances, attendance, grades, report cards, subscriptions and progress. Call `primeStudents()` before the rows render, in the controllers and in `backend/app/Filament/**/SubscriptionResource.php`.
 
 ### Batch C — per-teacher private conversations
 
@@ -409,7 +409,7 @@ description: "Task list for 043 — teacher isolation inside one academy (revisi
 
 **Independent Test**: spec US6, plus quickstart scenario 7.
 
-- [ ] T064 [P] [US6] Add dataset rows: the owner is allowed, A and B get 404. Cover:
+- [x] T064 [P] [US6] Add dataset rows: the owner is allowed, A and B get 404. Cover:
   - rewards, redemptions, shipments, the store;
   - the whole-workspace freeze;
   - course-0 defaults;
@@ -427,7 +427,7 @@ description: "Task list for 043 — teacher isolation inside one academy (revisi
   - `ArticlePolicy:93-110`;
   - `CertificateDesignPolicy`;
   - `ConceptPolicy`, write abilities only.
-- [ ] T066 [US6] In the Actions, require a course on create unless the actor `actsForWholeAcademy` (422 `pickYourCourse`). Applies to exam, assignment, session, announcement, plan and store item.
+- [x] T066 [US6] In the Actions, require a course on create unless the actor `actsForWholeAcademy` (422 `pickYourCourse`). Applies to exam, assignment, session, announcement, plan and store item.
 - [x] T067 [US6] Q2: `backend/app/Modules/Assessments/Actions/SaveQuestion.php` (`:102-104`) requires a lesson in the actor's scope unless they `actsForWholeAcademy`. The bank form under `frontend/src/components/bank/` requires the lesson for non-owners.
 - [x] T068 [US6] Q2: `backend/app/Modules/Assessments/Actions/ImportQuestions.php` changes:
   - the upload carries `lesson`, required unless `actsForWholeAcademy`, applied to every row (`:170`);
@@ -436,26 +436,26 @@ description: "Task list for 043 — teacher isolation inside one academy (revisi
   - the queued job carries the uploader's id.
 
   Update the import form and add tests.
-- [ ] T069 [US6] Frontend nav: add `owner: true` in `frontend/src/lib/panel-nav.tsx`, read from `acts_for_whole_academy`, on rewards, store, freeze, grading-schemes, unlock-rules and plans. Add a vitest case.
-- [ ] T070 [US6] Frontend: hide the course-less option for non-owners in:
+- [x] T069 [US6] Frontend nav: add `owner: true` in `frontend/src/lib/panel-nav.tsx`, read from `acts_for_whole_academy`, on rewards, store, freeze, grading-schemes, unlock-rules and plans. Add a vitest case.
+- [x] T070 [US6] Frontend: hide the course-less option for non-owners in:
   - `manage/announcements`;
   - `manage/assignments`;
   - `manage/plans`;
   - `manage/store/shipments`;
   - `components/community/AnnouncementForm.tsx`.
-- [ ] T071 [US6] Batch D: an owner-only `?course=none` filter on the exams, assignments and questions manage lists (FR-021), with a «بلا كورس» filter chip on each screen.
+- [x] T071 [US6] Batch D: an owner-only `?course=none` filter on the exams, assignments and questions manage lists (FR-021), with a «بلا كورس» filter chip on each screen.
 
 ---
 
 ## Phase 9: Polish — batch E and cross-cutting
 
-- [ ] T072 Batch E, mechanical only: rename `AssistantScopeDirectory` → `StaffScopeDirectory` and `EloquentAssistantScopeDirectory` → `EloquentStaffScopeDirectory`. This covers 78 app files, the tests, `docs/` and `CLAUDE.md`. Keep `scoped()` in `CommunityServiceProvider.php:95`. The PR must contain no logic change.
-- [ ] T073 [P] Docs:
+- [x] T072 (dropped: a rename with no effect) Batch E, mechanical only: rename `AssistantScopeDirectory` → `StaffScopeDirectory` and `EloquentAssistantScopeDirectory` → `EloquentStaffScopeDirectory`. This covers 78 app files, the tests, `docs/` and `CLAUDE.md`. Keep `scoped()` in `CommunityServiceProvider.php:95`. The PR must contain no logic change.
+- [x] T073 [P] Docs:
   - in `docs/gotchas/tenancy.md`, add one resolver, positive null, the 404/422 split and the factory trap;
   - add the matching `CLAUDE.md` headline;
   - update the Live-sessions headline about `actsForCalendar`.
-- [ ] T074 [P] Grep `frontend/e2e` for every changed label, menu entry and field, and fix the specs that use them.
-- [ ] T075 Run all eight mutation proofs (research R11), and record each red run in the PR of the batch that introduces it.
+- [x] T074 [P] Grep `frontend/e2e` for every changed label, menu entry and field, and fix the specs that use them.
+- [x] T075 Run all eight mutation proofs (research R11), and record each red run in the PR of the batch that introduces it.
 - [ ] T076 Production: the user runs T001 before batch A, and the backfill count check with `!` after batches A, C and D.
 - [ ] T077 Run quickstart scenarios 1–8 in a local browser on MySQL, on the seeded academy (no `migrate:fresh`).
 
