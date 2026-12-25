@@ -20,6 +20,7 @@ class InviteMemberRequest extends FormRequest
         return [
             'email' => ['required', 'email'],
             'role' => ['required', 'in:tenant-owner,teacher,assistant-teacher,student'],
+            'teacher' => ['nullable', 'uuid'],
         ];
     }
 }

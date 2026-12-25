@@ -349,10 +349,10 @@ description: "Task list for 043 — teacher isolation inside one academy (revisi
 
 **Independent Test**: spec US4, plus quickstart scenario 5.
 
-- [ ] T054 [US4] In `backend/app/Modules/Tenancy/Actions/InviteMember.php` and its request, inviting `assistant-teacher` requires `teacher` (a user uuid of someone who teaches here). It is stored on acceptance.
-- [ ] T055 [US4] Add `backend/app/Modules/Community/Actions/MoveAssistantToTeacher.php` and `PUT /manage/assistants/{assignment}/teacher`, owner only (404 to everyone else). The action sets the teacher, deletes the scope rows and calls `forgetWorkspace`. The assistants list returns `teacher` (null = paused).
-- [ ] T056 [P] [US4] Add dataset rows on non-financial abilities, plus a move test: an assistant of A is refused on B's row; after the move and `app()->forgetScopedInstances()`, they are allowed on B's row and refused on A's.
-- [ ] T057 [US4] Frontend, in `frontend/src/app/(app)/(shell)/manage/assistants/`:
+- [x] T054 [US4] In `backend/app/Modules/Tenancy/Actions/InviteMember.php` and its request, inviting `assistant-teacher` requires `teacher` (a user uuid of someone who teaches here). It is stored on acceptance.
+- [x] T055 [US4] Add `backend/app/Modules/Community/Actions/MoveAssistantToTeacher.php` and `PUT /manage/assistants/{assignment}/teacher`, owner only (404 to everyone else). The action sets the teacher, deletes the scope rows and calls `forgetWorkspace`. The assistants list returns `teacher` (null = paused).
+- [x] T056 [P] [US4] Add dataset rows on non-financial abilities, plus a move test: an assistant of A is refused on B's row; after the move and `app()->forgetScopedInstances()`, they are allowed on B's row and refused on A's.
+- [x] T057 [US4] Frontend, in `frontend/src/app/(app)/(shell)/manage/assistants/`:
   - a teacher picker on the invite;
   - a «نقل لمدرس آخر» action;
   - a «بلا مدرس» badge (FR-016أ).

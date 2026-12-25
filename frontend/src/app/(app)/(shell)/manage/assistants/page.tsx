@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmButton } from "@/components/ui/ConfirmButton";
+import { SelectField } from "@/components/ui/Field";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { EmptyState } from "@/components/ui/states/EmptyState";
@@ -32,6 +33,7 @@ import {
   scopeSummary,
   type AssistantAssignment,
   type AssistantCourse,
+  type Teacher,
 } from "@/lib/assistants";
 import { userMessage } from "@/lib/errors";
 import { useAuth } from "@/lib/auth-context";
@@ -61,6 +63,7 @@ export default function AssistantsPage() {
   const [rows, setRows] = useState<AssistantAssignment[]>([]);
   const [courses, setCourses] = useState<AssistantCourse[]>([]);
   const [teachers, setTeachers] = useState(1);
+  const [choices, setChoices] = useState<Teacher[]>([]);
   const { user } = useAuth();
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [busy, setBusy] = useState<string | null>(null);
@@ -79,6 +82,7 @@ export default function AssistantsPage() {
         setRows(team.data ?? []);
         setCourses(courseList.data ?? []);
         setTeachers(courseList.meta?.teachers_count ?? team.meta?.teachers_count ?? 1);
+        setChoices(team.meta?.teachers ?? []);
         setState("ready");
       })
       .catch(() => setState("error"));
@@ -95,6 +99,17 @@ export default function AssistantsPage() {
       .then(load)
       // Never a raw error: 422 lands under its field, everything else becomes a
       // sentence.
+      .catch((error: unknown) => setProblem(userMessage(error)))
+      .finally(() => setBusy(null));
+  };
+
+  const move = (uuid: string, teacher: string) => {
+    setBusy(uuid);
+    setProblem(null);
+
+    assistants
+      .move(uuid, teacher)
+      .then(load)
       .catch((error: unknown) => setProblem(userMessage(error)))
       .finally(() => setBusy(null));
   };
@@ -180,8 +195,17 @@ export default function AssistantsPage() {
                     style={{ animationDelay: `${Math.min(index, 6) * 45}ms` }}
                   >
                     <AssistantCard
+                      // The scope form keeps its ticks; another teacher's must start clean.
+                      key={row.teacher?.uuid ?? "none"}
                       row={row}
-                      courses={courses}
+                      courses={courses.filter(
+                        (course) =>
+                          course.teacher_uuid === undefined ||
+                          row.teacher == null ||
+                          course.teacher_uuid === row.teacher.uuid,
+                      )}
+                      teachers={academy ? choices : []}
+                      onMove={(teacher) => move(row.uuid, teacher)}
                       showTeacher={academy}
                       busy={busy === row.uuid}
                       open={open.has(row.uuid)}
@@ -281,8 +305,13 @@ function AssistantCard({
   onToggle,
   onSave,
   onRevoke,
+  teachers,
+  onMove,
 }: {
   row: AssistantAssignment;
+  /** Empty where one teacher teaches: there is nobody to move them to. */
+  teachers: Teacher[];
+  onMove: (teacher: string) => void;
   courses: AssistantCourse[];
   showTeacher: boolean;
   busy: boolean;
@@ -293,6 +322,8 @@ function AssistantCard({
 }) {
   const name = row.assistant?.name ?? "—";
   const regionId = `scope-editor-${row.uuid}`;
+  const [target, setTarget] = useState("");
+  const paused = row.teacher === null;
 
   return (
     <Card interactive>
@@ -302,14 +333,26 @@ function AssistantCard({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h4 className="font-bold text-ink">{name}</h4>
             <Badge tone="success">في الفريق</Badge>
+            {paused && <Badge tone="warning">بلا مدرس</Badge>}
           </div>
+
+          {row.teacher != null && teachers.length > 0 && (
+            <p className="mt-1 text-sm text-ink-muted">يعمل مع {row.teacher.name}</p>
+          )}
+          {paused && (
+            <p className="mt-1 text-sm text-ink-muted">
+              لا يصل الآن إلى أيّ كورس أو طالب. اختر له مدرساً ليبدأ العمل.
+            </p>
+          )}
 
           <p className="mt-1.5 flex items-center gap-1.5 text-sm text-ink-muted">
             <BookIcon className="h-4 w-4 shrink-0 text-primary-ink" />
             {/* ⚠️ `is_confined`, never `courses.length`: an empty list is EVERY
                 course, and reading it as none is the misreading the form's own
                 notice exists to prevent. */}
-            {!row.is_confined
+            {paused
+              ? "لا كورسات حالياً"
+              : !row.is_confined
               ? scopeSummary(row)
               : row.courses.length === 0
                 ? `مقصور على ${counted(row.unavailable_courses_count ?? 0, {
@@ -369,6 +412,27 @@ function AssistantCard({
           إنهاء المهمة
         </ConfirmButton>
       </div>
+
+      {teachers.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-end gap-3">
+          <div className="min-w-52">
+            <SelectField
+              id={`move-${row.uuid}`}
+              label={paused ? "المدرس الذي سيعمل معه" : "نقل لمدرس آخر"}
+              value={target}
+              onChange={setTarget}
+              placeholder="اختر المدرس"
+              hint={row.is_confined ? "النقل يلغي الكورسات المختارة له الآن." : undefined}
+              options={teachers
+                .filter((teacher) => teacher.uuid !== row.teacher?.uuid)
+                .map((teacher) => ({ value: teacher.uuid, label: teacher.name }))}
+            />
+          </div>
+          <Button size="sm" variant="secondary" disabled={busy || target === ""} onClick={() => onMove(target)}>
+            {paused ? "اربطه بالمدرس" : "انقله"}
+          </Button>
+        </div>
+      )}
 
       {/* Hidden, not unmounted: the region `aria-controls` names always exists,
           and ticks made before a fold are still there when it opens again. The

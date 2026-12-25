@@ -58,6 +58,7 @@ class CreateAssistantAssignment
             (int) $event->workspace->getKey(),
             (int) $event->user->getKey(),
             $event->workspace->owner_user_id === null ? null : (int) $event->workspace->owner_user_id,
+            $event->teacherId,
         );
     }
 }

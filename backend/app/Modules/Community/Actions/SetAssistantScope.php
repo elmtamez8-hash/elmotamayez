@@ -59,6 +59,8 @@ class SetAssistantScope extends Action
                 ->withoutWorkspaceScope()
                 ->where('workspace_id', $workspaceId)
                 ->whereIn('uuid', $data->courseUuids)
+                // A colleague's course would confine the assistant to nothing.
+                ->when($assignment->teacher_user_id !== null, fn ($query) => $query->where('teacher_user_id', $assignment->teacher_user_id))
                 ->pluck('id')
                 ->all();
 

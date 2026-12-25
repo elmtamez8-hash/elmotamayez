@@ -59,6 +59,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
     Route::middleware('throttle:authoring')->group(function (): void {
         Route::put('/manage/assistants/{assignment}/scope', [ManageAssistantController::class, 'scope']);
+        Route::put('/manage/assistants/{assignment}/teacher', [ManageAssistantController::class, 'teacher']);
         Route::delete('/manage/assistants/{assignment}', [ManageAssistantController::class, 'destroy']);
     });
 

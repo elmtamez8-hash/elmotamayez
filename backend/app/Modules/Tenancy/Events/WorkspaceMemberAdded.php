@@ -17,5 +17,7 @@ class WorkspaceMemberAdded
         public readonly Workspace $workspace,
         public readonly User $user,
         public readonly string $role,
+        /** The teacher an invited assistant was invited for; null lets the academy's only one be found. */
+        public readonly ?int $teacherId = null,
     ) {}
 }

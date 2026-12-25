@@ -32,6 +32,7 @@ class ListAssistants extends Action
      */
     public const RELATIONS = [
         'assistant:id,uuid,first_name,last_name',
+        'teacher:id,uuid,first_name,last_name',
         'scopes.course:id,uuid,workspace_id,title,cover_path,status,created_by,teacher_profile_id',
         'scopes.course.creator:id,first_name,last_name',
         // The course's TEACHER (2026-09-30) — see `AssistantCourseResource`.
