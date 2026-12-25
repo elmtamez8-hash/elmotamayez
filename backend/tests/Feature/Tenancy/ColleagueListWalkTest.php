@@ -23,8 +23,10 @@ use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\FreezePeriod;
 use App\Modules\LiveSessions\Models\PrivateSessionRequest;
 use App\Modules\Marketplace\Models\TeacherProfile;
+use App\Modules\Payments\Models\CreditBalance;
 use App\Modules\Payments\Models\Order;
 use App\Modules\Payments\Models\Plan;
+use App\Modules\Payments\Models\StudentCreditAccount;
 use App\Modules\Store\Models\StoreItem;
 use App\Modules\Store\Models\StoreOrder;
 use App\Modules\Whiteboard\Models\Board;
@@ -172,4 +174,52 @@ it('finds the owner the exams and homework set for no course, and a teacher none
             expect($rows)->toBe($count === 1 ? [(string) $loose[$index]->uuid] : []);
         }
     }
+});
+
+it('shows each teacher of a shared student their own half only', function (): void {
+    [$workspace, $owner] = $this->createWorkspaceWithOwner();
+    $this->setCurrentWorkspace($workspace, $owner);
+    [$a, $courseA] = $this->addTeacher($workspace, ['status' => 'published', 'title' => 'ALPHA-COURSE']);
+    [$b, $courseB] = $this->addTeacher($workspace, ['status' => 'published', 'title' => 'BETA-COURSE']);
+    $shared = User::factory()->create();
+    $account = StudentCreditAccount::factory()->create(['user_id' => $shared->getKey()]);
+
+    foreach ([[$a, $courseA], [$b, $courseB]] as [$teacher, $course]) {
+        app(EnrollStudent::class)->handle($course, $shared, 'manual');
+        $of = ['workspace_id' => $workspace->getKey(), 'course_id' => $course->getKey()];
+        CreditBalance::factory()->create([
+            ...$of, 'student_credit_account_id' => $account->getKey(), 'student_user_id' => $shared->getKey(), 'remaining_credits' => 3,
+        ]);
+        $assignment = Assignment::factory()->create([...$of, 'status' => 'published', 'published_at' => now(), 'title' => $course->title.' homework']);
+        Submission::factory()->create(['workspace_id' => $workspace->getKey(), 'assignment_id' => $assignment->getKey(), 'student_user_id' => $shared->getKey(), 'state' => 'submitted', 'submitted_at' => now()]);
+    }
+
+    $this->withoutMiddleware(ThrottleRequests::class);
+    $uris = parameterlessLists();
+
+    foreach (Route::getRoutes()->getRoutes() as $route) {
+        if (in_array('GET', $route->methods(), true) && preg_match('#^api/v1/[^{]*\{(student|user|member|studentUuid)\}[^{]*$#', $route->uri())) {
+            $uris[] = '/'.preg_replace('/\{\w+\}/', (string) $shared->uuid, $route->uri());
+        }
+    }
+
+    $seen = ['ALPHA' => [], 'BETA' => []];
+
+    foreach ([[$a, 'BETA', $courseB], [$b, 'ALPHA', $courseA]] as [$reader, $foreign, $course]) {
+        app()->forgetScopedInstances();
+        Sanctum::actingAs($reader);
+        $this->setCurrentWorkspace($workspace, $reader);
+
+        foreach ($uris as $uri) {
+            $reply = $this->getJson($uri);
+            expect($reply->getStatusCode())->toBeLessThan(429, $uri);
+
+            if ($reply->isSuccessful() && ! $reply->baseResponse instanceof StreamedResponse
+                && (str_contains((string) $reply->getContent(), $foreign.'-COURSE') || str_contains((string) $reply->getContent(), (string) $course->uuid))) {
+                $seen[$foreign][] = $uri;
+            }
+        }
+    }
+
+    expect($seen)->toBe(['ALPHA' => [], 'BETA' => []]);
 });
