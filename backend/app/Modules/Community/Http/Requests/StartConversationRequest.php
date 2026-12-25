@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Community\Http\Requests;
 
+use App\Modules\Community\Data\ThreadTarget;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StartConversationRequest extends FormRequest
@@ -28,6 +29,7 @@ class StartConversationRequest extends FormRequest
             | two was wrong.
             */
             'workspace' => ['required', 'string', 'uuid'],
+            ...ThreadTarget::rules(),
             'student' => ['nullable', 'string', 'uuid'],
             /*
             | ⛔ REQUIRED (2026-09-28): a conversation is born with its first

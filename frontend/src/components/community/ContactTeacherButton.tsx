@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { MessagesIcon } from "@/components/icons";
 import { Button } from "@/components/ui/Button";
@@ -12,6 +12,7 @@ import {
   conversations,
   type ContactOption,
   type ContactOptions,
+  type ThreadTarget,
 } from "@/lib/conversations";
 import { userMessage } from "@/lib/errors";
 
@@ -38,12 +39,21 @@ import { userMessage } from "@/lib/errors";
 export function ContactTeacherButton({
   workspaceUuid,
   contactName,
+  course,
+  teacherProfile,
 }: {
   workspaceUuid: string;
   /** The course's teacher with the academy in brackets — built on the server. */
   contactName: string;
+  /** The page this stands on: the server reads the thread's teacher from it. */
+  course?: string;
+  teacherProfile?: string;
 }) {
   const { user, loading } = useAuth();
+  const target = useMemo<ThreadTarget>(
+    () => ({ ...(course ? { course } : {}), ...(teacherProfile ? { teacher_profile: teacherProfile } : {}) }),
+    [course, teacherProfile],
+  );
   const pathname = usePathname();
 
   const [state, setState] = useState<"idle" | "loading" | "ready" | "error">("idle");
@@ -60,7 +70,7 @@ export function ContactTeacherButton({
     setState("loading");
 
     conversations
-      .contactOptions(workspaceUuid)
+      .contactOptions(workspaceUuid, target)
       .then((response) => {
         if (cancelled) return;
         setData(response.data ?? null);
@@ -75,7 +85,7 @@ export function ContactTeacherButton({
     return () => {
       cancelled = true;
     };
-  }, [asks, workspaceUuid]);
+  }, [asks, workspaceUuid, target]);
 
   // Nothing is drawn while the session is being restored: a guest's link that
   // turns into a student's button a moment later is a flicker nobody needs.
@@ -112,7 +122,7 @@ export function ContactTeacherButton({
   }
 
   if (options.length === 1) {
-    return <ContactAction option={options[0]} workspaceUuid={workspaceUuid} contactName={contactName} />;
+    return <ContactAction option={options[0]} target={target} workspaceUuid={workspaceUuid} contactName={contactName} />;
   }
 
   const picked = options.find((option) => option.student_uuid === chosen) ?? null;
@@ -131,7 +141,7 @@ export function ContactTeacherButton({
         }))}
       />
       {picked !== null && (
-        <ContactAction option={picked} workspaceUuid={workspaceUuid} contactName={contactName} />
+        <ContactAction option={picked} target={target} workspaceUuid={workspaceUuid} contactName={contactName} />
       )}
     </div>
   );
@@ -139,14 +149,16 @@ export function ContactTeacherButton({
 
 function ContactAction({
   option,
+  target: from,
   workspaceUuid,
   contactName,
 }: {
   option: ContactOption;
+  target: ThreadTarget;
   workspaceUuid: string;
   contactName: string;
 }) {
-  const target = contactTarget(option, workspaceUuid);
+  const target = contactTarget(option, workspaceUuid, from);
 
   if ("reason" in target) {
     return <p className="text-sm text-ink-muted">{target.reason}</p>;

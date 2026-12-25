@@ -385,6 +385,8 @@ export type CourseDetail = {
  * brackets, built on the server (`TeacherContactName`).
  */
 export type TeacherContact = {
+  /** The page the thread is opened from: the server takes its teacher from it. */
+  course?: string;
   workspace_uuid: string;
   name: string;
 };

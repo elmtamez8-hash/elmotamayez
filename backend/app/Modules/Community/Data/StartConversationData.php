@@ -24,6 +24,7 @@ final class StartConversationData extends DataTransferObject
         | it and never empty, so the request that opens one carries the words.
         */
         public readonly string $body = '',
+        public readonly ThreadTarget $target = new ThreadTarget,
     ) {}
 
     /** @param  array<string, mixed>  $data */
@@ -35,6 +36,7 @@ final class StartConversationData extends DataTransferObject
             workspaceUuid: (string) ($data['workspace'] ?? ''),
             studentUuid: is_string($student) && $student !== '' ? $student : null,
             body: trim((string) ($data['body'] ?? '')),
+            target: ThreadTarget::fromArray($data),
         );
     }
 }

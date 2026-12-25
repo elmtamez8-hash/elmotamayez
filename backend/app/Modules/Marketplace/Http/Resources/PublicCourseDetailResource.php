@@ -146,7 +146,7 @@ class PublicCourseDetailResource extends JsonResource
         ];
     }
 
-    /** @return array{workspace_uuid: string, name: string}|null */
+    /** @return array{workspace_uuid: string, course: string, name: string}|null */
     private function contactShape(): ?array
     {
         $workspace = $this->relationLoaded('workspace') ? $this->workspace : null;
@@ -157,6 +157,8 @@ class PublicCourseDetailResource extends JsonResource
 
         return [
             'workspace_uuid' => (string) $workspace->uuid,
+            // Which teacher's thread this page opens.
+            'course' => (string) $this->uuid,
             'name' => TeacherContactName::of(
                 $this->teacherUser()?->name,
                 $workspace->name,

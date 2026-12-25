@@ -10,6 +10,7 @@ use App\Modules\Community\Actions\ReadContactOptions;
 use App\Modules\Community\Actions\ReadRecipientName;
 use App\Modules\Community\Actions\StartConversation;
 use App\Modules\Community\Data\StartConversationData;
+use App\Modules\Community\Data\ThreadTarget;
 use App\Modules\Community\Enums\ConversationKind;
 use App\Modules\Community\Http\Requests\StartConversationRequest;
 use App\Modules\Community\Http\Resources\ConversationResource;
@@ -68,10 +69,11 @@ class ConversationController extends Controller
         $validated = $request->validate([
             'workspace' => ['required', 'string', 'uuid'],
             'student' => ['nullable', 'string', 'uuid'],
+            ...ThreadTarget::rules(),
         ]);
 
         return response()->json(['data' => [
-            'name' => $action->handle($this->currentUser($request), (string) $validated['workspace'], $validated['student'] ?? null),
+            'name' => $action->handle($this->currentUser($request), (string) $validated['workspace'], $validated['student'] ?? null, ThreadTarget::fromArray($validated)),
         ]]);
     }
 
@@ -83,10 +85,10 @@ class ConversationController extends Controller
      */
     public function contactOptions(Request $request, ReadContactOptions $action): JsonResponse
     {
-        $validated = $request->validate(['workspace' => ['required', 'string', 'uuid']]);
+        $validated = $request->validate(['workspace' => ['required', 'string', 'uuid'], ...ThreadTarget::rules()]);
 
         return response()->json([
-            'data' => $action->handle($this->currentUser($request), (string) $validated['workspace']),
+            'data' => $action->handle($this->currentUser($request), (string) $validated['workspace'], ThreadTarget::fromArray($validated)),
         ]);
     }
 }

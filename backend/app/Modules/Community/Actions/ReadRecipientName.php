@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Community\Actions;
 
 use App\Models\User;
-use App\Modules\Community\Enums\ConversationKind;
-use App\Modules\Community\Models\Conversation;
+use App\Modules\Community\Data\ThreadTarget;
 use App\Modules\Identity\Support\PlatformRole;
 use App\Modules\Tenancy\Models\Workspace;
 use App\Shared\Actions\Action;
@@ -23,7 +22,7 @@ class ReadRecipientName extends Action
 {
     public function __construct(private readonly StartConversation $threads) {}
 
-    public function handle(User $actor, string $workspaceUuid, ?string $studentUuid): ?string
+    public function handle(User $actor, string $workspaceUuid, ?string $studentUuid, ThreadTarget $target = new ThreadTarget): ?string
     {
         $workspace = Workspace::query()->where('uuid', $workspaceUuid)->first();
         $student = $studentUuid === null ? $actor : User::query()->where('uuid', $studentUuid)->first();
@@ -32,16 +31,12 @@ class ReadRecipientName extends Action
             return null;
         }
 
-        $thread = $this->threads->find((int) $workspace->getKey(), (int) $student->getKey()) ?? new Conversation([
-            'workspace_id' => $workspace->getKey(),
-            'kind' => ConversationKind::Private,
-            'student_user_id' => $student->getKey(),
-        ]);
+        $thread = $this->threads->thread($actor, $workspace, $student, $target);
 
         return match (true) {
             Gate::forUser($actor)->denies('post', $thread) => null,
-            $student->is($actor) => $workspace->name,
-            $actor->platform_role === PlatformRole::Parent => trim($workspace->name).' — عن '.trim($student->name),
+            $student->is($actor) => $thread->nameForStudent(),
+            $actor->platform_role === PlatformRole::Parent => $thread->nameForStudent().' — عن '.trim($student->name),
             default => $student->name,
         };
     }

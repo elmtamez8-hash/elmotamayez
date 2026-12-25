@@ -568,6 +568,7 @@ export default async function CoursePage({
               <div className="mt-4">
                 <ContactTeacherButton
                   workspaceUuid={course.contact.workspace_uuid}
+                  course={course.contact.course}
                   contactName={course.contact.name}
                 />
               </div>

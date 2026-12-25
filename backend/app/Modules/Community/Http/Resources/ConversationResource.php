@@ -71,6 +71,9 @@ class ConversationResource extends JsonResource
             | The workspace name is also the name the student chose the teacher by
             | in the marketplace, which is the one they will recognise.
             */
+            // Another teacher's thread, read by whoever runs the academy: never the
+            // one «راسِل» on the student's row should open.
+            'with_teacher' => $this->otherTeacher($request),
             'counterparty_name' => $this->counterpartyName($request),
             'counterparty_avatar_url' => $this->counterpartyAvatarUrl($request),
 
@@ -191,7 +194,7 @@ class ConversationResource extends JsonResource
         $reader = $request->user();
 
         if ($reader !== null && (int) $this->student_user_id === (int) $reader->getKey()) {
-            return $this->relationLoaded('workspace') ? $this->workspace?->name : null;
+            return $this->relationLoaded('workspace') ? $this->resource->nameForStudent() : null;
         }
 
         /*
@@ -199,10 +202,33 @@ class ConversationResource extends JsonResource
         | parent of two needs to know WHICH child's thread this is.
         */
         if ($this->readByGuardian && $this->relationLoaded('workspace') && $this->relationLoaded('student')) {
-            return trim((string) $this->workspace?->name).' — عن '.trim((string) $this->student?->name);
+            return $this->resource->nameForStudent().' — عن '.trim((string) $this->student?->name);
         }
 
-        return $this->relationLoaded('student') ? $this->student?->name : null;
+        if (! $this->relationLoaded('student') || $this->student === null) {
+            return null;
+        }
+
+        $other = $this->otherTeacher($request);
+
+        return $this->student->name.($other === null ? '' : ' — مع '.$other);
+    }
+
+    private function otherTeacher(Request $request): ?string
+    {
+        $reader = $request->user();
+
+        if ($reader === null || $this->kind->isPublic() || $this->readByGuardian
+            || (int) $this->student_user_id === (int) $reader->getKey()) {
+            return null;
+        }
+
+        $theirs = app(AssistantScopeDirectory::class)->linkedTeacherOf($reader, (int) $this->workspace_id)
+            ?? (int) $reader->getKey();
+
+        return $this->teacher_user_id === null || (int) $this->teacher_user_id === $theirs || ! $this->relationLoaded('teacher')
+            ? null
+            : $this->teacher?->name;
     }
 
     /**
@@ -223,7 +249,7 @@ class ConversationResource extends JsonResource
         $reader = $request->user();
 
         $person = $reader !== null && (int) $this->student_user_id === (int) $reader->getKey()
-            ? ($this->relationLoaded('workspace') && $this->workspace?->relationLoaded('owner') ? $this->workspace->owner : null)
+            ? ($this->relationLoaded('teacher') ? $this->teacher : null)
             : ($this->relationLoaded('student') ? $this->student : null);
 
         // ⚠️ ONLY FROM LOADED PROFILES. Read otherwise, `teacherProfile` lazy-loads
@@ -246,9 +272,10 @@ class ConversationResource extends JsonResource
     {
         return [
             'student',
-            'workspace.owner',
+            'workspace',
+            'teacher',
             ...AccountPhoto::eagerLoads('student'),
-            ...AccountPhoto::eagerLoads('workspace.owner'),
+            ...AccountPhoto::eagerLoads('teacher'),
         ];
     }
 

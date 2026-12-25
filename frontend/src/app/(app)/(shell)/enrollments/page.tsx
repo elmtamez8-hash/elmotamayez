@@ -64,12 +64,12 @@ export default function EnrollmentsPage() {
    * does, and the conversation is born with the first message sent from there
    * — so nothing empty appears in either side's list.
    */
-  const openChat = (workspaceUuid: string) => {
-    setOpening(workspaceUuid);
+  const openChat = (workspaceUuid: string, course: string) => {
+    setOpening(course);
     setChatProblem(null);
 
     conversations
-      .contactOptions(workspaceUuid)
+      .contactOptions(workspaceUuid, { course })
       .then((response) => {
         const option = response.data?.options[0];
 
@@ -79,7 +79,7 @@ export default function EnrollmentsPage() {
           return;
         }
 
-        const target = contactTarget(option, workspaceUuid);
+        const target = contactTarget(option, workspaceUuid, { course });
 
         if ("href" in target) router.push(target.href);
         else setChatProblem(target.reason);
@@ -197,9 +197,9 @@ export default function EnrollmentsPage() {
                 size="sm"
                 variant="ghost"
                 onClick={() =>
-                  openChat(enr.workspace_uuid as string)
+                  openChat(enr.workspace_uuid as string, enr.course_uuid)
                 }
-                loading={opening === enr.workspace_uuid}
+                loading={opening === enr.course_uuid}
                 loadingLabel="جارٍ الفتح…"
                 iconStart={<MessagesIcon className="h-4 w-4" />}
               >

@@ -8,6 +8,7 @@ use App\Models\BaseModel;
 use App\Models\User;
 use App\Modules\Community\Enums\ConversationKind;
 use App\Modules\Tenancy\Models\Workspace;
+use App\Shared\Support\TeacherContactName;
 use App\Shared\Traits\BelongsToWorkspace;
 use App\Shared\Traits\HasUuid;
 use Carbon\CarbonInterface;
@@ -88,6 +89,49 @@ class Conversation extends BaseModel
             'kind' => ConversationKind::class,
             'locked_at' => 'datetime',
         ];
+    }
+
+    /** ⛔ Never null on a new private thread: NULL never collides inside a unique index. */
+    protected static function booted(): void
+    {
+        static::creating(function (self $conversation): void {
+            if ($conversation->kind === ConversationKind::Private && $conversation->teacher_user_id === null) {
+                $conversation->teacher_user_id = $conversation->workspace?->owner_user_id;
+            }
+        });
+    }
+
+    /** The teacher a private thread is with; the owner's thread carries the owner. */
+    public function threadTeacherId(): int
+    {
+        return (int) ($this->teacher_user_id ?? $this->workspace?->owner_user_id);
+    }
+
+    /**
+     * That teacher when they are not the owner, else null. The owner answers for the
+     * whole academy, so anybody who studies there is their student.
+     */
+    public function colleagueTeacherId(): ?int
+    {
+        $teacher = $this->threadTeacherId();
+
+        return $teacher === (int) $this->workspace?->owner_user_id ? null : $teacher;
+    }
+
+    /** What the student's side calls the thread. */
+    public function nameForStudent(): string
+    {
+        $academy = trim((string) $this->workspace?->name);
+
+        return $this->colleagueTeacherId() === null
+            ? $academy
+            : TeacherContactName::of($this->teacher?->name, $academy, false);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function teacher(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'teacher_user_id');
     }
 
     /** @return BelongsTo<User, $this> */

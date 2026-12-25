@@ -336,6 +336,7 @@ export default async function TeacherProfilePage({
               <div className="mt-4">
                 <ContactTeacherButton
                   workspaceUuid={teacher.contact.workspace_uuid}
+                  teacherProfile={teacher.uuid}
                   contactName={teacher.contact.name}
                 />
               </div>

@@ -11,6 +11,7 @@ use App\Modules\Community\Models\Conversation;
 use App\Modules\Community\Models\ConversationParticipant;
 use App\Modules\Community\Support\BanReader;
 use App\Modules\Community\Support\RoomCourses;
+use App\Modules\Community\Support\ThreadStaff;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Actions\Action;
 use App\Shared\Contracts\AssistantScopeDirectory;
@@ -47,6 +48,7 @@ class ListConversations extends Action
         private readonly BanReader $bans,
         private readonly GuardianDirectory $guardians,
         private readonly RoomCourses $roomCourses,
+        private readonly ThreadStaff $threadStaff,
     ) {}
 
     /**
@@ -92,6 +94,9 @@ class ListConversations extends Action
             return collect();
         }
 
+        // In the query, not after it: the page is cut at a fixed length.
+        $listedTeacher = $teacherSide ? $this->threadStaff->listedTeacher($user, $workspaceId) : null;
+
         $rows = Conversation::query()
             ->withoutWorkspaceScope()
             // `workspace` is what titles the row for the STUDENT — see
@@ -100,9 +105,9 @@ class ListConversations extends Action
             // page one query cheaper and the list nameless, which a budget test
             // reads as an improvement.
             ->with($counterpartsOnly
-                ? ['student:id,uuid', 'workspace:id,owner_user_id', 'workspace.owner:id,uuid']
+                ? ['student:id,uuid', 'workspace:id,owner_user_id', 'teacher:id,uuid']
                 : ['lastMessage.sender', 'lastMessage.mediaAsset', ...ConversationResource::counterpartyLoads()])
-            ->where(function (Builder $query) use ($participantIds, $teacherSide, $workspaceId, $childIds): void {
+            ->where(function (Builder $query) use ($participantIds, $teacherSide, $workspaceId, $childIds, $listedTeacher): void {
                 // Skipped rather than compiled to `0 = 1` when empty — the same
                 // predicate, but a constant arm keeps the planner from answering
                 // the OR one index per arm, and a guardian has no participant
@@ -119,9 +124,10 @@ class ListConversations extends Action
                 }
 
                 if ($teacherSide) {
-                    $query->orWhere(function (Builder $mine) use ($workspaceId): void {
+                    $query->orWhere(function (Builder $mine) use ($workspaceId, $listedTeacher): void {
                         $mine->where('workspace_id', $workspaceId)
-                            ->where('kind', ConversationKind::Private->value);
+                            ->where('kind', ConversationKind::Private->value)
+                            ->when($listedTeacher !== null, fn (Builder $query) => $query->where('teacher_user_id', $listedTeacher));
                     });
                 }
             })
@@ -190,7 +196,9 @@ class ListConversations extends Action
 
             $inScope = $studentsInScope[$workspace];
 
-            return $inScope === null || isset($inScope[(int) $conversation->student_user_id]);
+            return $this->assistants->mayActOnSession($user, $workspace, null, $conversation->threadTeacherId())
+                || ($this->assistants->linkedTeacherOf($user, $workspace) === $conversation->threadTeacherId()
+                    && ($inScope === null || isset($inScope[(int) $conversation->student_user_id])));
         };
 
         $roomCourses = $confinedTo === null
