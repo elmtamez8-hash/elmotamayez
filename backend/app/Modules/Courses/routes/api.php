@@ -9,6 +9,7 @@ use App\Modules\Courses\Http\Controllers\CourseTrialLessonController;
 use App\Modules\Courses\Http\Controllers\LessonController;
 use App\Modules\Courses\Http\Controllers\ReferenceTargetController;
 use App\Modules\Courses\Http\Controllers\SectionController;
+use App\Modules\Courses\Http\Controllers\TransferCourseController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -39,6 +40,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/courses/{course}/join-link', [CourseJoinLinkController::class, 'show']);
     Route::post('/courses/{course}/join-link', [CourseJoinLinkController::class, 'store'])->middleware('throttle:authoring');
     Route::delete('/courses/{course}/join-link', [CourseJoinLinkController::class, 'destroy'])->middleware('throttle:authoring');
+    Route::post('/courses/{course}/transfer', TransferCourseController::class)->middleware('throttle:authoring');
     Route::post('/courses/{course}/publish', [CourseController::class, 'publish']);
     Route::post('/courses/{course}/unpublish', [CourseController::class, 'unpublish']);
     Route::delete('/courses/{course}', [CourseController::class, 'destroy']);

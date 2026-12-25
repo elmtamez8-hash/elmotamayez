@@ -163,29 +163,9 @@ class ShowPublicTeacher extends Action
             ->publiclyListed()
             // Spec 040 — each card's «حصة تجريبية» badge, and `trialsOf()`'s input.
             ->withTrialFlag()
-            /*
-            | ⛔ THE COURSES THIS PROFILE TEACHES (2026-09-30) —
-            | `Course::teacherProfileForListing()` in SQL: the ones its person
-            | created while teaching here (or with no profile recorded), plus
-            | the ones an ASSISTANT created under this profile. `created_by`
-            | alone dropped the latter off the teacher's own page; the recorded
-            | profile alone would hand every co-teacher's course to the owner.
-            */
-            ->where(fn ($taught) => $taught
-                ->where(fn ($own) => $own
-                    ->where('created_by', $teacher->user_id)
-                    ->where(fn ($why) => $why
-                        ->whereNull('teacher_profile_id')
-                        ->orWhere(fn ($teaches) => Course::creatorTeachesClause($teaches))))
-                ->orWhere(fn ($recorded) => $recorded
-                    ->where('teacher_profile_id', $teacher->getKey())
-                    ->whereNot(fn ($teaches) => Course::creatorTeachesClause($teaches))))
+            // The courses this person teaches — `teacherProfileForListing()` in SQL.
+            ->where(fn ($taught) => Course::taughtByClause($taught, (int) $teacher->user_id))
             ->with([
-                'creator:id,first_name,last_name',
-                // Unscoped: a SIGNED-IN reader's context would hide a profile kept in
-                // another workspace — a 200 with no teacher on the card.
-                'creator.teacherProfile' => fn ($query) => $query->withoutWorkspaceScope(),
-                'teacherProfile.user:id,first_name,last_name',
                 'subject',
             ])
             ->withCount([
@@ -201,7 +181,7 @@ class ShowPublicTeacher extends Action
             ->orderByDesc('created_at')
             ->get();
 
-        Course::primeCreatorTeaches($courses);
+        Course::primeTeachers($courses);
 
         return $courses;
     }

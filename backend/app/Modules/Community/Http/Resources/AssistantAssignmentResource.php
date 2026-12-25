@@ -31,6 +31,10 @@ class AssistantAssignmentResource extends JsonResource
     public function toArray(Request $request): array
     {
         $assistant = $this->assistant;
+        // A course handed to another teacher (spec 043) still confines, and is no
+        // longer in reach: the directory intersects the rows with the teacher's own.
+        $reachable = fn ($scope): bool => $scope->course !== null
+            && ($this->teacher_user_id === null || (int) $scope->course->teacher_user_id === (int) $this->teacher_user_id);
         $workspace = $this->relationLoaded('workspace') ? $this->workspace : null;
 
         return [
@@ -54,10 +58,8 @@ class AssistantAssignmentResource extends JsonResource
             // everything on the day they were invited.
             'is_confined' => $this->scopes->isNotEmpty(),
             'courses' => $this->scopes
-                ->map(fn ($scope): ?array => $scope->course === null
-                    ? null
-                    : AssistantCourseResource::make($scope->course)->resolve($request))
-                ->filter()
+                ->filter($reachable)
+                ->map(fn ($scope): array => AssistantCourseResource::make($scope->course)->resolve($request))
                 ->values()
                 ->all(),
             // ⚠️ THE ABSENCE IS SAID, NOT SWALLOWED. A scope row whose course was
@@ -65,7 +67,7 @@ class AssistantAssignmentResource extends JsonResource
             // assistant confined to one deleted course is confined to NOTHING
             // usable — and a card that listed no courses beside `is_confined`
             // would be silent about why.
-            'unavailable_courses_count' => $this->scopes->filter(fn ($scope): bool => $scope->course === null)->count(),
+            'unavailable_courses_count' => $this->scopes->reject($reachable)->count(),
             'revoked_at' => $this->revoked_at,
         ];
     }

@@ -131,10 +131,10 @@ class CourseController extends Controller
         // CONTRACT, which declares only the first of the two.
         $items = $courses->items();
 
-        // Who teaches each row, for an owner with co-teachers: two loads and
-        // `primeCreatorTeaches()`'s two reads for the page, never one per row.
-        (new EloquentCollection($items))->load(['creator', 'teacherProfile.user', 'teacher']);
-        Course::primeCreatorTeaches($items);
+        // Who teaches each row, for an owner with co-teachers: read for the
+        // whole page, never one per row.
+        (new EloquentCollection($items))->load('teacher');
+        Course::primeTeachers($items);
 
         $byCourse = $cohorts->teacherCohortsFor(
             array_values(array_map(fn (Course $course): int => (int) $course->getKey(), $items)),
@@ -503,10 +503,8 @@ class CourseController extends Controller
 
         $course->loadMissing([
             'workspace',
-            'creator',
-            'creator.teacherProfile' => fn ($query) => $query->withoutWorkspaceScope(),
-            // The course's TEACHER, which the blockers now judge (2026-09-30).
-            'teacherProfile',
+            // Whose course it is — the owner's «نقل الكورس» names them.
+            'teacher',
         ]);
 
         $reader = $this->currentUser($request);

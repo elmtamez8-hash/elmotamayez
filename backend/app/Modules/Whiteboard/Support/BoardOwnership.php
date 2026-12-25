@@ -35,9 +35,8 @@ final class BoardOwnership
     }
 
     /**
-     * Load what `owningTeacherId()` reads for a whole page of boards — the course,
-     * its creator and its teacher profile's user — and answer
-     * `Course::creatorTeaches()` for all of them at once. A Resource runs once per
+     * Load what `owningTeacherId()` reads for a whole page of boards — the course
+     * and its teacher, for all of them at once. A Resource runs once per
      * row, so without this every row of the list costs its own queries.
      *
      * Takes any list of boards (a paginator hands back a base collection) and loads
@@ -48,9 +47,9 @@ final class BoardOwnership
     public static function primeFor(iterable $boards): void
     {
         $collection = new Collection(is_array($boards) ? $boards : iterator_to_array($boards, false));
-        $collection->loadMissing(['course.creator', 'course.teacherProfile.user']);
+        $collection->loadMissing('course');
 
-        Course::primeCreatorTeaches(
+        Course::primeTeachers(
             $collection->pluck('course')->filter()->unique('id')->values(),
         );
     }

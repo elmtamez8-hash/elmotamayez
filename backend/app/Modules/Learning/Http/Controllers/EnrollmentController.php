@@ -99,7 +99,7 @@ class EnrollmentController extends Controller
             // construction.
             // The course's TEACHER names «راسِل …» (2026-09-28) — its profile's
             // person, `creator` only for a course with none (2026-09-30).
-            ->with(['course.creator', 'course.teacherProfile.user', 'workspace'])
+            ->with(['course', 'workspace'])
             ->orderByDesc('enrolled_at')
             ->paginate((int) ($validated['per_page'] ?? 15));
 
@@ -122,7 +122,7 @@ class EnrollmentController extends Controller
         | breaks. The zero is the reason it survived this long.
         */
         // «Who teaches it» for the page at once — `EnrollmentResource` names them.
-        Course::primeCreatorTeaches(collect($enrollments->items())->map->course->filter());
+        Course::primeTeachers(collect($enrollments->items())->map->course->filter());
 
         return response()->json(EnrollmentResource::collection($enrollments)->response()->getData(true));
     }

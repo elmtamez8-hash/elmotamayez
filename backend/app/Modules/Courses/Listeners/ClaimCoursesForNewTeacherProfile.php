@@ -50,17 +50,17 @@ class ClaimCoursesForNewTeacherProfile
             ->withoutGlobalScope(WorkspaceScope::class)
             ->where('workspace_id', $workspaceId)
             ->whereNull('teacher_profile_id')
-            ->get(['id', 'workspace_id', 'created_by']);
+            ->get(['id', 'workspace_id', 'teacher_user_id']);
 
         // `resolve()` answers per AUTHOR, so it is asked once per author and
         // that author's courses are claimed in one write. Grouped on the id as
         // read off a row, never on the group key — `groupBy` turns a null
         // author into `''`, which `resolve(?int)` refuses.
-        foreach ($unclaimed->groupBy(fn (Course $course): string => (string) $course->created_by) as $courses) {
+        foreach ($unclaimed->groupBy(fn (Course $course): string => (string) $course->teacher_user_id) as $courses) {
             /** @var Course $first */
             $first = $courses->first();
 
-            if (CourseTeacherProfile::resolve($workspaceId, $first->created_by) !== $profileId) {
+            if (CourseTeacherProfile::resolve($workspaceId, $first->teacher_user_id) !== $profileId) {
                 continue;
             }
 

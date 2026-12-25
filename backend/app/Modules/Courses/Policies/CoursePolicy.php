@@ -325,6 +325,22 @@ class CoursePolicy extends BasePolicy
      * a teacher, an owner, a super admin — because none of them is confined by an
      * assignment, so the whole of it is a no-op on every workspace with no team.
      */
+    /** Spec 043 — handing a course to another teacher is whoever runs the academy's. */
+    public function transfer(User $user, Course $course): Response
+    {
+        if (($workspaceCheck = $this->belongsToCurrentWorkspace($course))->denied()) {
+            return $workspaceCheck;
+        }
+
+        if (($scope = $this->withinAssistantScope($user, $course))->denied()) {
+            return $scope;
+        }
+
+        return app(AssistantScopeDirectory::class)->actsForWholeAcademy($user, (int) $course->workspace_id)
+            ? Response::allow()
+            : Response::deny('نقل الكورس لمدرّس آخر من صلاحيات صاحب الأكاديمية.');
+    }
+
     private function withinAssistantScope(User $user, Course $course): Response
     {
         return app(AssistantScopeDirectory::class)->mayActOnCourse(

@@ -37,7 +37,7 @@ class AssistantCourseResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
-        $creator = $this->loadedTeacher();
+        $creator = $this->resource->teacherUser();
 
         return [
             'uuid' => $this->uuid,
@@ -48,29 +48,5 @@ class AssistantCourseResource extends JsonResource
             'teacher_uuid' => $this->whenLoaded('teacher', fn () => $this->resource->getRelation('teacher')?->uuid),
             'teacher' => $creator === null ? null : ['name' => $creator->name],
         ];
-    }
-
-    /** {@see Course::teacherUser()}, from what the caller eager-loaded and nothing else. */
-    private function loadedTeacher(): ?User
-    {
-        $creator = $this->relationLoaded('creator') ? $this->creator : null;
-
-        // The creator when they teach here (primed by the caller in one query),
-        // the recorded profile's person when an assistant created the course.
-        if ($this->teacher_profile_id === null || $this->resource->creatorTeaches()) {
-            return $creator;
-        }
-
-        if (! $this->relationLoaded('teacherProfile')) {
-            return null;
-        }
-
-        $profile = $this->teacherProfile;
-
-        if ($profile === null) {
-            return $creator;
-        }
-
-        return $profile->relationLoaded('user') ? $profile->user : null;
     }
 }

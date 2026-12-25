@@ -30,12 +30,12 @@ class ListAssignableCourses extends Action
         $courses = Course::query()
             ->withoutWorkspaceScope()
             ->where('workspace_id', $workspaceId)
-            ->with(['teacher:id,uuid', 'creator:id,first_name,last_name', 'teacherProfile:id,user_id', 'teacherProfile.user:id,first_name,last_name'])
+            ->with('teacher:id,uuid')
             ->orderBy('title')
-            ->get(['id', 'uuid', 'workspace_id', 'title', 'cover_path', 'status', 'created_by', 'teacher_profile_id', 'teacher_user_id']);
+            ->get(['id', 'uuid', 'workspace_id', 'title', 'cover_path', 'status', 'teacher_user_id']);
 
         // «Who teaches it» for the whole list at once — see `AssistantCourseResource`.
-        Course::primeCreatorTeaches($courses);
+        Course::primeTeachers($courses);
 
         return $courses;
     }

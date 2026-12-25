@@ -124,6 +124,9 @@ class ReadPublicCourse extends Action
 
         $course->setRelation('curriculumLessons', $this->publishedTree($course));
 
+        // Named three times on the page; read once.
+        Course::primeTeachers([$course]);
+
         return $course;
     }
 

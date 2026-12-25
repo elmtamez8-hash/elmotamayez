@@ -112,7 +112,7 @@ describe("AssistantScopeForm", () => {
       />,
     );
 
-    expect(screen.getByText("مقصور على كورسات حُذفت")).toBeDefined();
+    expect(screen.getByText("مقصور على كورسات لم تعد متاحة له")).toBeDefined();
     expect(screen.queryByText("بلا تقييد")).toBeNull();
     // No plain save exists here: nothing ticked over a live confinement is the
     // widening write, and it takes two presses.
