@@ -110,7 +110,10 @@ class ExamController extends Controller
              */
             ->when(
                 $request->query('course'),
-                fn ($q, $uuid) => $q->whereHas('course', fn ($course) => $course->where('uuid', $uuid)),
+                // `none` is «بلا كورس» (spec 043) — already inside what this reader may see.
+                fn ($q, $uuid) => $uuid === 'none'
+                    ? $q->whereNull('course_id')
+                    : $q->whereHas('course', fn ($course) => $course->where('uuid', $uuid)),
             )
             ->withCount('questions')
             /*

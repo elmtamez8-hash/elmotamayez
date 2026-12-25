@@ -38,6 +38,7 @@ export function AnnouncementForm({
   sessions = [],
   initial,
   scopeLocked = false,
+  wholeAcademy = true,
 }: {
   onSubmit: (input: AnnouncementInput) => void;
   busy?: boolean;
@@ -46,9 +47,11 @@ export function AnnouncementForm({
   sessions?: Array<{ uuid: string; title: string }>;
   initial?: Partial<AnnouncementInput>;
   scopeLocked?: boolean;
+  /** Only whoever runs the academy writes to every student of it (spec 043). */
+  wholeAcademy?: boolean;
 }) {
   const [body, setBody] = useState(initial?.body ?? "");
-  const [scope, setScope] = useState<AnnouncementScope>(initial?.scope ?? "all");
+  const [scope, setScope] = useState<AnnouncementScope>(initial?.scope ?? (wholeAcademy ? "all" : "course"));
   const [scopeUuid, setScopeUuid] = useState(initial?.scope_uuid ?? "");
   const [urgent, setUrgent] = useState(initial?.is_urgent ?? false);
 
@@ -101,7 +104,7 @@ export function AnnouncementForm({
               // how a course announcement gets published against a session id.
               setScopeUuid("");
             }}
-            options={ANNOUNCEMENT_SCOPES.map((option) => ({
+            options={ANNOUNCEMENT_SCOPES.filter((option) => wholeAcademy || option.key !== "all").map((option) => ({
               value: option.key,
               label: option.label,
             }))}

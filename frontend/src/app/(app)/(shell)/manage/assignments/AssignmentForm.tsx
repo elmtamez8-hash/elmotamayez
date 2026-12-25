@@ -91,12 +91,15 @@ export function assignmentPayload(form: AssignmentFormState): AssignmentInput {
 export function AssignmentForm({
   editing,
   courses,
+  wholeAcademy = true,
   onSaved,
   onCancel,
 }: {
   /** Null for a new one. */
   editing: Assignment | null;
   courses: Array<{ uuid: string; title: string }>;
+  /** Homework for every student is whoever runs the academy's to set (spec 043). */
+  wholeAcademy?: boolean;
   onSaved: () => void;
   onCancel: () => void;
 }) {
@@ -166,9 +169,10 @@ export function AssignmentForm({
             value={form.courseUuid}
             onChange={(value) => set("courseUuid", value)}
             error={errors.course_uuid}
-            hint="بلا كورس يصل الواجب إلى كل طلابك."
+            hint={wholeAcademy ? "بلا كورس يصل الواجب إلى كل طلابك." : undefined}
+            placeholder={wholeAcademy ? undefined : "اختر الكورس"}
             options={[
-              { value: "", label: "كل طلاب مكان العمل" },
+              ...(wholeAcademy ? [{ value: "", label: "كل طلاب مكان العمل" }] : []),
               ...courses.map((course) => ({ value: course.uuid, label: course.title })),
             ]}
           />

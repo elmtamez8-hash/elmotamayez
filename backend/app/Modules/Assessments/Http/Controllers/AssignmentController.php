@@ -66,7 +66,10 @@ class AssignmentController extends Controller
              */
             ->when(
                 $request->query('course'),
-                fn (Builder $q, $uuid): Builder => $q->whereHas('course', fn (Builder $course): Builder => $course->where('uuid', $uuid)),
+                // `none` is «بلا كورس» (spec 043) — already inside what this reader may see.
+                fn (Builder $q, $uuid): Builder => $uuid === 'none'
+                    ? $q->whereNull('course_id')
+                    : $q->whereHas('course', fn (Builder $course): Builder => $course->where('uuid', $uuid)),
             )
             /*
             | The teacher, matched through the workspace relation for the reason

@@ -31,6 +31,10 @@ const requestChange = vi.fn();
 const changeRequests = vi.fn();
 const cohortList = vi.fn();
 
+// Whoever runs the academy, unless a case says otherwise.
+const account = vi.hoisted(() => ({ user: { acts_for_whole_academy: true } as Record<string, unknown> }));
+vi.mock("@/lib/auth-context", () => ({ useAuth: () => account }));
+
 vi.mock("@/lib/plans", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/plans")>();
 

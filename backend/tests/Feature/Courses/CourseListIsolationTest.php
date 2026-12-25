@@ -78,3 +78,9 @@ it('ignores the teacher filter from a teacher — their list is already theirs',
 
     expect($uuids)->toHaveCount(3);
 });
+
+it('builds a fixture course that has a teacher, or every isolation test here would pass on «nobody»', function (): void {
+    [$workspace, $owner] = $this->createWorkspaceWithOwner();
+
+    expect(Course::factory()->create(['workspace_id' => $workspace->getKey()])->teacher_user_id)->toBe((int) $owner->getKey());
+});

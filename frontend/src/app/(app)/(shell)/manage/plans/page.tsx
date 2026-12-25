@@ -24,6 +24,7 @@ import {
 import { api, ApiError, fieldErrors } from "@/lib/api";
 import { manageCohorts } from "@/lib/cohorts";
 import { errorCode, userMessage } from "@/lib/errors";
+import { useAuth } from "@/lib/auth-context";
 import { counted, formatMinorMoney, type StatusTone } from "@/lib/labels";
 import {
   plans as plansApi,
@@ -112,6 +113,10 @@ function requestTone(ask: PlanChangeRequest): StatusTone {
 }
 
 export default function ManagePlansPage() {
+  const { user } = useAuth();
+  const wholeAcademy = user?.acts_for_whole_academy === true;
+  // A teacher sells their own courses; «every course» is the academy's (spec 043).
+  const blank: Draft = wholeAcademy ? EMPTY : { ...EMPTY, coverage_type: "course" };
   const [rows, setRows] = useState<ManagedPlan[]>([]);
   const [courseOptions, setCourseOptions] = useState<
     Array<{ value: string; label: string; archived: boolean }>
@@ -119,7 +124,7 @@ export default function ManagePlansPage() {
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [problem, setProblem] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [draft, setDraft] = useState<Draft>(blank);
   const [editing, setEditing] = useState<ManagedPlan | null>(null);
   const [saving, setSaving] = useState(false);
   const [cohortOptions, setCohortOptions] = useState<Array<{ value: string; label: string }>>([]);
@@ -318,7 +323,7 @@ export default function ManagePlansPage() {
     try {
       await writePlan(payload, uuid);
       setHiding(null);
-      setDraft(EMPTY);
+      setDraft(blank);
       setEditing(null);
       await load();
     } catch (error) {
@@ -385,7 +390,7 @@ export default function ManagePlansPage() {
         }
       }
 
-      setDraft(EMPTY);
+      setDraft(blank);
       setEditing(null);
       await load();
     } catch (error) {
@@ -630,7 +635,7 @@ export default function ManagePlansPage() {
             value={draft.coverage_type}
             onChange={(value) => setDraft({ ...draft, coverage_type: value as PlanCoverage })}
             options={[
-              { value: "workspace", label: "كلّ كورساتي" },
+              ...(wholeAcademy ? [{ value: "workspace", label: "كلّ كورساتي" }] : []),
               { value: "course", label: "كورس واحد" },
               { value: "cohort", label: "مجموعة واحدة" },
             ]}
@@ -717,7 +722,7 @@ export default function ManagePlansPage() {
                 variant="ghost"
                 onClick={() => {
                   setEditing(null);
-                  setDraft(EMPTY);
+                  setDraft(blank);
                   setErrors({});
                 }}
               >
