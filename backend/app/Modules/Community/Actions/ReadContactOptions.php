@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Community\Actions;
 
 use App\Models\User;
-use App\Modules\Community\Enums\ConversationKind;
+use App\Modules\Community\Data\ThreadTarget;
 use App\Modules\Community\Models\Conversation;
 use App\Modules\Community\Policies\ConversationPolicy;
 use App\Modules\Community\Support\CommunitySettings;
@@ -50,7 +50,7 @@ class ReadContactOptions extends Action
      *     note: string|null
      * }
      */
-    public function handle(User $actor, string $workspaceUuid): array
+    public function handle(User $actor, string $workspaceUuid, ThreadTarget $target = new ThreadTarget): array
     {
         $workspace = Workspace::query()->where('uuid', $workspaceUuid)->first();
 
@@ -80,27 +80,21 @@ class ReadContactOptions extends Action
             $options = [];
 
             foreach ($children as $child) {
-                $options[] = $this->optionFor($actor, $workspace, $child, $child->name);
+                $options[] = $this->optionFor($actor, $workspace, $child, $child->name, $target);
             }
 
             return ['options' => $options, 'note' => null];
         }
 
-        return ['options' => [$this->optionFor($actor, $workspace, $actor, null)], 'note' => null];
+        return ['options' => [$this->optionFor($actor, $workspace, $actor, null, $target)], 'note' => null];
     }
 
     /**
      * @return array{student_uuid: string, student_name: string|null, conversation_uuid: string|null, can_start: bool, reason: string|null, is_subscriber: bool, remaining: int|null}
      */
-    private function optionFor(User $actor, Workspace $workspace, User $student, ?string $label): array
+    private function optionFor(User $actor, Workspace $workspace, User $student, ?string $label, ThreadTarget $target): array
     {
-        $existing = $this->threads->find((int) $workspace->getKey(), (int) $student->getKey());
-
-        $conversation = $existing ?? new Conversation([
-            'workspace_id' => $workspace->getKey(),
-            'kind' => ConversationKind::Private,
-            'student_user_id' => $student->getKey(),
-        ]);
+        $conversation = $this->threads->thread($actor, $workspace, $student, $target);
 
         $verdict = Gate::forUser($actor)->inspect('post', $conversation);
         $remaining = $this->allowance->remaining($conversation);
@@ -118,8 +112,8 @@ class ReadContactOptions extends Action
             // Only a thread with something in it: an empty one left from before
             // 2026-09-28 is not a conversation to open, and the first message
             // sent from the compose view lands in it anyway.
-            'conversation_uuid' => $existing instanceof Conversation && $existing->last_message_id !== null
-                ? (string) $existing->uuid
+            'conversation_uuid' => $conversation->exists && $conversation->last_message_id !== null
+                ? (string) $conversation->uuid
                 : null,
             'can_start' => $canStart,
             'reason' => $reason,

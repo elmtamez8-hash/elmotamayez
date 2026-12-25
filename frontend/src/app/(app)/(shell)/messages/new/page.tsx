@@ -1,13 +1,13 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { TextareaField } from "@/components/ui/Field";
 import { fieldErrors } from "@/lib/api";
-import { conversations } from "@/lib/conversations";
+import { conversations, type ThreadTarget } from "@/lib/conversations";
 import { userMessage } from "@/lib/errors";
 import { counted } from "@/lib/labels";
 
@@ -39,6 +39,12 @@ function Compose() {
 
   const workspace = params.get("workspace");
   const student = params.get("student");
+  const course = params.get("course");
+  const teacherProfile = params.get("teacher_profile");
+  const target = useMemo<ThreadTarget>(
+    () => ({ ...(course ? { course } : {}), ...(teacherProfile ? { teacher_profile: teacherProfile } : {}) }),
+    [course, teacherProfile],
+  );
   // The server's answer, never the address: a link could name one person and send to another.
   const [name, setName] = useState<string | null>(null);
   const remainingRaw = params.get("remaining");
@@ -54,7 +60,7 @@ function Compose() {
 
     let current = true;
     conversations
-      .recipient(workspace, student)
+      .recipient(workspace, student, target)
       .then((answer) => {
         if (current) setName(answer.data.name);
       })
@@ -66,7 +72,7 @@ function Compose() {
     return () => {
       current = false;
     };
-  }, [workspace, student]);
+  }, [workspace, student, target]);
 
   if (workspace === null || workspace === "") {
     return (
@@ -90,7 +96,7 @@ function Compose() {
     setBodyError(undefined);
 
     try {
-      const thread = await conversations.start(workspace, body.trim(), student);
+      const thread = await conversations.start(workspace, body.trim(), student, target);
 
       // The sidebar was fetched before this thread existed.
       window.dispatchEvent(new Event("conversations:changed"));

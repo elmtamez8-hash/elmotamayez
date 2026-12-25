@@ -50,7 +50,7 @@ function answers(options: ContactOption[], note: string | null = null) {
 }
 
 function renderButton() {
-  return render(<ContactTeacherButton workspaceUuid="w-1" contactName="سارة (Nour Academy)" />);
+  return render(<ContactTeacherButton workspaceUuid="w-1" course="c-1" contactName="سارة (Nour Academy)" />);
 }
 
 describe("ContactTeacherButton", () => {
@@ -88,9 +88,9 @@ describe("ContactTeacherButton", () => {
     const link = await screen.findByRole("link", { name: /تواصل مع سارة/ });
 
     expect(link.getAttribute("href")).toBe(
-      "/messages/new?workspace=w-1&remaining=3",
+      "/messages/new?workspace=w-1&course=c-1&remaining=3",
     );
-    expect(api.get).toHaveBeenCalledWith("/conversations/contact-options?workspace=w-1");
+    expect(api.get).toHaveBeenCalledWith("/conversations/contact-options?workspace=w-1&course=c-1");
     expect(api.post).not.toHaveBeenCalled();
   });
 

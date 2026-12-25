@@ -90,7 +90,7 @@ class PublicTeacherDetailResource extends PublicTeacherCardResource
         ];
     }
 
-    /** @return array{workspace_uuid: string, name: string}|null */
+    /** @return array{workspace_uuid: string, teacher_profile: string, name: string}|null */
     private function contactShape(): ?array
     {
         $workspace = Workspace::query()->find($this->workspace_id);
@@ -101,6 +101,8 @@ class PublicTeacherDetailResource extends PublicTeacherCardResource
 
         return [
             'workspace_uuid' => (string) $workspace->uuid,
+            // Which teacher's thread this page opens.
+            'teacher_profile' => (string) $this->uuid,
             'name' => TeacherContactName::of(
                 $this->user?->name,
                 $workspace->name,

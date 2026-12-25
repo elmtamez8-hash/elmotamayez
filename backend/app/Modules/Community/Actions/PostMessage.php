@@ -17,6 +17,7 @@ use App\Modules\Community\Support\CommunitySettings;
 use App\Modules\Community\Support\ConversationSides;
 use App\Modules\Community\Support\ProspectAllowance;
 use App\Modules\Community\Support\TermFilter;
+use App\Modules\Community\Support\ThreadStaff;
 use App\Modules\Media\Enums\MediaAssetStatus;
 use App\Modules\Media\Models\MediaAsset;
 use App\Modules\Tenancy\Models\Workspace;
@@ -55,6 +56,7 @@ class PostMessage extends Action
         private readonly TermFilter $terms,
         private readonly ConversationSides $sides,
         private readonly ProspectAllowance $allowance,
+        private readonly ThreadStaff $threadStaff,
     ) {}
 
     public function handle(User $sender, PostMessageData $data): Message
@@ -432,22 +434,25 @@ class PostMessage extends Action
             return [];
         }
 
-        /** @var array<int, string> $withChat user id => uuid */
+        /** @var list<User> $withChat */
         $withChat = app(WorkspaceContext::class)->forWorkspace($workspaceId, fn (): array => User::query()
             ->whereIn('users.id', $staffIds)
             ->permission(Permissions::CHAT_REPLY)
             ->orderBy('users.id')
-            ->pluck('users.uuid', 'users.id')
-            ->map(fn (mixed $uuid): string => (string) $uuid)
+            ->get(['users.id', 'users.uuid'])
             ->all());
 
-        $allowed = $this->assistants->whoMayActOnStudent(
-            array_map(intval(...), array_keys($withChat)),
+        // One read for the whole team; the rule below then answers from memory.
+        $this->assistants->whoMayActOnStudent(
+            array_map(static fn (User $member): int => (int) $member->getKey(), $withChat),
             $workspaceId,
             (int) $conversation->student_user_id,
         );
 
-        return array_map(fn (int $id): string => $withChat[$id], $allowed);
+        return array_values(array_map(
+            static fn (User $member): string => (string) $member->uuid,
+            array_filter($withChat, fn (User $member): bool => $this->threadStaff->allows($member, $conversation)),
+        ));
     }
 
     /** @return list<string> */

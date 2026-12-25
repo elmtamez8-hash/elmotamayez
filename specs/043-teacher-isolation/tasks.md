@@ -313,31 +313,31 @@ description: "Task list for 043 — teacher isolation inside one academy (revisi
 
 ### Batch C — per-teacher private conversations
 
-- [ ] T047 [US3] Create `backend/app/Modules/Community/Database/Migrations/2026_12_29_000100_add_teacher_user_id_to_conversations.php`, every step guarded by `hasColumn`/`hasIndex`:
+- [x] T047 [US3] Create `backend/app/Modules/Community/Database/Migrations/2026_12_29_000100_add_teacher_user_id_to_conversations.php`, every step guarded by `hasColumn`/`hasIndex`:
   1. Add the column: nullable, no FK delete action, not fillable.
   2. Backfill it through the invokable `backend/app/Modules/Community/Support/BackfillConversationTeachers.php`: the only teacher, else the owner.
   3. ADD `conversations_ws_student_teacher_unique`.
   4. DROP the old unique index.
-- [ ] T048 [US3] Change `backend/app/Modules/Community/Actions/StartConversation.php`:
+- [x] T048 [US3] Change `backend/app/Modules/Community/Actions/StartConversation.php`:
   - `forceFill` the teacher;
   - `find()` (`:131-139`) and `ReadContactOptions.php:97` take the teacher;
   - `POST /conversations` takes `course` or `teacher_profile`, and the teacher is derived from it (research R6).
-- [ ] T049 [US3] Add one private-thread staff predicate: the thread's teacher, their linked assistant, or `actsForWholeAcademy`. Use it in:
+- [x] T049 [US3] Add one private-thread staff predicate: the thread's teacher, their linked assistant, or `actsForWholeAcademy`. Use it in:
   - `ConversationPolicy::teacherSide()` (`:662`);
   - the `ListConversations` query;
   - `PostMessage::staffSideOf()`;
   - `routes/channels.php:53,92`.
-- [ ] T050 [US3] Q1: `ProspectAllowance::isProspect()` and `epoch()` (`backend/app/Modules/Community/Support/ProspectAllowance.php`) ask about the thread teacher's courses.
-- [ ] T051 [P] [US3] Create `backend/tests/Feature/Community/ColleagueNotificationFanOutTest.php`:
+- [x] T050 [US3] Q1: `ProspectAllowance::isProspect()` and `epoch()` (`backend/app/Modules/Community/Support/ProspectAllowance.php`) ask about the thread teacher's courses.
+- [x] T051 [P] [US3] Create `backend/tests/Feature/Community/ColleagueNotificationFanOutTest.php`:
   - a student writes to A: A, A's assistant and the owner are notified; B, who holds `chat.reply`, is not;
   - `/api/broadcasting/auth` refuses B on A's thread, tested over HTTP;
   - broken-link report;
   - submitted assignment.
-- [ ] T052 [P] [US3] Create `backend/tests/Feature/Community/BackfillConversationTeachersTest.php`:
+- [x] T052 [P] [US3] Create `backend/tests/Feature/Community/BackfillConversationTeachersTest.php`:
   - two threads for one student with two teachers are accepted;
   - a same-teacher duplicate is refused;
   - a re-run is idempotent.
-- [ ] T053 [US3] Frontend: `ContactTeacherButton.tsx` sends `course` or `teacher_profile` from its page, and `enrollments/page.tsx` sends the course. The thread list shows `teacher.name`. Update `frontend/e2e/messages.spec.ts`.
+- [x] T053 [US3] Frontend: `ContactTeacherButton.tsx` sends `course` or `teacher_profile` from its page, and `enrollments/page.tsx` sends the course. The thread list shows `teacher.name`. Update `frontend/e2e/messages.spec.ts`.
 
 **Checkpoint**: mutation proof 4.
 

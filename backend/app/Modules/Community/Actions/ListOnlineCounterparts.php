@@ -64,7 +64,7 @@ class ListOnlineCounterparts extends Action
     private function counterpartUuid(Conversation $conversation, User $reader): ?string
     {
         $person = (int) $conversation->student_user_id === (int) $reader->getKey()
-            ? $conversation->workspace?->owner
+            ? $conversation->teacher
             : $conversation->student;
 
         if ($person === null || (int) $person->getKey() === (int) $reader->getKey()) {

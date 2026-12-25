@@ -12,6 +12,7 @@ use App\Modules\Community\Support\ConversationSides;
 use App\Modules\Community\Support\RoomCourses;
 use App\Modules\Community\Support\TeacherInboxSettings;
 use App\Modules\Community\Support\TeacherStanding;
+use App\Modules\Community\Support\ThreadStaff;
 use App\Modules\Community\Support\WriteBanReader;
 use App\Modules\Courses\Models\Lesson;
 use App\Modules\Identity\Support\PlatformRole;
@@ -62,6 +63,7 @@ class ConversationPolicy
         private readonly TeacherInboxSettings $inbox,
         private readonly TeacherStanding $standing,
         private readonly RoomCourses $roomCourses,
+        private readonly ThreadStaff $threadStaff,
     ) {}
 
     /** May this person read the thread at all? */
@@ -312,7 +314,7 @@ class ConversationPolicy
         | subscription and a cohort seat both imply one (see
         | `ProspectAllowance`), so there is nothing to add beside it.
         */
-        if ($this->enrollments->hasActiveEnrollmentInWorkspace($student, (int) $conversation->workspace_id)) {
+        if ($this->enrollments->hasActiveEnrollmentInWorkspace($student, (int) $conversation->workspace_id, $conversation->colleagueTeacherId())) {
             return Response::allow();
         }
 
@@ -422,7 +424,7 @@ class ConversationPolicy
         $workspaceId = (int) $conversation->workspace_id;
 
         if (! $conversation->kind->isPublic()) {
-            return $this->assistants->mayActOnStudent($user, $workspaceId, (int) $conversation->student_user_id)
+            return $this->threadStaff->allows($user, $conversation)
                 ? Response::allow()
                 : StaffScope::rowRefusal();
         }
@@ -677,7 +679,7 @@ class ConversationPolicy
             return Response::deny('لا تملك صلاحيّة الاطّلاع على رسائل الطلاب.');
         }
 
-        return $this->assistants->mayActOnStudent($user, $workspaceId, (int) $conversation->student_user_id)
+        return $this->threadStaff->allows($user, $conversation)
             ? Response::allow()
             : StaffScope::rowRefusal();
     }

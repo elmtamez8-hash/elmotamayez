@@ -9,6 +9,7 @@ use App\Modules\Learning\Models\Enrollment;
 use App\Shared\Contracts\EnrollmentDirectory;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Learning's answer to "is this person entitled?".
@@ -34,22 +35,24 @@ class EloquentEnrollmentDirectory implements EnrollmentDirectory
             ->exists();
     }
 
-    public function hasActiveEnrollmentInWorkspace(User $user, int $workspaceId): bool
+    public function hasActiveEnrollmentInWorkspace(User $user, int $workspaceId, ?int $teacherId = null): bool
     {
         return Enrollment::query()
             ->withoutWorkspaceScope()
             ->where('student_user_id', $user->getKey())
             ->where('workspace_id', $workspaceId)
+            ->when($teacherId !== null, fn ($query) => $query->whereIn('course_id', DB::table('courses')->select('id')->where('teacher_user_id', $teacherId)))
             ->whereIn('status', Enrollment::GRANTING_STATUSES)
             ->exists();
     }
 
-    public function accessEndedAt(User $user, int $workspaceId): ?CarbonImmutable
+    public function accessEndedAt(User $user, int $workspaceId, ?int $teacherId = null): ?CarbonImmutable
     {
         $latest = Enrollment::query()
             ->withoutWorkspaceScope()
             ->where('student_user_id', $user->getKey())
             ->where('workspace_id', $workspaceId)
+            ->when($teacherId !== null, fn ($query) => $query->whereIn('course_id', DB::table('courses')->select('id')->where('teacher_user_id', $teacherId)))
             ->whereNotIn('status', Enrollment::GRANTING_STATUSES)
             ->max('updated_at');
 

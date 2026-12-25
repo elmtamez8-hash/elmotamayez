@@ -7,9 +7,11 @@ namespace App\Modules\Community\Actions;
 use App\Models\User;
 use App\Modules\Community\Data\PostMessageData;
 use App\Modules\Community\Data\StartConversationData;
+use App\Modules\Community\Data\ThreadTarget;
 use App\Modules\Community\Enums\ConversationKind;
 use App\Modules\Community\Models\Conversation;
 use App\Modules\Community\Models\Message;
+use App\Modules\Community\Support\ThreadTeacher;
 use App\Modules\Tenancy\Models\Workspace;
 use App\Shared\Actions\Action;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -46,7 +48,10 @@ class StartConversation extends Action
     /** How long a word-for-word repeat of the newest line counts as a retry. */
     private const RESEND_WINDOW_SECONDS = 60;
 
-    public function __construct(private readonly PostMessage $post) {}
+    public function __construct(
+        private readonly PostMessage $post,
+        private readonly ThreadTeacher $teachers,
+    ) {}
 
     public function handle(User $actor, StartConversationData $data): Conversation
     {
@@ -59,7 +64,8 @@ class StartConversation extends Action
         $student = $this->resolveStudent($actor, $data);
         $message = new PostMessageData('', $data->body);
 
-        $existing = $this->find((int) $workspace->getKey(), (int) $student->getKey());
+        $candidate = $this->thread($actor, $workspace, $student, $data->target);
+        $existing = $candidate->exists ? $candidate : null;
 
         if ($existing instanceof Conversation) {
             if ($this->isResend($actor, $existing, $message->body)) {
@@ -71,19 +77,13 @@ class StartConversation extends Action
             return $existing->refresh();
         }
 
-        $candidate = new Conversation([
-            'workspace_id' => $workspace->getKey(),
-            'kind' => ConversationKind::Private,
-            'student_user_id' => $student->getKey(),
-        ]);
-
         try {
             $this->post->deliver($actor, $candidate, $message);
         } catch (QueryException $e) {
             // The loser. The row exists because somebody else just wrote it, so
             // re-read rather than deciding from a driver-specific error code —
             // whether the row is there is the check, and it is engine-agnostic.
-            $winner = $this->find((int) $workspace->getKey(), (int) $student->getKey());
+            $winner = $this->find((int) $workspace->getKey(), (int) $student->getKey(), $candidate->threadTeacherId());
 
             if (! $winner instanceof Conversation) {
                 throw $e;
@@ -128,12 +128,13 @@ class StartConversation extends Action
     }
 
     /** The one private thread between this workspace and this student, if any. */
-    public function find(int $workspaceId, int $studentId): ?Conversation
+    public function find(int $workspaceId, int $studentId, int $teacherId): ?Conversation
     {
         return Conversation::query()
             ->withoutWorkspaceScope()
             ->where('workspace_id', $workspaceId)
             ->where('student_user_id', $studentId)
+            ->where('teacher_user_id', $teacherId)
             ->where('kind', ConversationKind::Private->value)
             ->first();
     }
@@ -151,5 +152,18 @@ class StartConversation extends Action
         }
 
         return $student;
+    }
+
+    /** The thread this person would write in: the one that exists, or an unsaved one. */
+    public function thread(User $actor, Workspace $workspace, User $student, ThreadTarget $target): Conversation
+    {
+        $teacherId = $this->teachers->resolve($actor, $workspace, $student, $target);
+
+        return $this->find((int) $workspace->getKey(), (int) $student->getKey(), $teacherId)
+            ?? (new Conversation([
+                'workspace_id' => $workspace->getKey(),
+                'kind' => ConversationKind::Private,
+                'student_user_id' => $student->getKey(),
+            ]))->forceFill(['teacher_user_id' => $teacherId]);
     }
 }

@@ -58,6 +58,8 @@ export interface Conversation {
    * Null in a public room, which is a class rather than a person.
    */
   counterparty_name: string | null;
+  /** The colleague a thread belongs to, for whoever runs the academy; null for the reader's own. */
+  with_teacher?: string | null;
   /**
    * The face beside `counterparty_name` — the teacher for a student, the student
    * for the teaching side. Null draws the initial.
@@ -144,6 +146,9 @@ export interface ContactOptions {
   note: string | null;
 }
 
+/** The page a private thread is opened from; the server reads its teacher from it. */
+export type ThreadTarget = { course?: string; teacher_profile?: string };
+
 /**
  * Where «راسِل» / «تواصل مع المدرّس» takes the reader when no thread exists yet.
  *
@@ -153,10 +158,11 @@ export interface ContactOptions {
  */
 export function composeHref(params: {
   workspace: string;
+  target?: ThreadTarget;
   student?: string | null;
   remaining?: number | null;
 }): string {
-  const query = new URLSearchParams({ workspace: params.workspace });
+  const query = new URLSearchParams({ workspace: params.workspace, ...params.target });
 
   if (params.student) query.set("student", params.student);
   if (params.remaining !== null && params.remaining !== undefined) {
@@ -174,6 +180,7 @@ export function composeHref(params: {
 export function contactTarget(
   option: ContactOption,
   workspaceUuid: string,
+  target?: ThreadTarget,
 ): { href: string } | { reason: string } {
   if (option.conversation_uuid !== null) return { href: `/messages/${option.conversation_uuid}` };
 
@@ -184,6 +191,7 @@ export function contactTarget(
   return {
     href: composeHref({
       workspace: workspaceUuid,
+      target,
       // The reader themself needs no `student`; a guardian names the child.
       student: option.student_name === null ? null : option.student_uuid,
       remaining: option.remaining,
@@ -213,25 +221,27 @@ export const conversations = {
    * conversation, or writes into it if it already exists. There is no way to
    * open an empty one.
    */
-  start: (workspaceUuid: string, body: string, studentUuid?: string | null) =>
+  start: (workspaceUuid: string, body: string, studentUuid?: string | null, target?: ThreadTarget) =>
     api.post<Conversation>("/conversations", {
       workspace: workspaceUuid,
       body,
+      ...target,
       ...(studentUuid ? { student: studentUuid } : {}),
     }),
 
   /** Who a first message would go to; null when this reader may not write there. */
-  recipient: (workspaceUuid: string, studentUuid?: string | null) =>
+  recipient: (workspaceUuid: string, studentUuid?: string | null, target?: ThreadTarget) =>
     api.get<{ data: { name: string | null } }>(
       `/conversations/recipient?${new URLSearchParams({
         workspace: workspaceUuid,
+        ...target,
         ...(studentUuid ? { student: studentUuid } : {}),
       }).toString()}`,
     ),
 
-  contactOptions: (workspaceUuid: string) =>
+  contactOptions: (workspaceUuid: string, target?: ThreadTarget) =>
     api.get<{ data: ContactOptions }>(
-      `/conversations/contact-options?workspace=${encodeURIComponent(workspaceUuid)}`,
+      `/conversations/contact-options?${new URLSearchParams({ workspace: workspaceUuid, ...target }).toString()}`,
     ),
 
   /**

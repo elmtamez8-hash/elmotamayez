@@ -57,7 +57,7 @@ export function MessageStudentButton({
         conversations.list(),
       ]);
       const existing = (list.data ?? []).find(
-        (row) => row.kind === "private" && row.student_uuid === studentUuid,
+        (row) => row.kind === "private" && row.student_uuid === studentUuid && !row.with_teacher,
       );
 
       router.push(

@@ -52,8 +52,10 @@ interface EnrollmentDirectory
      * It is simply no longer sufficient on its own, which is why the change is
      * recorded here rather than left for whoever writes the charge path to
      * rediscover and settle by coin toss.
+     *
+     * `$teacherId` narrows it to one teacher's courses.
      */
-    public function hasActiveEnrollmentInWorkspace(User $user, int $workspaceId): bool;
+    public function hasActiveEnrollmentInWorkspace(User $user, int $workspaceId, ?int $teacherId = null): bool;
 
     /**
      * When this user's LAST enrolment in this workspace stopped granting access,
@@ -70,7 +72,7 @@ interface EnrollmentDirectory
      * which touches it. A later unrelated write to a lapsed row can only move
      * this LATER — the strict direction: fewer earlier replies count.
      */
-    public function accessEndedAt(User $user, int $workspaceId): ?CarbonImmutable;
+    public function accessEndedAt(User $user, int $workspaceId, ?int $teacherId = null): ?CarbonImmutable;
 
     /**
      * Every course this user is actively enrolled in.

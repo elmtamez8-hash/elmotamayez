@@ -54,7 +54,7 @@ class ProspectAllowance
             return false;
         }
 
-        return ! $this->enrollments->hasActiveEnrollmentInWorkspace($student, (int) $conversation->workspace_id);
+        return ! $this->enrollments->hasActiveEnrollmentInWorkspace($student, (int) $conversation->workspace_id, $conversation->colleagueTeacherId());
     }
 
     /** When the student became a prospect; null = the beginning of the thread. */
@@ -64,7 +64,7 @@ class ProspectAllowance
 
         return $student === null
             ? null
-            : $this->enrollments->accessEndedAt($student, (int) $conversation->workspace_id);
+            : $this->enrollments->accessEndedAt($student, (int) $conversation->workspace_id, $conversation->colleagueTeacherId());
     }
 
     /**

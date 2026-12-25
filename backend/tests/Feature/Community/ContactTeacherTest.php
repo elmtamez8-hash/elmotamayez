@@ -11,6 +11,7 @@ use App\Modules\Community\Models\Message;
 use App\Modules\Community\Models\ModerationAction;
 use App\Modules\Community\Policies\ConversationPolicy;
 use App\Modules\Community\Support\TeacherInboxSettings;
+use App\Modules\Community\Support\ThreadTeacher;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Identity\Models\ParentStudentRelation;
 use App\Modules\Identity\Support\PlatformRole;
@@ -406,6 +407,8 @@ it('throttles opening conversations per account with its own limiter', function 
 it('delivers the loser of a first-message race into the winner, losing no words', function (): void {
     $fired = false;
     $base = DB::transactionLevel();
+    $teacher = app(ThreadTeacher::class)
+        ->onlyTeacherOf((int) $this->workspace->getKey(), (int) $this->subscriber->getKey()) ?? $this->workspace->owner_user_id;
 
     /*
     | The rival device inserts the thread in the instant between this request's
@@ -413,7 +416,7 @@ it('delivers the loser of a first-message race into the winner, losing no words'
     | from the look-up itself, OUTSIDE the send's transaction: a rival written
     | inside it would roll back with the loser on this one connection.
     */
-    DB::listen(function (QueryExecuted $query) use (&$fired, $base): void {
+    DB::listen(function (QueryExecuted $query) use (&$fired, $base, $teacher): void {
         if ($fired
             || DB::transactionLevel() !== $base
             || ! str_starts_with($query->sql, 'select * from "conversations"')
@@ -427,6 +430,7 @@ it('delivers the loser of a first-message race into the winner, losing no words'
             'uuid' => (string) Str::uuid(),
             'workspace_id' => $this->workspace->getKey(),
             'kind' => 'private',
+            'teacher_user_id' => $teacher,
             'student_user_id' => $this->subscriber->getKey(),
             'created_at' => now(),
             'updated_at' => now(),
