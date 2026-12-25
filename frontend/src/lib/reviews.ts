@@ -155,6 +155,8 @@ export interface ReportCard {
 
 export interface GradingScheme {
   uuid: string;
+  /** Whose weights these are. Null: the academy's, for whoever set none. */
+  teacher_name?: string | null;
   period_start: string;
   period_end: string;
   weights: Record<string, number>;

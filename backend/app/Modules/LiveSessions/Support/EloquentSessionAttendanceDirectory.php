@@ -16,8 +16,10 @@ use App\Modules\LiveSessions\Models\SessionBooking;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Contracts\SessionAttendanceDirectory;
 use App\Shared\Data\MakeUpOffer;
+use App\Shared\Support\TeacherSlice;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -438,6 +440,7 @@ class EloquentSessionAttendanceDirectory implements SessionAttendanceDirectory
         int $workspaceId,
         CarbonImmutable $from,
         CarbonImmutable $to,
+        ?TeacherSlice $slice = null,
     ): ?float {
         /*
         | ⚠️ THE UPPER BOUND IS THE START OF THE NEXT DAY. `starts_at` is a
@@ -451,6 +454,18 @@ class EloquentSessionAttendanceDirectory implements SessionAttendanceDirectory
             ->where('status', ClassSessionStatus::Completed)
             ->where('starts_at', '>=', $from->startOfDay())
             ->where('starts_at', '<', $to->startOfDay()->addDay())
+            ->when($slice !== null, fn ($query) => $query->where(fn ($mine) => $mine
+                ->whereIn('course_id', $slice->courseIds ?? [])
+                // A private hour names no course: it counts for the calendar it was
+                // taught on, and only for a student who was in it.
+                ->orWhere(fn ($hour) => $hour
+                    ->whereNull('course_id')
+                    ->where(fn ($calendar) => $calendar
+                        ->whereIn('teacher_profile_id', DB::table('teacher_profiles')->select('id')->where('user_id', $slice?->teacherId))
+                        ->when($slice?->isOwner === true, fn ($owner) => $owner->orWhereNull('teacher_profile_id')))
+                    ->whereExists(fn ($row) => $row->from('attendances')
+                        ->whereColumn('attendances.class_session_id', 'class_sessions.id')
+                        ->where('attendances.student_user_id', $student->getKey())))))
             ->pluck('id');
 
         // No class was held. Null rather than zero: a term with no sessions is

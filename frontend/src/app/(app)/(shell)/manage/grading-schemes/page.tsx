@@ -11,6 +11,7 @@ import { HistoryIcon, ProgressIcon, ScheduleIcon, SparkIcon } from "@/components
 import { EmptyState } from "@/components/ui/states/EmptyState";
 import { ErrorState } from "@/components/ui/states/ErrorState";
 import { RowsSkeleton } from "@/components/ui/states/LoadingSkeleton";
+import { useAuth } from "@/lib/auth-context";
 import { userMessage } from "@/lib/errors";
 import { counted } from "@/lib/labels";
 import { arabicNumber } from "@/lib/numerals";
@@ -40,6 +41,7 @@ const SCHEMES = {
  * `RecordRow`s, with the three list states from `states/`.
  */
 export default function GradingSchemesPage() {
+  const { user } = useAuth();
   const [rows, setRows] = useState<GradingScheme[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [busy, setBusy] = useState(false);
@@ -87,7 +89,13 @@ export default function GradingSchemesPage() {
 
       <Card as="section" labelledBy="new-grading-scheme">
         <div className="mb-4">
-          <SectionHeading id="new-grading-scheme" Icon={SparkIcon} title="تركيبة جديدة" />
+          <SectionHeading id="new-grading-scheme" Icon={SparkIcon} title="تركيبة جديدة"
+            description={
+              user?.acts_for_whole_academy === true
+                ? "تسري على كورساتك، وعلى كل مدرس في الأكاديمية لم يحدد أوزانه."
+                : "تسري على درجات طلابك معك أنت فقط، ولا تغيّر درجاتهم مع مدرس آخر."
+            }
+          />
         </div>
         <GradingSchemeForm onSave={save} busy={busy} error={error} />
       </Card>
@@ -118,7 +126,7 @@ export default function GradingSchemesPage() {
                   key={scheme.uuid}
                   level={4}
                   Icon={ScheduleIcon}
-                  title={cardPeriodLabel(scheme)}
+                  title={`${cardPeriodLabel(scheme)} · ${scheme.teacher_name ?? "أوزان الأكاديمية"}`}
                   meta={GRADE_COMPONENTS.map((component) => ({
                     key: component.key,
                     label: component.label,

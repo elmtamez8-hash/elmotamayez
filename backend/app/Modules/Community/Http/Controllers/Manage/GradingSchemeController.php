@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Community\Http\Controllers\Manage;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Modules\Community\Actions\SaveGradingScheme;
 use App\Modules\Community\Data\GradingSchemeData;
 use App\Modules\Community\Http\Requests\SaveGradingSchemeRequest;
@@ -22,18 +23,22 @@ class GradingSchemeController extends Controller
         abort_if($request->user()?->cannot('manage', GradingScheme::class) ?? true, 403);
 
         $workspaceId = app(WorkspaceContext::class)->id();
-        $scoped = $workspaceId === null
-            ? null
-            : app(AssistantScopeDirectory::class)->scopedCourseIdsFor($this->currentUser($request), $workspaceId);
+        $reader = $this->currentUser($request);
+        $directory = app(AssistantScopeDirectory::class);
+        $scoped = $workspaceId === null ? null : $directory->scopedCourseIdsFor($reader, $workspaceId);
+        $names = User::query()->whereIn('id', GradingScheme::query()->select('teacher_user_id'))->get(['id', 'first_name', 'last_name'])->keyBy('id');
 
         return GradingScheme::query()
             // Their own courses, and the academy's default, which grades them too.
-            ->when($scoped !== null, fn ($query) => $query->whereIn('course_id', [GradingScheme::ALL_COURSES, ...($scoped ?? [])]))
+            ->when($scoped !== null, fn ($query) => $query->whereIn('course_id', [GradingScheme::ALL_COURSES, ...($scoped ?? [])])
+                ->whereIn('teacher_user_id', [GradingScheme::ACADEMY, $directory->linkedTeacherOf($reader, (int) $workspaceId) ?? (int) $reader->getKey()]))
             ->latest('period_end')
             ->get()
             ->map(fn (GradingScheme $scheme): array => [
                 'uuid' => $scheme->uuid,
                 'course_id' => $scheme->course_id,
+                // Null: the academy's own, which grades whoever set none.
+                'teacher_name' => $names->get($scheme->teacher_user_id)?->name,
                 'period_start' => $scheme->period_start->toDateString(),
                 'period_end' => $scheme->period_end->toDateString(),
                 'weights' => $scheme->weights,

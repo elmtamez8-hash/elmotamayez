@@ -27,6 +27,9 @@ class GradingScheme extends BaseModel
     /** The whole-workspace sentinel — see the migration for why it is not NULL. */
     public const ALL_COURSES = 0;
 
+    /** The academy's own scheme: whoever set none of their own is graded by it. */
+    public const ACADEMY = 0;
+
     /**
      * The four components, in the order every screen and every payload reads
      * them. `participation` is the teacher's own periodic-review axis: it is the
@@ -45,6 +48,7 @@ class GradingScheme extends BaseModel
 
     protected $fillable = [
         'workspace_id',
+        'teacher_user_id',
         'course_id',
         'period_start',
         'period_end',
@@ -64,6 +68,7 @@ class GradingScheme extends BaseModel
             'period_end' => 'date:Y-m-d',
             'weights' => 'array',
             'course_id' => 'integer',
+            'teacher_user_id' => 'integer',
         ];
     }
 }

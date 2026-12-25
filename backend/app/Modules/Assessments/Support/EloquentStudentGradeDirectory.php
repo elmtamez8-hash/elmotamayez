@@ -8,7 +8,10 @@ use App\Models\User;
 use App\Modules\Assessments\Models\Attempt;
 use App\Modules\Assessments\Models\Submission;
 use App\Shared\Contracts\StudentGradeDirectory;
+use App\Shared\Support\TeacherSlice;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Assessments' answer to "what did this student officially score?".
@@ -26,14 +29,15 @@ class EloquentStudentGradeDirectory implements StudentGradeDirectory
         int $workspaceId,
         CarbonImmutable $from,
         CarbonImmutable $to,
+        ?TeacherSlice $slice = null,
     ): array {
         return [
-            'exams' => $this->exams($student, $workspaceId, $from, $to),
-            'homework' => $this->homework($student, $workspaceId, $from, $to),
+            'exams' => $this->exams($student, $workspaceId, $from, $to, $slice),
+            'homework' => $this->homework($student, $workspaceId, $from, $to, $slice),
         ];
     }
 
-    private function exams(User $student, int $workspaceId, CarbonImmutable $from, CarbonImmutable $to): ?float
+    private function exams(User $student, int $workspaceId, CarbonImmutable $from, CarbonImmutable $to, ?TeacherSlice $slice): ?float
     {
         /** @var object{scored: string|float|null, possible: string|float|null}|null $row */
         $row = Attempt::query()
@@ -43,6 +47,7 @@ class EloquentStudentGradeDirectory implements StudentGradeDirectory
             ->where('is_practice', false)
             ->where('status', Attempt::STATUS_GRADED)
             ->whereNotNull('exam_id')
+            ->when($slice, fn ($query, TeacherSlice $slice) => $query->whereIn('exam_id', $this->idsOf('exams', $workspaceId, $slice)))
             ->whereBetween('submitted_at', $this->window($from, $to))
             ->selectRaw('SUM(score) as scored, SUM(max_score) as possible')
             ->first();
@@ -50,7 +55,7 @@ class EloquentStudentGradeDirectory implements StudentGradeDirectory
         return $this->percentage($row?->scored, $row?->possible);
     }
 
-    private function homework(User $student, int $workspaceId, CarbonImmutable $from, CarbonImmutable $to): ?float
+    private function homework(User $student, int $workspaceId, CarbonImmutable $from, CarbonImmutable $to, ?TeacherSlice $slice): ?float
     {
         /** @var object{scored: string|float|null, possible: string|float|null}|null $row */
         $row = Submission::query()
@@ -62,6 +67,7 @@ class EloquentStudentGradeDirectory implements StudentGradeDirectory
             // not fall while they wait for it.
             ->whereNotNull('submissions.graded_at')
             ->whereNotNull('submissions.score')
+            ->when($slice, fn ($query, TeacherSlice $slice) => $query->whereIn('submissions.assignment_id', $this->idsOf('assignments', $workspaceId, $slice)))
             ->whereBetween('submissions.graded_at', $this->window($from, $to))
             ->join('assignments', 'assignments.id', '=', 'submissions.assignment_id')
             ->selectRaw('SUM(submissions.score) as scored, SUM(assignments.points) as possible')
@@ -95,5 +101,14 @@ class EloquentStudentGradeDirectory implements StudentGradeDirectory
         }
 
         return round((float) $scored / (float) $possible * 100, 2);
+    }
+
+    /** One teacher's exams or homework; what names no course is the owner's. */
+    private function idsOf(string $table, int $workspaceId, TeacherSlice $slice): Builder
+    {
+        return DB::table($table)->select('id')->where('workspace_id', $workspaceId)
+            ->where(fn (Builder $query) => $query
+                ->whereIn('course_id', $slice->courseIds)
+                ->when($slice->isOwner, fn (Builder $owner) => $owner->orWhereNull('course_id')));
     }
 }

@@ -7,6 +7,7 @@ namespace App\Modules\Community\Actions;
 use App\Models\User;
 use App\Modules\Community\Data\GradingSchemeData;
 use App\Modules\Community\Models\GradingScheme;
+use App\Modules\Community\Support\SchemeAuthor;
 use App\Modules\Courses\Models\Course;
 use App\Shared\Actions\Action;
 use App\Shared\Contracts\AssistantScopeDirectory;
@@ -89,16 +90,19 @@ class SaveGradingScheme extends Action
         | course (`mayActOnCourse(null)` refuses them, as every sibling door for
         | this permission already did).
         */
-        if (! app(AssistantScopeDirectory::class)->mayActOnCourse(
-            $author,
-            $workspaceId,
-            $courseId === GradingScheme::ALL_COURSES ? null : $courseId,
-        )) {
+        // Whoever acts for less than the academy sets their own teacher's weights,
+        // which grade that teacher's part of the report and nobody else's.
+        $teacherId = $courseId === GradingScheme::ALL_COURSES
+            ? SchemeAuthor::writes($author, $workspaceId)
+            : (app(AssistantScopeDirectory::class)->mayActOnCourse($author, $workspaceId, $courseId) ? GradingScheme::ACADEMY : null);
+
+        if ($teacherId === null) {
             StaffScope::pickYourCourse();
         }
 
         $scheme = GradingScheme::firstOrNew([
             'workspace_id' => $workspaceId,
+            'teacher_user_id' => $teacherId,
             'course_id' => $courseId,
             'period_start' => $data->periodStart->toDateString(),
             'period_end' => $data->periodEnd->toDateString(),
