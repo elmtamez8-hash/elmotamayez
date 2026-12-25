@@ -19,6 +19,10 @@ const update = vi.fn();
 
 // The rich editor (Tiptap) has its own tests; here it is a labelled field that,
 // like the real one, reads `value` once on mount and hands Markdown back.
+// Whoever runs the academy, unless a case says otherwise.
+const account = vi.hoisted(() => ({ user: { acts_for_whole_academy: true } as Record<string, unknown> }));
+vi.mock("@/lib/auth-context", () => ({ useAuth: () => account }));
+
 vi.mock("@/components/ui/RichMarkdownEditor", () => ({
   RichMarkdownEditor: ({
     id,

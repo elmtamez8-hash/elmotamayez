@@ -15,6 +15,10 @@ const submissions = vi.fn();
 const grade = vi.fn();
 const openFile = vi.fn();
 
+// Whoever runs the academy, unless a case says otherwise.
+const account = vi.hoisted(() => ({ user: { acts_for_whole_academy: true } as Record<string, unknown> }));
+vi.mock("@/lib/auth-context", () => ({ useAuth: () => account }));
+
 vi.mock("@/lib/assignments", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/assignments")>()),
   assignments: {

@@ -10,8 +10,12 @@ use App\Modules\Courses\Models\Course;
 use App\Modules\Learning\Models\Cohort;
 use App\Modules\Marketplace\Models\Subject;
 use App\Modules\Tenancy\Models\Workspace;
+use App\Modules\Tenancy\Support\Permissions;
+use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\CohortDirectory;
 use App\Shared\Contracts\EnrollmentDirectory;
+use App\Shared\Support\StaffScope;
+use App\Shared\Support\WorkspaceContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -38,6 +42,7 @@ class AssignmentFilterOptions
     public function __construct(
         private readonly EnrollmentDirectory $enrollments,
         private readonly CohortDirectory $cohorts,
+        private readonly AssistantScopeDirectory $assistants,
     ) {}
 
     /**
@@ -50,11 +55,22 @@ class AssignmentFilterOptions
      */
     public function for(User $student): array
     {
+        // Spec 043 — staff are offered what their own list holds, and no more.
+        $workspaceId = app(WorkspaceContext::class)->id();
+        $scoped = $workspaceId === null || ! $student->can(Permissions::ASSIGNMENTS_MANAGE)
+            ? null
+            : $this->assistants->scopedCourseIdsFor($student, $workspaceId);
+
         $base = fn (): Builder => StudentScope::forReader(
             Assignment::query()->published(),
             $student,
             $this->enrollments,
-        );
+        )->when($scoped !== null, fn (Builder $rows): Builder => StaffScope::whereCourseIn(
+            $rows,
+            'course_id',
+            $scoped ?? [],
+            $this->assistants->mayActOnCourse($student, (int) $workspaceId, null),
+        ));
 
         // Two ids lists off the same predicate, then two labelled reads. Never a
         // lookup per row, and never the full catalogue filtered in PHP.

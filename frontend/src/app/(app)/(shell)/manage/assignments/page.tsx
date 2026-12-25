@@ -7,6 +7,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { FilterBar } from "@/components/ui/FilterBar";
+import { useAuth } from "@/lib/auth-context";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { RecordList, RecordRow } from "@/components/ui/RecordList";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -39,7 +40,7 @@ import type { CourseOption } from "@/lib/types";
 import { AssignmentForm } from "./AssignmentForm";
 import { arabicNumber } from "@/lib/numerals";
 
-type StatusFilter = "all" | "published" | "draft";
+type StatusFilter = "all" | "published" | "draft" | "none";
 
 /**
  * The teacher's homework: what is set, and what is waiting to be marked.
@@ -59,6 +60,8 @@ type StatusFilter = "all" | "published" | "draft";
  * reaches the rest.
  */
 export default function ManageAssignmentsPage() {
+  const { user } = useAuth();
+  const wholeAcademy = user?.acts_for_whole_academy === true;
   const [status, setStatus] = useState<StatusFilter>("all");
   const [query, setQuery] = useState("");
   const searched = useDebouncedValue(query);
@@ -78,7 +81,12 @@ export default function ManageAssignmentsPage() {
    */
   const fetchPage = useCallback(
     (page: number) =>
-      assignments.list({ page, q: searched, status: status === "all" ? undefined : status }),
+      assignments.list({
+        page,
+        q: searched,
+        status: status === "published" || status === "draft" ? status : undefined,
+        course: status === "none" ? "none" : undefined,
+      }),
     [searched, status],
   );
   const list = usePagedList<Assignment, Record<Assignment["status"], number>>(fetchPage);
@@ -140,6 +148,7 @@ export default function ManageAssignmentsPage() {
           key={editing === "new" ? "new" : editing.uuid}
           editing={editing === "new" ? null : editing}
           courses={courses}
+          wholeAcademy={wholeAcademy}
           onSaved={saved}
           onCancel={() => setEditing(null)}
         />
@@ -180,6 +189,8 @@ export default function ManageAssignmentsPage() {
                 { key: "all", label: "الكل", count: everything },
                 { key: "published", label: "المنشورة", count: publishedCount },
                 { key: "draft", label: "المسوّدات", count: drafts },
+                // Set for no course: the academy's own, so only its owner is asked.
+                ...(wholeAcademy ? [{ key: "none", label: "بلا كورس" }] : []),
               ],
             }}
             summary={

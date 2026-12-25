@@ -414,6 +414,7 @@ export const mainNav: NavItem[] = [
   {
     href: "/manage/store/shipments",
     officer: true,
+    academy: true,
     label: "الشحنات",
     Icon: ShipmentIcon,
     permission: P.storeShipmentsManage,
@@ -791,7 +792,7 @@ export function allowedNav(items: NavItem[], user: User | null): NavItem[] {
     .filter(
       (item) =>
         can(user, item.permission)
-        && (item.academy !== true || user?.acts_for_whole_academy === true)
+        && (item.academy !== true || user?.acts_for_whole_academy === true || (officer && item.officer === true))
         && (!officer || item.officer === true || platformNav.includes(item))
         && (item.audience === undefined || item.audience.includes(who))
         && (item.needsTeacherProfile !== true || user?.teacher_profile_uuid != null)

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { AnnouncementForm } from "@/components/community/AnnouncementForm";
+import { useAuth } from "@/lib/auth-context";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -84,6 +85,7 @@ function audienceTitle(announcement: Announcement): string {
  * the server's `meta.total` when it sends one.
  */
 export default function AnnouncementsPage() {
+  const { user } = useAuth();
   const [rows, setRows] = useState<Announcement[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [courses, setCourses] = useState<Array<{ uuid: string; title: string }>>([]);
@@ -228,6 +230,7 @@ export default function AnnouncementsPage() {
           error={error}
           courses={courses}
           sessions={sessions}
+          wholeAcademy={user?.acts_for_whole_academy === true}
         />
       </Card>
 

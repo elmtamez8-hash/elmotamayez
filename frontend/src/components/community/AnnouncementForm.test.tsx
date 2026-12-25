@@ -178,3 +178,12 @@ describe("AnnouncementForm", () => {
     expect((screen.getByRole("button", { name: "حفظ" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
+
+describe("a teacher who does not run the academy (spec 043)", () => {
+  it("is not offered «كلّ الطلاب»", () => {
+    render(<AnnouncementForm onSubmit={vi.fn()} courses={[{ uuid: "c-1", title: "الجبر" }]} wholeAcademy={false} />);
+    const audience = screen.getByLabelText("من يصله") as HTMLSelectElement;
+    expect([...audience.options].map((option) => option.value)).not.toContain("all");
+    expect(audience.value).toBe("course");
+  });
+});

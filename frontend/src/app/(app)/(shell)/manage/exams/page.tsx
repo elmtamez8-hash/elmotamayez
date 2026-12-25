@@ -151,11 +151,17 @@ export default function ManageExamsPage() {
 
       {typeof course === "string" && (
         <div className="flex flex-wrap items-center gap-3">
-          <Badge tone="info">اختبارات كورس واحد فقط</Badge>
+          <Badge tone="info">{course === "none" ? "اختبارات بلا كورس" : "اختبارات كورس واحد فقط"}</Badge>
           <Button size="sm" variant="ghost" onClick={showAll}>
             اعرض كل الاختبارات
           </Button>
         </div>
+      )}
+
+      {course === null && user?.acts_for_whole_academy === true && (
+        <Button size="sm" variant="ghost" onClick={() => setCourse("none")}>
+          اعرض الاختبارات بلا كورس
+        </Button>
       )}
 
       <Table
@@ -164,7 +170,7 @@ export default function ManageExamsPage() {
         rowKey={(row) => row.uuid}
         caption="اختباراتك بحالتها وعدد أسئلتها"
         state={loading ? "loading" : failed ? "error" : exams.length === 0 ? "empty" : "ready"}
-        emptyTitle={typeof course === "string" ? "لا اختبارات في هذا الكورس بعد" : "لا اختبارات بعد"}
+        emptyTitle={course === "none" ? "لا اختبارات بلا كورس" : typeof course === "string" ? "لا اختبارات في هذا الكورس بعد" : "لا اختبارات بعد"}
         emptyDescription="أنشئ اختباراً لتقيس فهم طلابك لما شرحته."
         emptyAction={canCreate ? <Button href="/exams/new">اختبار جديد</Button> : undefined}
         onRetry={load}
