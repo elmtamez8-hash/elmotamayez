@@ -18,7 +18,7 @@ declare(strict_types=1);
 | deleting its line; adding a door without a scope check fails here.
 */
 
-const SCOPE_CALLS = '/AssistantScopeDirectory|->assistants->|->scope->|mayActOn|whoMayActOn|actsForCalendar|actsForWholeAcademy|scopedCourseIdsFor|scopedStudentIdsFor|isAssistantIn|within(Assistant|Session|Staff)Scope/';
+const SCOPE_CALLS = '/AssistantScopeDirectory|->assistants->|->scope->|mayActOn|whoMayActOn|actsForCalendar|actsForWholeAcademy|scopedCourseIdsFor|scopedStudentIdsFor|isAssistantIn|within(Assistant|Session|Staff)Scope|->teacherSide\(/';
 
 /** @return array<string, string> `Class::method` => body, comments stripped */
 function policyRowMethods(): array
