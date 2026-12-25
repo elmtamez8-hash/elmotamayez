@@ -153,7 +153,7 @@ it('tells the new teacher about homework handed in, not the old one', function (
         DB::table('notifications')->delete();
         app(NotifyTeacherAssignmentSubmitted::class)->handle(new AssignmentSubmitted($submission->fresh()));
 
-        return DB::table('notifications')->pluck('notifiable_id')->map(fn ($id): int => (int) $id)->unique()->values()->all();
+        return DB::table('notifications')->pluck('recipient_user_id')->map(fn ($id): int => (int) $id)->unique()->values()->all();
     };
 
     expect($told())->toBe([(int) $this->a->getKey()]);
