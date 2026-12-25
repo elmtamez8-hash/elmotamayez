@@ -7,6 +7,7 @@ namespace App\Modules\Community\Http\Controllers\Manage;
 use App\Http\Controllers\Controller;
 use App\Modules\Community\Actions\ListAssignableCourses;
 use App\Modules\Community\Actions\ListAssistants;
+use App\Modules\Community\Actions\MoveAssistantToTeacher;
 use App\Modules\Community\Actions\RevokeAssistant;
 use App\Modules\Community\Actions\SetAssistantScope;
 use App\Modules\Community\Data\AssistantScopeData;
@@ -15,6 +16,7 @@ use App\Modules\Community\Http\Resources\AssistantAssignmentResource;
 use App\Modules\Community\Http\Resources\AssistantCourseResource;
 use App\Modules\Community\Models\AssistantAssignment;
 use App\Modules\Community\Support\WorkspaceTeachers;
+use App\Modules\Tenancy\Support\TeachingMembers;
 use App\Shared\Support\WorkspaceContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,7 +50,10 @@ class AssistantController extends Controller
         abort_if($workspaceId === null, 403);
 
         return AssistantAssignmentResource::collection($action->handle($workspaceId))
-            ->additional(['meta' => ['teachers_count' => WorkspaceTeachers::count($workspaceId)]]);
+            ->additional(['meta' => [
+                'teachers_count' => WorkspaceTeachers::count($workspaceId),
+                'teachers' => TeachingMembers::options($workspaceId),
+            ]]);
     }
 
     /**
@@ -83,6 +88,15 @@ class AssistantController extends Controller
         return response()->json(
             AssistantAssignmentResource::make($updated->load(ListAssistants::RELATIONS))
         );
+    }
+
+    public function teacher(Request $request, AssistantAssignment $assignment, MoveAssistantToTeacher $action): JsonResponse
+    {
+        $this->authorize('update', $assignment);
+
+        $moved = $action->handle($assignment, (string) $request->validate(['teacher' => ['required', 'uuid']])['teacher']);
+
+        return response()->json(AssistantAssignmentResource::make($moved->load(ListAssistants::RELATIONS)));
     }
 
     public function destroy(AssistantAssignment $assignment, RevokeAssistant $action): Response

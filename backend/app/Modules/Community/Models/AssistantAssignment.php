@@ -80,6 +80,16 @@ class AssistantAssignment extends BaseModel
         return $this->belongsTo(User::class, 'assistant_user_id');
     }
 
+    /**
+     * The teacher they work for; null is a paused assistant, who reaches nothing.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function teacher(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'teacher_user_id');
+    }
+
     /** @return BelongsTo<User, $this> */
     public function invitedBy(): BelongsTo
     {

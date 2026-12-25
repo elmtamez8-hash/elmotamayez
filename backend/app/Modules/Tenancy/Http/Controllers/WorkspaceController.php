@@ -21,8 +21,10 @@ use App\Modules\Tenancy\Http\Requests\UpdateWorkspaceRequest;
 use App\Modules\Tenancy\Http\Resources\WorkspaceResource;
 use App\Modules\Tenancy\Models\Invitation;
 use App\Modules\Tenancy\Models\Workspace;
+use App\Modules\Tenancy\Support\Permissions;
 use App\Modules\Tenancy\Support\RoleLabels;
 use App\Modules\Tenancy\Support\Roles;
+use App\Modules\Tenancy\Support\TeachingMembers;
 use App\Shared\Contracts\AssistantScopeDirectory;
 use App\Shared\Contracts\EnrollmentDirectory;
 use DomainException;
@@ -108,6 +110,8 @@ class WorkspaceController extends Controller
                 'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),
                 'total' => $page->total(),
+                // For «which teacher will the assistant work with?», asked by whoever invites.
+                'teachers' => $this->currentUser($request)->can(Permissions::MEMBERS_INVITE) ? TeachingMembers::options($workspaceId) : [],
             ],
             'data' => $page->getCollection()->map(fn (User $member) => [
                 'uuid' => $member->uuid,
@@ -135,7 +139,7 @@ class WorkspaceController extends Controller
     {
         $this->authorize('manageMembers', $workspace);
 
-        $invitation = $action->handle($workspace, $request->validated('email'), $request->validated('role'), $this->currentUser($request));
+        $invitation = $action->handle($workspace, $request->validated('email'), $request->validated('role'), $this->currentUser($request), $request->validated('teacher'));
 
         return response()->json(['token' => $invitation->plainToken], 201);
     }

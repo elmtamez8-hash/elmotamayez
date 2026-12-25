@@ -39,6 +39,10 @@ class AssistantAssignmentResource extends JsonResource
                 'uuid' => $assistant->uuid,
                 'name' => $assistant->name,
             ],
+            'teacher' => $this->whenLoaded('teacher', fn () => $this->teacher === null ? null : [
+                'uuid' => $this->teacher->uuid,
+                'name' => $this->teacher->name,
+            ]),
             'workspace' => $workspace === null ? null : [
                 'uuid' => $workspace->uuid,
                 'name' => $workspace->name,

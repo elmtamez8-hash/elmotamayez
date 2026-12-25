@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api, fieldErrors } from "@/lib/api";
+import type { Teacher } from "@/lib/assistants";
 import { userMessage } from "@/lib/errors";
 import { roleLabel } from "@/lib/labels";
 import { P, can } from "@/lib/permissions";
@@ -67,6 +68,10 @@ export default function MembersPage() {
     if (ROLE_OPTIONS.some((o) => o.value === asked)) setRole(asked as string);
   }, []);
   const [inviting, setInviting] = useState(false);
+  const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [teacher, setTeacher] = useState("");
+  // One assistant, one teacher: asked only where there is a choice (spec 043).
+  const asksTeacher = role === "assistant-teacher" && teachers.length > 1;
   const [error, setError] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [invite, setInvite] = useState<{ email: string; role: string; link: string } | null>(
@@ -99,11 +104,12 @@ export default function MembersPage() {
 
         const detail = await api.get<{
           data: Member[];
-          meta?: { last_page: number };
+          meta?: { last_page: number; teachers?: Teacher[] };
         }>(`/workspaces/${current.uuid}/members?page=${target}`);
         const rows = detail.data ?? [];
         setMembers((before) => (target === 1 ? rows : [...before, ...rows]));
         setLastPage(detail.meta?.last_page ?? 1);
+        setTeachers(detail.meta?.teachers ?? []);
         setPage(target);
       })
       .catch(() => setFailed(true))
@@ -125,7 +131,7 @@ export default function MembersPage() {
 
       const { token } = await api.post<{ token: string }>(
         `/workspaces/${current.uuid}/invitations`,
-        { email, role },
+        { email, role, ...(asksTeacher ? { teacher } : {}) },
       );
 
       // No mail is sent yet — hand the inviter the link to pass on themselves.
@@ -319,6 +325,21 @@ export default function MembersPage() {
                 error={fields.role}
               />
             </div>
+
+            {asksTeacher && (
+              <div className="min-w-40">
+                <SelectField
+                  id="invite_teacher"
+                  label="يعمل مع"
+                  value={teacher}
+                  onChange={setTeacher}
+                  placeholder="اختر المدرس"
+                  required
+                  options={teachers.map((option) => ({ value: option.uuid, label: option.name }))}
+                  error={fields.teacher}
+                />
+              </div>
+            )}
 
             <Button
               type="submit"

@@ -93,7 +93,12 @@ class AcceptInvitation extends Action
                 TwoFactorMandate::applyTo($user);
             }
 
-            event(new WorkspaceMemberAdded($workspace, $user, $invitation->role));
+            event(new WorkspaceMemberAdded(
+                $workspace,
+                $user,
+                $invitation->role,
+                $invitation->teacher_user_id === null ? null : (int) $invitation->teacher_user_id,
+            ));
 
             return $workspace;
         });

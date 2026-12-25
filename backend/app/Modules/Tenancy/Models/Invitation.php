@@ -44,6 +44,7 @@ class Invitation extends BaseModel
         'accepted_at',
         'accepted_by',
         'invited_by',
+        'teacher_user_id',
     ];
 
     /** @return array<string, mixed> */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Contracts;
 
 use App\Models\User;
+use App\Shared\Support\TeacherSlice;
 use Carbon\CarbonImmutable;
 
 /**
@@ -48,5 +49,6 @@ interface StudentGradeDirectory
         int $workspaceId,
         CarbonImmutable $from,
         CarbonImmutable $to,
+        ?TeacherSlice $slice = null,
     ): array;
 }

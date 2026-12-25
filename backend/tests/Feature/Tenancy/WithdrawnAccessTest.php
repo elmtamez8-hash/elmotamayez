@@ -25,7 +25,7 @@ beforeEach(function (): void {
     [$this->workspace, $this->owner] = $this->createWorkspaceWithOwner();
 
     $this->invite = fn (User $to, string $role, ?User $by = null): Invitation => app(InviteMember::class)
-        ->handle($this->workspace, $to->email, $role, $by ?? $this->owner);
+        ->handle($this->workspace, $to->email, $role, $by ?? $this->owner, (string) $this->owner->uuid);
 
     $this->accept = function (User $user, Invitation $invitation) {
         Sanctum::actingAs($user);

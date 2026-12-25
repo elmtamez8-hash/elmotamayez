@@ -64,7 +64,7 @@ final class AssistantAppointments
      * is (a move between two assistant roles changes neither its wall nor its
      * scope).
      */
-    public function appoint(int $workspaceId, int $userId, ?int $invitedBy): void
+    public function appoint(int $workspaceId, int $userId, ?int $invitedBy, ?int $teacherId = null): void
     {
         $existing = AssistantAssignment::query()
             ->withoutWorkspaceScope()
@@ -92,6 +92,14 @@ final class AssistantAppointments
 
         // Spec 043: an assignment works for ONE teacher. Until the invite names
         // one, link it by the 2-ب rule (the academy's single teacher); else paused.
+        // The invitation named the teacher: it wins over whoever the old row served,
+        // and the old courses go with the old teacher.
+        if ($teacherId !== null && $this->stillTeaches($workspaceId, $teacherId)
+            && (int) $existing->teacher_user_id !== $teacherId) {
+            $existing->scopes()->delete();
+            $existing->forceFill(['teacher_user_id' => $teacherId])->save();
+        }
+
         if ($existing->teacher_user_id === null) {
             $existing->forceFill(['teacher_user_id' => $this->links->teacherFor((int) $existing->getKey(), $workspaceId)])->save();
         }

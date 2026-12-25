@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Community\Jobs;
 
 use App\Models\User;
+use App\Modules\Community\Models\AssistantAssignment;
 use App\Modules\Community\Models\GradingScheme;
 use App\Modules\Community\Models\PeriodicReview;
 use App\Modules\Community\Models\ReportCard;
@@ -12,8 +13,10 @@ use App\Modules\Community\Models\ReportCardSegment;
 use App\Modules\Community\Support\GradeWeighting;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Tenancy\Models\Workspace;
+use App\Modules\Tenancy\Support\TeachingMembers;
 use App\Shared\Contracts\SessionAttendanceDirectory;
 use App\Shared\Contracts\StudentGradeDirectory;
+use App\Shared\Support\TeacherSlice;
 use App\Shared\Support\WorkspaceContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
@@ -21,6 +24,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -91,16 +95,19 @@ class BuildStudentReportCardsJob implements ShouldQueue
                     continue;
                 }
 
-                $improvement = $context->forWorkspace(
-                    $workspace,
-                    fn (): ?float => $this->buildSegment(
-                        $card, $student, $workspace, $from, $to, $grades, $attendance, $weighting
-                    )
-                );
+                $context->forWorkspace($workspace, function () use (
+                    $card, $student, $workspace, $from, $to, $grades, $attendance, $weighting, &$improvements
+                ): void {
+                    foreach ($this->slicesOf($student, $workspace) as $slice) {
+                        $improvement = $this->buildSegment(
+                            $card, $student, $workspace, $from, $to, $grades, $attendance, $weighting, $slice
+                        );
 
-                if ($improvement !== null) {
-                    $improvements[] = $improvement;
-                }
+                        if ($improvement !== null) {
+                            $improvements[] = $improvement;
+                        }
+                    }
+                });
             }
 
             $this->publish($card, $improvements);
@@ -149,6 +156,45 @@ class BuildStudentReportCardsJob implements ShouldQueue
         return $card;
     }
 
+    /**
+     * One slice per teacher, each graded by that teacher's own weights. A lone
+     * null is an academy where one person teaches: everything there is theirs.
+     *
+     * ponytail: every teacher is tried for every student and an empty slice writes
+     * nothing; ask which teachers the student met first if an academy grows large.
+     *
+     * @return list<TeacherSlice|null>
+     */
+    private function slicesOf(User $student, Workspace $workspace): array
+    {
+        $workspaceId = (int) $workspace->getKey();
+        $ownerId = (int) $workspace->owner_user_id;
+
+        $taught = DB::table('enrollments')
+            ->join('courses', 'courses.id', '=', 'enrollments.course_id')
+            ->where('enrollments.workspace_id', $workspaceId)
+            ->where('enrollments.student_user_id', $student->getKey())
+            ->distinct()
+            ->get(['courses.id', 'courses.teacher_user_id'])
+            ->groupBy(fn (object $course): int => (int) ($course->teacher_user_id ?? $ownerId));
+
+        $teachers = TeachingMembers::query($workspaceId)->pluck('id')
+            ->merge($taught->keys())
+            ->push($ownerId)
+            ->map(fn (mixed $id): int => (int) $id)
+            ->unique();
+
+        if ($teachers->count() === 1) {
+            return [null];
+        }
+
+        return array_values($teachers->map(fn (int $teacher): TeacherSlice => new TeacherSlice(
+            $teacher,
+            $this->ids(($taught->get($teacher) ?? collect())->pluck('id')),
+            $teacher === $ownerId,
+        ))->all());
+    }
+
     /** @return float|null the teacher's improvement rating, if they gave one */
     private function buildSegment(
         ReportCard $card,
@@ -159,12 +205,14 @@ class BuildStudentReportCardsJob implements ShouldQueue
         StudentGradeDirectory $grades,
         SessionAttendanceDirectory $attendance,
         GradeWeighting $weighting,
+        ?TeacherSlice $slice,
     ): ?float {
         $workspaceId = (int) $workspace->getKey();
+        $teacherId = $slice->teacherId ?? (int) $workspace->owner_user_id;
 
-        $official = $grades->officialGradesInPeriod($student, $workspaceId, $from, $to);
-        $attendancePct = $attendance->attendanceShareInPeriod($student, $workspaceId, $from, $to);
-        $review = $this->publishedReview($student, $workspaceId, $from, $to);
+        $official = $grades->officialGradesInPeriod($student, $workspaceId, $from, $to, $slice);
+        $attendancePct = $attendance->attendanceShareInPeriod($student, $workspaceId, $from, $to, $slice);
+        $review = $this->publishedReview($student, $workspaceId, $from, $to, $slice);
 
         $measured = [
             'exams' => $official['exams'],
@@ -176,7 +224,7 @@ class BuildStudentReportCardsJob implements ShouldQueue
             'participation' => $review === null ? null : $review->participation / 5 * 100,
         ];
 
-        $result = $weighting->apply($measured, $this->weightsFor($workspaceId, $from, $to));
+        $result = $weighting->apply($measured, $this->weightsFor($workspaceId, $teacherId, $from, $to));
 
         // Nothing happened between this student and this teacher in the period.
         // No segment at all, rather than a row of nulls that reads on the page as
@@ -189,9 +237,9 @@ class BuildStudentReportCardsJob implements ShouldQueue
             [
                 'report_card_id' => $card->getKey(),
                 'workspace_id' => $workspaceId,
+                'teacher_user_id' => $teacherId,
             ],
             [
-                'teacher_user_id' => $workspace->owner_user_id,
                 'student_user_id' => $student->getKey(),
                 'components' => $result['components'],
                 'attendance_pct' => $attendancePct,
@@ -207,27 +255,62 @@ class BuildStudentReportCardsJob implements ShouldQueue
         int $workspaceId,
         CarbonImmutable $from,
         CarbonImmutable $to,
+        ?TeacherSlice $slice,
     ): ?PeriodicReview {
         return PeriodicReview::query()
             ->withoutGlobalScopes()
             ->where('workspace_id', $workspaceId)
             ->where('student_user_id', $student->getKey())
             ->whereNotNull('published_at')
+            ->when($slice !== null, fn ($query) => $slice?->isOwner === true
+                // The owner's own people: whoever is not writing for another teacher.
+                ? $query->whereNotIn('teacher_user_id', $this->authorsBeside($workspaceId, $slice->teacherId))
+                : $query->whereIn('teacher_user_id', $this->authorsFor($workspaceId, (int) $slice?->teacherId)))
             ->where('period_start', '>=', $from->toDateString())
             ->where('period_end', '<=', $to->toDateString())
             ->latest('period_end')
             ->first();
     }
 
+    /** @return list<int> the teacher and the assistants who write for them */
+    private function authorsFor(int $workspaceId, int $teacherId): array
+    {
+        return [$teacherId, ...$this->ids(AssistantAssignment::query()
+            ->withoutWorkspaceScope()
+            ->where('workspace_id', $workspaceId)
+            ->where('teacher_user_id', $teacherId)
+            ->pluck('assistant_user_id'))];
+    }
+
+    /** @return list<int> everybody who writes for a teacher other than the owner */
+    private function authorsBeside(int $workspaceId, int $ownerId): array
+    {
+        return $this->ids(TeachingMembers::query($workspaceId)->whereKeyNot($ownerId)->pluck('id')
+            ->merge(AssistantAssignment::query()
+                ->withoutWorkspaceScope()
+                ->where('workspace_id', $workspaceId)
+                ->whereNotNull('teacher_user_id')
+                ->where('teacher_user_id', '!=', $ownerId)
+                ->pluck('assistant_user_id')));
+    }
+
     /**
-     * Which weighting applies to this teacher's segment.
+     * @param  Collection<int, mixed>  $ids
+     * @return list<int>
+     */
+    private function ids(Collection $ids): array
+    {
+        return array_values($ids->map(static fn (mixed $id): int => (int) $id)->all());
+    }
+
+    /**
+     * Which weighting applies to this teacher's segment: their own, then the
+     * academy's, then a lone scheme on one of their courses, then equal weights.
      *
      * ⚠️ A SEGMENT SPANS EVERY COURSE THIS STUDENT TAKES WITH THIS TEACHER, so a
-     * per-course scheme cannot be honoured when there are two of them — the
-     * segment has one components blob and there is no correct way to merge two
-     * weightings into it. The workspace-wide row (`course_id = 0`) is therefore
-     * the answer whenever it exists, a lone course scheme is used when it is the
-     * only one covering the period, and equal weights are the last resort.
+     * per-course scheme cannot be honoured when there are two of them: there is no
+     * correct way to merge two weightings into one components blob. A colleague's
+     * scheme is never read here at all.
      *
      * Equal weights rather than refusing to build: a teacher who never opened the
      * weights screen still taught the term, and a card that omits them entirely
@@ -235,31 +318,31 @@ class BuildStudentReportCardsJob implements ShouldQueue
      *
      * @return array<string, int>
      */
-    private function weightsFor(int $workspaceId, CarbonImmutable $from, CarbonImmutable $to): array
+    private function weightsFor(int $workspaceId, int $teacherId, CarbonImmutable $from, CarbonImmutable $to): array
     {
         $schemes = GradingScheme::query()
             ->withoutGlobalScopes()
             ->where('workspace_id', $workspaceId)
+            ->whereIn('teacher_user_id', [GradingScheme::ACADEMY, $teacherId])
             ->where('period_start', '<=', $to->toDateString())
             ->where('period_end', '>=', $from->toDateString())
             ->get();
 
-        $workspaceWide = $schemes->firstWhere('course_id', GradingScheme::ALL_COURSES);
+        $whole = $schemes->where('course_id', GradingScheme::ALL_COURSES);
+        $scheme = $whole->firstWhere('teacher_user_id', $teacherId) ?? $whole->first();
 
-        if ($workspaceWide !== null) {
-            return $workspaceWide->weights;
+        if ($scheme !== null) {
+            return $scheme->weights;
         }
 
-        // ⛔ One teacher's weights never grade a colleague's students: a lone course
-        // scheme speaks for the academy only where one teacher teaches.
-        if ($schemes->count() === 1 && Course::query()->withoutWorkspaceScope()
-            ->where('workspace_id', $workspaceId)
-            ->distinct()
-            ->count('teacher_user_id') <= 1) {
-            return $schemes->firstOrFail()->weights;
-        }
+        $theirs = Course::query()
+            ->withoutWorkspaceScope()
+            ->whereIn('id', $schemes->pluck('course_id'))
+            ->where(fn ($query) => $query->where('teacher_user_id', $teacherId)->orWhereNull('teacher_user_id'))
+            ->pluck('id');
+        $lone = $schemes->whereIn('course_id', $theirs);
 
-        return GradingScheme::EQUAL_WEIGHTS;
+        return $lone->count() === 1 ? $lone->firstOrFail()->weights : GradingScheme::EQUAL_WEIGHTS;
     }
 
     /**

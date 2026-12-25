@@ -39,10 +39,10 @@ function assignment(overrides: Partial<AssistantAssignment> = {}): AssistantAssi
   };
 }
 
-function serve(team: AssistantAssignment[], teachersCount = 1) {
+function serve(team: AssistantAssignment[], teachersCount = 1, teachers: { uuid: string; name: string }[] = []) {
   get.mockImplementation((path: string) => {
     if (path === "/manage/assistants") {
-      return Promise.resolve({ data: team, meta: { teachers_count: teachersCount } });
+      return Promise.resolve({ data: team, meta: { teachers_count: teachersCount, teachers } });
     }
     // ⚠️ The picker reads the TEAM's course list, never the authoring index —
     // any other path is rejected here the way an unexpected read should be.
@@ -242,5 +242,39 @@ describe("what assistants may do (owner decision 2026-10-21)", () => {
 
     expect(screen.queryByText("ما يستطيعه مساعدوك")).toBeNull();
     expect(get).not.toHaveBeenCalledWith("/manage/assistant-powers");
+  });
+});
+
+describe("the assistant's one teacher", () => {
+  const ahmed = { uuid: "t1", name: "أحمد" };
+  const huda = { uuid: "t2", name: "هدى" };
+
+  it("hands the assistant to another teacher, never offering the current one", async () => {
+    serve([assignment({ teacher: ahmed })], 2, [ahmed, huda]);
+    put.mockResolvedValue({});
+    await open();
+
+    const picker = screen.getByLabelText("نقل لمدرس آخر");
+    expect(within(picker).queryByRole("option", { name: "أحمد" })).toBeNull();
+    fireEvent.change(picker, { target: { value: "t2" } });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "انقله" })));
+
+    expect(put).toHaveBeenCalledWith("/manage/assistants/a1/teacher", { teacher: "t2" });
+  });
+
+  it("says a paused assistant has no teacher, and that they reach nothing", async () => {
+    serve([assignment({ teacher: null })], 2, [ahmed, huda]);
+    await open();
+
+    expect(screen.getByText("بلا مدرس")).toBeTruthy();
+    expect(screen.getByText("لا كورسات حالياً")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "اربطه بالمدرس" })).toBeTruthy();
+  });
+
+  it("asks nothing where one teacher teaches", async () => {
+    serve([assignment({ teacher: ahmed })], 1, [ahmed]);
+    await open();
+
+    expect(screen.queryByLabelText("نقل لمدرس آخر")).toBeNull();
   });
 });

@@ -27,17 +27,27 @@ export interface AssistantCourse {
   status?: string;
   /** The course's author. Shown only when the workspace has several teachers. */
   teacher?: { name: string } | null;
+  /** Whose assistants may be given this course (the picker's list only). */
+  teacher_uuid?: string | null;
+}
+
+export interface Teacher {
+  uuid: string;
+  name: string;
 }
 
 /** How many teachers the workspace has — above one, each course names its own. */
 export interface TeamMeta {
   teachers_count: number;
+  teachers?: Teacher[];
 }
 
 export interface AssistantAssignment {
   uuid: string;
   assistant: { uuid: string; name: string } | null;
   workspace: { uuid: string; name: string } | null;
+  /** The one teacher they work for. Null: paused — they reach nothing until given one. */
+  teacher?: Teacher | null;
   is_confined: boolean;
   courses: AssistantCourse[];
   /**
@@ -64,6 +74,10 @@ export const assistants = {
       courses: courseUuids,
     }),
 
+  /** Hands them to another teacher; the course limits of the old one go. */
+  move: (uuid: string, teacher: string) =>
+    api.put<AssistantAssignment>(`/manage/assistants/${uuid}/teacher`, { teacher }),
+
   revoke: (uuid: string) => api.delete<void>(`/manage/assistants/${uuid}`),
 
   /** Where the signed-in user is an assistant, and on what. */
@@ -82,7 +96,7 @@ export type AssistantPowers = Record<AssistantPowerGroup, boolean>;
 export function scopeSummary(assignment: AssistantAssignment): string {
   if (assignment.revoked_at !== null) return "أُنهيت المهمة";
 
-  if (!assignment.is_confined) return "كل الكورسات";
+  if (!assignment.is_confined) return assignment.teacher == null ? "كل الكورسات" : `كل كورسات ${assignment.teacher.name}`;
 
   return assignment.courses.map((course) => course.title).join(" · ");
 }

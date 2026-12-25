@@ -44,6 +44,8 @@ class AssistantCourseResource extends JsonResource
             'title' => $this->title,
             'cover_url' => $this->cover_path === null ? null : asset('storage/'.$this->cover_path),
             'status' => $this->status,
+            // Whose assistants may be given it: the stored teacher, not the author.
+            'teacher_uuid' => $this->whenLoaded('teacher', fn () => $this->resource->getRelation('teacher')?->uuid),
             'teacher' => $creator === null ? null : ['name' => $creator->name],
         ];
     }
