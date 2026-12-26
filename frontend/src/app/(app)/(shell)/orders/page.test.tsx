@@ -207,6 +207,14 @@ describe("the amount still owed", () => {
     expect(owedRegion().textContent).toContain(formatMinorMoney(50_000, "QAR"));
   });
 
+  it("does not ask again for money whose receipt is already being reviewed", async () => {
+    await show([
+      order({ uuid: "o-1", status: "under_review", has_receipt: true, receipt_url: "/r/1" }),
+    ]);
+
+    expect(screen.queryByRole("status", { name: "المطلوب سداده" })).toBeNull();
+  });
+
   it("never adds up somebody else's order, on the officer's own screen", async () => {
     /*
     | ⚠️ الموظّفُ يرى طلباتِ غيرِه هنا، ومجموعٌ من كلِّ صفٍّ ظاهرٍ يقولُ له إنّه
