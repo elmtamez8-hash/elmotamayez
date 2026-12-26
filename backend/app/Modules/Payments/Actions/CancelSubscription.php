@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Payments\Actions;
 
+use App\Models\User;
+use App\Modules\Learning\Models\Enrollment;
 use App\Modules\Notifications\Actions\DispatchNotification;
 use App\Modules\Notifications\Data\NotificationRequest;
 use App\Modules\Notifications\Support\NotificationType;
@@ -18,6 +20,7 @@ use App\Modules\Payments\Support\EffectiveSubscriptionEnd;
 use App\Modules\Payments\Support\SubscriptionAccess;
 use App\Modules\Payments\Support\SubscriptionRefund;
 use App\Shared\Actions\Action;
+use App\Shared\Events\CourseAccessWithdrawn;
 use App\Shared\Traits\LogsActivity;
 use Carbon\CarbonImmutable;
 use DomainException;
@@ -85,7 +88,11 @@ class CancelSubscription extends Action
             : $this->refunds->forCancellation($subscription, (int) $captured->amount_minor);
     }
 
-    public function handle(Subscription $subscription, string $reason): Subscription
+    /**
+     * @param  User|null  $by  the officer, whose name the group history carries.
+     *                         Null keeps the group place: a removal needs an actor.
+     */
+    public function handle(Subscription $subscription, string $reason, ?User $by = null): Subscription
     {
         /*
         | ⚠️ ONE TRANSACTION, AND THE REASON IS THE LAST STATEMENT IN IT.
@@ -108,7 +115,7 @@ class CancelSubscription extends Action
         | second has the mirror failure — money returned, access still open.
         | `ReverseCourseOrder` makes the same choice for the same pair.
         */
-        DB::transaction(function () use ($subscription, $reason): void {
+        DB::transaction(function () use ($subscription, $reason, $by): void {
             $claimed = Subscription::query()
                 ->withoutWorkspaceScope()
                 ->whereKey($subscription->getKey())
@@ -133,7 +140,30 @@ class CancelSubscription extends Action
             // cancelling it closed the month the student is still inside (verified
             // 2026-09-25). Only rows no live subscription covers are closed below.
             SubscriptionAccess::handBackToRunning($subscription);
+
+            // Read before the close, and after the hand-back: exactly the courses
+            // this cancellation takes away. One bought outright, or carried by
+            // another running subscription, is not among them.
+            $withdrawn = array_values(array_unique(array_map('intval', Enrollment::query()
+                ->withoutWorkspaceScope()
+                ->where('order_id', $subscription->order_id)
+                ->where('source', 'subscription')
+                ->whereIn('status', Enrollment::GRANTING_STATUSES)
+                ->pluck('course_id')
+                ->all())));
+
             SubscriptionAccess::close($subscription);
+
+            // Owner decision 2026-12-27: a cancelled and refunded student leaves
+            // the group too. Expiry does not fire this, so a renewal keeps its place.
+            if ($by !== null && $withdrawn !== []) {
+                CourseAccessWithdrawn::dispatch(
+                    (int) $subscription->workspace_id,
+                    (int) $subscription->student_user_id,
+                    $withdrawn,
+                    (int) $by->getKey(),
+                );
+            }
 
             /*
             | ⛔ AND THE MIRROR: CANCELLING THE RUNNING MONTH AFTER ITS RENEWAL WAS

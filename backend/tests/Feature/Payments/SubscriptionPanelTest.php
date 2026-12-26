@@ -18,12 +18,14 @@ use App\Modules\Payments\Models\Plan;
 use App\Modules\Payments\Models\Subscription;
 use App\Modules\Payments\Support\RefundNotice;
 use App\Modules\Tenancy\Support\Roles;
+use App\Shared\Events\CourseAccessWithdrawn;
 use App\Shared\Support\MinorUnits;
 use Database\Seeders\NotificationTemplateSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification as FilamentNotification;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 
@@ -275,4 +277,21 @@ it('offers the undo to the officer alone', function (): void {
     // other two the screen itself, which is the first of the two locks.
     Livewire::test(ListSubscriptions::class)
         ->assertActionVisible(TestAction::make('cancel')->table($subscription));
+});
+
+it('frees the group place from the button, in the name of the officer who pressed it', function (): void {
+    courseWithRate((int) $this->workspace->getKey())->forceFill(['status' => 'published'])->save();
+    $subscription = panelSubscription();
+    asPanelOfficer();
+    Event::fake([CourseAccessWithdrawn::class]);
+
+    Livewire::test(ListSubscriptions::class)
+        ->callAction(TestAction::make('cancel')->table($subscription), ['reason' => 'طلب الطالب'])
+        ->assertHasNoActionErrors();
+
+    Event::assertDispatched(
+        CourseAccessWithdrawn::class,
+        fn (CourseAccessWithdrawn $event): bool => $event->reversedByUserId === (int) auth()->id()
+            && $event->studentUserId === (int) $subscription->student_user_id,
+    );
 });

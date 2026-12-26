@@ -20,7 +20,7 @@ use Illuminate\Queue\SerializesModels;
  * The same three fields as `Payments\Events\SubscriptionEnded`, so
  * `ReleaseSeatsOnSubscriptionEnd` takes both. It is its own event because the
  * GROUP place is taken back here and not when a subscription ends — a renewal
- * must not lose its place in the group.
+ * must not lose its place in the group. `CancelSubscription` fires both.
  */
 class CourseAccessWithdrawn
 {

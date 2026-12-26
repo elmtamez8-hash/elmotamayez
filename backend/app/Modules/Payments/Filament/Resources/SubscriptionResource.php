@@ -10,6 +10,7 @@ use App\Filament\Resources\UserResource;
 use App\Filament\Resources\WorkspaceResource;
 use App\Filament\Support\MoneyInput;
 use App\Filament\Support\RecordLink;
+use App\Models\User;
 use App\Modules\Payments\Actions\CancelSubscription;
 use App\Modules\Payments\Enums\SubscriptionStatus;
 use App\Modules\Payments\Filament\Resources\SubscriptionResource\Pages;
@@ -209,8 +210,10 @@ class SubscriptionResource extends Resource
             | run time with a TypeError, on the one button that moves money.
             */
             ->action(function (Subscription $record, array $data, CancelSubscription $cancel): void {
+                $officer = auth()->user();
+
                 try {
-                    $cancel->handle($record, (string) $data['reason']);
+                    $cancel->handle($record, (string) $data['reason'], $officer instanceof User ? $officer : null);
                 } catch (DomainException $e) {
                     // «Already cancelled» is the ordinary race, not an error page:
                     // two officers on the same row, or a tab left open since the
@@ -232,11 +235,11 @@ class SubscriptionResource extends Resource
     private static function refundSentence(?array $refund, string $currency): string
     {
         if ($refund === null) {
-            return 'يتوقّف الوصول فوراً. لا دفعةَ محصَّلةً على هذا الاشتراك، فلا مبلغَ يُردّ.';
+            return 'يتوقّف الوصول فوراً ويخرج الطالب من مجموعته. لا دفعةَ محصَّلةً على هذا الاشتراك، فلا مبلغَ يُردّ.';
         }
 
         return sprintf(
-            'يتوقّف الوصول فوراً ويُردُّ الجزءُ غيرُ المستخدَم فقط: %d من %d يوماً (يومُ الإلغاء يُحسَب غيرَ مستخدَم) '
+            'يتوقّف الوصول فوراً ويخرج الطالب من مجموعته، ويُردُّ الجزءُ غيرُ المستخدَم فقط: %d من %d يوماً (يومُ الإلغاء يُحسَب غيرَ مستخدَم) '
             .'= %s من %s المدفوعة، مقرَّباً إلى الأدنى. الحصصُ التي قُدِّمت يبقى أجرُها للمدرّس.',
             $refund['unused_days'],
             $refund['total_days'],
