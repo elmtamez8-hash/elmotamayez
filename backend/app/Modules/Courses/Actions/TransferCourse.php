@@ -89,8 +89,8 @@ class TransferCourse extends Action
 
     /**
      * The lessons still ahead and the unanswered private requests follow the
-     * course (owner decision 2026-12-26). Pay follows by itself: a unit is priced
-     * at delivery, by the session's own teacher. A session somebody ELSE holds on
+     * course (owner decision 2026-12-26). Pay is settled at
+     * delivery: the lower of the two teachers' rates (`AccrueTeachingUnits::rateFor()`). A session somebody ELSE holds on
      * this course is not the outgoing teacher's to give, and stays.
      *
      * ⛔ Inside the transaction and after both calendars are locked, so on MySQL
@@ -139,7 +139,13 @@ class TransferCourse extends Action
         // By id: an UPDATE through an alias is spelled differently per database.
         DB::table('class_sessions')
             ->whereIn('id', (clone $sessions)->pluck('s.id')->all())
-            ->update(['teacher_profile_id' => $profile, 'updated_at' => now()]);
+            ->update([
+                // The FIRST teacher, across two transfers: settlement pays the lower rate.
+                // Written before `teacher_profile_id`: MySQL reads the new value after it.
+                'transferred_from_profile_id' => DB::raw('COALESCE(transferred_from_profile_id, teacher_profile_id)'),
+                'teacher_profile_id' => $profile,
+                'updated_at' => now(),
+            ]);
         $requests->update(['teacher_profile_id' => $profile, 'updated_at' => now()]);
     }
 

@@ -89,12 +89,26 @@ it('takes the lessons ahead along: the new teacher hosts them, the old one no lo
     ($this->move)($this->owner, $this->b)->assertOk();
 
     expect((int) $ahead->refresh()->teacher_profile_id)->toBe(($this->profileOf)($this->b))
+        ->and((int) $ahead->transferred_from_profile_id)->toBe(($this->profileOf)($this->a))
+        ->and($owners->refresh()->transferred_from_profile_id)->toBeNull()
         ->and((int) $frozen->refresh()->teacher_profile_id)->toBe(($this->profileOf)($this->b))
         ->and((int) $owners->refresh()->teacher_profile_id)->toBe((int) $ownerProfile->getKey());
     ($this->as)($this->b);
     expect($this->b->can('host', $ahead->fresh()))->toBeTrue();
     ($this->as)($this->a);
     expect($this->a->can('host', $ahead->fresh()))->toBeFalse();
+});
+
+it('remembers the first teacher across two transfers', function (): void {
+    $ahead = ($this->session)(['status' => 'scheduled', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
+    [$c] = $this->addTeacher($this->workspace);
+    TeacherProfile::factory()->create(['workspace_id' => $this->workspace->getKey(), 'user_id' => $c->getKey()]);
+
+    ($this->move)($this->owner, $this->b)->assertOk();
+    ($this->move)($this->owner, $c)->assertOk();
+
+    expect((int) $ahead->refresh()->teacher_profile_id)->toBe(($this->profileOf)($c))
+        ->and((int) $ahead->transferred_from_profile_id)->toBe(($this->profileOf)($this->a));
 });
 
 it('waits for a lesson in progress, and names it', function (string $status, int $startsIn): void {
