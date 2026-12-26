@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Learning\Actions\EnrollStudent;
+use App\Modules\Learning\Models\Cohort;
+use App\Modules\Learning\Models\CohortMembership;
 use App\Modules\Learning\Models\Enrollment;
 use App\Modules\Notifications\Actions\DispatchNotification;
 use App\Modules\Payments\Actions\ApproveOrder;
@@ -197,4 +199,49 @@ it('treats a completed enrolment as enrolled at every door', function (): void {
     expect($directory->hasActiveEnrollment($this->buyer, (int) $this->course->getKey()))->toBeTrue()
         ->and($directory->hasActiveEnrollmentInWorkspace($this->buyer, (int) $this->workspace->getKey()))->toBeTrue()
         ->and($directory->activeCourseIdsFor($this->buyer))->toContain((int) $this->course->getKey());
+});
+
+/*
+| Owner decision 2026-12-27: «إلغاء واسترداد» also frees the place in the group.
+| Expiry never does, and cancelling a renewal leaves the running month's place.
+*/
+function handOverPlace(): CohortMembership
+{
+    $course = handOverEnrollment()->course_id;
+
+    return CohortMembership::factory()->create([
+        'workspace_id' => test()->workspace->getKey(),
+        'cohort_id' => Cohort::factory()->create([
+            'workspace_id' => test()->workspace->getKey(),
+            'course_id' => $course,
+        ])->getKey(),
+        'course_id' => $course,
+        'student_user_id' => handOverEnrollment()->student_user_id,
+    ]);
+}
+
+function handOverPlaceOpen(CohortMembership $place): bool
+{
+    return CohortMembership::query()->withoutWorkspaceScope()->findOrFail($place->getKey())->closed_at === null;
+}
+
+it('frees the group place when the only subscription is cancelled', function (): void {
+    $only = handOverBuy();
+    $place = handOverPlace();
+
+    app(CancelSubscription::class)->handle($only, 'طلب الطالب', makePlatformStaff(Roles::FINANCE_ADMIN));
+
+    expect(handOverPlaceOpen($place))->toBeFalse();
+});
+
+it('keeps the group place when a renewal is cancelled, and when a month simply ends', function (): void {
+    $running = handOverBuy();
+    $renewal = handOverBuy();
+    $place = handOverPlace();
+
+    app(CancelSubscription::class)->handle($renewal, 'تراجع', makePlatformStaff(Roles::FINANCE_ADMIN));
+    expect(handOverPlaceOpen($place))->toBeTrue();
+
+    handOverExpire($running->refresh());
+    expect(handOverPlaceOpen($place))->toBeTrue();
 });

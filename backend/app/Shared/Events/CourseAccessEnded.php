@@ -21,7 +21,7 @@ use Illuminate\Queue\SerializesModels;
  *   · `SubscriptionEnded` is a Payments event and says something that did not
  *     happen here — no subscription ended;
  *   · `CourseAccessWithdrawn` also takes the student's GROUP place, through
- *     `LeaveCohortsOnOrderReversed`, with the reason «استُرِدَّ ثمنُ الكورس» —
+ *     `LeaveCohortsOnOrderReversed`, with the reason «أُلغيَ الشراءُ واستُرِدَّ المبلغ» —
  *     a refund that did not happen either, and a place the panel's own «reopen
  *     an expired purchase by hand» would then not give back.
  *
