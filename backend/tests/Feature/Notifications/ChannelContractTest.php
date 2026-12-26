@@ -250,6 +250,9 @@ function dispatchOf(User $user, NotificationType $type): void
             'role' => 'مدرّس',
             // A SEVENTEENTH time, with spec 041's `school_suggestion_decided`.
             'outcome' => 'أُضيفت مدرستك إلى القائمة.',
+            // An EIGHTEENTH time, with `course_received` (84 against 85).
+            'sessions' => '2',
+            'requests' => '1',
         ],
     ));
 }

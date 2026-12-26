@@ -15,5 +15,8 @@ class CourseTransferred
         public readonly int $courseId,
         public readonly int $workspaceId,
         public readonly int $teacherUserId,
+        public readonly int $actorUserId,
+        public readonly int $movedSessions,
+        public readonly int $movedRequests,
     ) {}
 }
