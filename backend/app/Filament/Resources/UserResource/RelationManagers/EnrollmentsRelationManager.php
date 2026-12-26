@@ -6,8 +6,9 @@ namespace App\Filament\Resources\UserResource\RelationManagers;
 
 use App\Filament\Resources\CourseResource;
 use App\Filament\Resources\EnrollmentResource;
-use App\Filament\Resources\WorkspaceResource;
+use App\Filament\Support\CourseTeacherColumn;
 use App\Filament\Support\RecordLink;
+use App\Modules\Courses\Models\Course;
 use App\Modules\Learning\Enums\EnrollmentStatus;
 use App\Modules\Learning\Models\Enrollment;
 use App\Shared\Scopes\WorkspaceScope;
@@ -69,17 +70,14 @@ class EnrollmentsRelationManager extends RelationManager
             ->defaultSort('enrolled_at', 'desc')
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
                 ->withoutGlobalScope(WorkspaceScope::class)
-                ->with(['course', 'workspace']))
+                ->with(['course.teacher', 'course.workspace.owner']))
             ->columns([
                 TextColumn::make('course.title')
                     ->label('الكورس')
                     ->placeholder('—')
                     ->wrap()
                     ->url(fn (Enrollment $record): ?string => RecordLink::to(CourseResource::class, $record->course)),
-                TextColumn::make('workspace.name')
-                    ->label('المدرّس')
-                    ->placeholder('—')
-                    ->url(fn (Enrollment $record): ?string => RecordLink::to(WorkspaceResource::class, $record->workspace)),
+                CourseTeacherColumn::make(fn (Enrollment $record): Course => $record->course),
                 TextColumn::make('status')
                     ->label('الحالة')
                     ->badge()

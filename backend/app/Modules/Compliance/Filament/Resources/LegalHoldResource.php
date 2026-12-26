@@ -13,6 +13,7 @@ use App\Modules\Compliance\Models\LegalHold;
 use App\Modules\Tenancy\Support\Permissions;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
@@ -163,6 +164,8 @@ class LegalHoldResource extends Resource
                         $officer = auth()->user();
 
                         app(ReleaseLegalHold::class)->handle($record, $officer);
+
+                        Notification::make()->title('رُفع التعليق')->success()->send();
                     }),
             ]);
     }

@@ -67,7 +67,7 @@ class SubscriptionsRelationManager extends RelationManager
                 ->with(['plan', 'workspace']))
             ->columns([
                 TextColumn::make('workspace.name')
-                    ->label('المدرّس')
+                    ->label('المدرّس / الأكاديميّة')
                     ->placeholder('—')
                     ->url(fn (Subscription $record): ?string => RecordLink::to(WorkspaceResource::class, $record->workspace)),
                 TextColumn::make('plan.title')->label('الباقة')->placeholder('—'),

@@ -25,6 +25,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -341,8 +342,12 @@ class WorkspaceResource extends Resource
                 ? 'يختفي مدرّسو هذا المكان وكورساتُه ومقالاتُه من السوق العامّ فورًا. لا يتغيّر اعتمادُ أيِّ مدرّس، ولا يفقد طالبٌ مسجَّلٌ شيئًا.'
                 : 'يظهر مدرّسو هذا المكان المعتمَدون وكورساتُهم ومقالاتُهم في السوق العامّ فورًا.')
             ->visible(fn (): bool => Auth::user()?->can(Permissions::MARKETPLACE_PARTICIPATION_MANAGE) ?? false)
-            ->action(fn (Workspace $record) => app(SetMarketplaceParticipation::class)
-                ->handle($record, ! $record->participates_in_marketplace));
+            ->action(function (Workspace $record): void {
+                $joins = ! $record->participates_in_marketplace;
+                app(SetMarketplaceParticipation::class)->handle($record, $joins);
+
+                Notification::make()->title($joins ? 'أُدرج المكان في السوق' : 'سُحب المكان من السوق')->success()->send();
+            });
     }
 
     public static function getPages(): array

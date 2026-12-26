@@ -250,7 +250,7 @@ class CouponResource extends Resource
                 TextColumn::make('scope_type')->label('النطاق')->badge()
                     ->placeholder('كل شيء')
                     ->formatStateUsing(fn (mixed $state): string => self::scope($state)?->label() ?? 'كل شيء'),
-                TextColumn::make('workspace.name')->label('المدرّس')
+                TextColumn::make('workspace.name')->label('المدرّس / الأكاديميّة')
                     ->placeholder('المنصّة'),
                 // Read side by side on purpose: «١٢ من ٥٠» is the question an
                 // operator actually has, and two separate columns make them
