@@ -118,6 +118,7 @@ enum NotificationCategory: string
                 // إخوتُهما الثلاثةُ فوقَهما، للسببِ نفسِه.
                 NotificationType::CohortAssigned,
                 NotificationType::CourseTeacherChanged,
+                NotificationType::CourseReceived,
                 NotificationType::CohortTransferRequestDropped,
                 // ٠٣٤ · FR-029. الدعوةُ من الدَّورِ خبرٌ عن مقعدٍ في مجموعة،
                 // فهي حيثُ إخوتُها.

@@ -50,7 +50,7 @@ class TransferCourse extends Action
         // Read out here: inside, it would fix MySQL's snapshot before the locks.
         $pricedBy = CourseTeacherProfile::resolve($workspaceId, (int) $to);
 
-        DB::transaction(function () use ($actor, $course, $workspaceId, $from, $to, $pricedBy): void {
+        [$sessions, $requests] = DB::transaction(function () use ($actor, $course, $workspaceId, $from, $to, $pricedBy): array {
             // The claim FIRST: of two owners at once, one row change wins.
             $claimed = DB::table('courses')
                 ->where('id', $course->getKey())
@@ -70,13 +70,15 @@ class TransferCourse extends Action
                 ->where(fn ($query) => $query->whereIn('user_id', [$from ?? 0, (int) $to])->orWhere('id', $course->teacher_profile_id))
                 ->update(['schedule_version' => DB::raw('schedule_version + 1')]);
 
-            $this->moveWaitingWork($course, $workspaceId, $from === null ? null : (int) $from, (int) $to);
+            $moved = $this->moveWaitingWork($course, $workspaceId, $from === null ? null : (int) $from, (int) $to);
 
             activity()
                 ->performedOn($course)
                 ->causedBy($actor)
                 ->withProperties(['workspace_id' => $workspaceId, 'from_user_id' => $from, 'to_user_id' => (int) $to])
                 ->log('course.transferred');
+
+            return $moved;
         });
 
         $this->directory->forgetWorkspace($workspaceId);
@@ -85,7 +87,7 @@ class TransferCourse extends Action
         // Written past the model, so the search index is told by hand.
         $course->refresh()->searchable();
 
-        CourseTransferred::dispatch((int) $course->getKey(), $workspaceId, (int) $to);
+        CourseTransferred::dispatch((int) $course->getKey(), $workspaceId, (int) $to, (int) $actor->getKey(), $sessions, $requests);
 
         return $course;
     }
@@ -98,8 +100,10 @@ class TransferCourse extends Action
      *
      * ⛔ Inside the transaction and after both calendars are locked, so on MySQL
      * these are its first plain reads and see whatever was scheduled just before.
+     *
+     * @return array{int, int} how many lessons and requests moved
      */
-    private function moveWaitingWork(Course $course, int $workspaceId, ?int $from, int $to): void
+    private function moveWaitingWork(Course $course, int $workspaceId, ?int $from, int $to): array
     {
         $unfinished = fn (): Builder => DB::table('class_sessions as s')
             ->where('s.course_id', $course->getKey())
@@ -119,7 +123,7 @@ class TransferCourse extends Action
             ->where('expires_at', '>', now());
 
         if ((clone $sessions)->doesntExist() && (clone $requests)->doesntExist()) {
-            return;
+            return [0, 0];
         }
 
         // Their OWN profile: `CourseTeacherProfile` falls back to the owner's for
@@ -140,7 +144,7 @@ class TransferCourse extends Action
                 ->whereColumn('other.ends_at', '>', 's.starts_at')));
 
         // By id: an UPDATE through an alias is spelled differently per database.
-        DB::table('class_sessions')
+        $movedSessions = DB::table('class_sessions')
             ->whereIn('id', (clone $sessions)->pluck('s.id')->all())
             ->update([
                 // The FIRST teacher, across two transfers: settlement pays the lower rate.
@@ -149,7 +153,8 @@ class TransferCourse extends Action
                 'teacher_profile_id' => $profile,
                 'updated_at' => now(),
             ]);
-        $requests->update(['teacher_profile_id' => $profile, 'updated_at' => now()]);
+
+        return [$movedSessions, $requests->update(['teacher_profile_id' => $profile, 'updated_at' => now()])];
     }
 
     /** @return list<int> the profile(s) the outgoing teacher schedules this course under */

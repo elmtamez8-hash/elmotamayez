@@ -245,3 +245,26 @@ it('tells the students who can still open the course, by the new teacher\'s name
         ->and($told()->first()->body)->toContain($this->b->name)->toContain($this->course->title)
         ->and($told()->first()->action_url)->toBe('/enrollments/'.$this->course->uuid);
 });
+
+it('tells the new teacher what came with the course, and not an owner who took it themselves', function (): void {
+    foreach ([1, 3] as $day) {
+        ($this->session)(['status' => 'scheduled', 'starts_at' => now()->addDays($day), 'ends_at' => now()->addDays($day)->addHour()]);
+    }
+    PrivateSessionRequest::query()->forceCreate([
+        'uuid' => (string) Str::uuid(), 'workspace_id' => $this->workspace->getKey(), 'course_id' => $this->course->getKey(),
+        'student_user_id' => User::factory()->create()->getKey(), 'teacher_profile_id' => ($this->profileOf)($this->a),
+        'starts_at' => now()->addDays(5), 'duration_minutes' => 60, 'status' => 'pending', 'expires_at' => now()->addDay(),
+    ]);
+    $told = fn () => Notification::query()->withoutGlobalScopes()->where('type', NotificationType::CourseReceived->value)->get();
+
+    ($this->move)($this->owner, $this->b)->assertOk();
+
+    $notice = $told()->sole();
+    expect((int) $notice->recipient_user_id)->toBe((int) $this->b->getKey())
+        ->and($notice->body)->toContain($this->course->title)->toContain('انتقلت معه: 2.')->toContain('ردّك: 1.')
+        ->and($notice->action_url)->toBe('/manage/courses/'.$this->course->uuid.'/content');
+
+    TeacherProfile::factory()->create(['workspace_id' => $this->workspace->getKey(), 'user_id' => $this->owner->getKey()]);
+    ($this->move)($this->owner, $this->owner)->assertOk();
+    expect($told())->toHaveCount(1);
+});

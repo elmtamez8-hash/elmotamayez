@@ -836,6 +836,11 @@ class NotificationTemplateSeeder extends Seeder
                 'كورس «{{ course_title }}» أصبح مع {{ teacher_name }}. اشتراكك ومحتوى الكورس كما هما.',
                 ['course_title', 'teacher_name'],
             ],
+            NotificationType::CourseReceived->value => [
+                'أصبح كورس جديد معك',
+                'انتقل إليك كورس «{{ course_title }}». الحصص القادمة التي انتقلت معه: {{ sessions }}. طلبات الحصص الخاصة التي تنتظر ردّك: {{ requests }}.',
+                ['course_title', 'sessions', 'requests'],
+            ],
             NotificationType::OrderLapsed->value => [
                 'أُلغي طلبك لعدم وصول الإيصال',
                 'أُلغي طلبك عن «{{ course }}» لأن إيصال الدفع لم يصل خلال 48 ساعة، فعاد كود الخصم لغيرك. إن كنت حوّلت المبلغ فارفع الإيصال من صفحة الطلب، ويكتمل الطلب ما دام الكود متاحاً.',

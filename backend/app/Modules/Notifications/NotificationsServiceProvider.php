@@ -63,6 +63,7 @@ use App\Modules\Notifications\Listeners\NotifyTeacherApproved;
 use App\Modules\Notifications\Listeners\NotifyTeacherAssignmentSubmitted;
 use App\Modules\Notifications\Listeners\NotifyTeacherChangesRequested;
 use App\Modules\Notifications\Listeners\NotifyTeacherCohortTransferRequested;
+use App\Modules\Notifications\Listeners\NotifyTeacherCourseReceived;
 use App\Modules\Notifications\Listeners\NotifyTeacherPrivateSessionRequested;
 use App\Modules\Notifications\Listeners\NotifyTeacherRejected;
 use App\Modules\Notifications\Listeners\NotifyTeacherSessionRescheduleRequested;
@@ -205,6 +206,7 @@ class NotificationsServiceProvider extends Module
 
         Event::listen(SessionRescheduleRequested::class, NotifyTeacherSessionRescheduleRequested::class);
         Event::listen(CourseTransferred::class, NotifyStudentsCourseTeacherChanged::class);
+        Event::listen(CourseTransferred::class, NotifyTeacherCourseReceived::class);
         Event::listen(SessionMoved::class, NotifySeatHoldersSessionMoved::class);
         Event::listen(SessionRescheduleDecided::class, NotifySessionRescheduleDecided::class);
         Event::listen(SessionRescheduleExpired::class, NotifyStudentSessionRescheduleExpired::class);

@@ -640,6 +640,7 @@ enum NotificationType: string
             self::CohortTransferRejected => 'رفض طلب الانتقال',
             self::CohortAssigned => 'إسناد إلى مجموعة',
             self::CourseTeacherChanged => 'تغيير مدرّس كورس',
+            self::CourseReceived => 'كورس انتقل إليك',
             self::CohortTransferRequestDropped => 'سقوط طلب الانتقال',
             self::WaitlistInvited => 'دعوة من دَور الانتظار',
             self::PrivateSessionRequested => 'طلب حصة خاصة',
@@ -745,6 +746,9 @@ enum NotificationType: string
 
     /** The course moved to another teacher (2026-12-26). The student's bell only, never a guardian's phone. */
     case CourseTeacherChanged = 'course_teacher_changed';
+
+    /** The same move, told to the teacher who received the course. */
+    case CourseReceived = 'course_received';
     case PaymentReversed = 'payment_reversed';
 
     /*
