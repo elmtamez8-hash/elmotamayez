@@ -74,6 +74,7 @@ export default function CourseDetailPage({
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [moved, setMoved] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -93,6 +94,13 @@ export default function CourseDetailPage({
 
   return (
     <div className="space-y-6">
+      {/* Here, not in `TransferCourse`: the reload unmounts it and lands on top. */}
+      {moved && course.teacher && (
+        <Alert tone="success" title={`انتقل الكورس إلى ${course.teacher.name}`}>
+          يصل إشعار باسم المدرّس الجديد إلى طلاب الكورس.
+        </Alert>
+      )}
+
       {/* A soft tint, not a saturated fill. Saturated blocks are reserved for
           status in this product — the pass/fail banner and the verified
           certificate — and a decorative one competes with them. */}
@@ -261,7 +269,14 @@ export default function CourseDetailPage({
       )}
 
       {user?.acts_for_whole_academy === true && course.teacher !== undefined && (
-        <TransferCourse courseUuid={course.uuid} teacher={course.teacher} onMoved={load} />
+        <TransferCourse
+          courseUuid={course.uuid}
+          teacher={course.teacher}
+          onMoved={() => {
+            setMoved(true);
+            load();
+          }}
+        />
       )}
     </div>
   );

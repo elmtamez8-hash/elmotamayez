@@ -141,3 +141,10 @@ export function formatSessionDay(iso: string, timeZone: string, now: Date = new 
     iso,
   );
 }
+
+/**
+ * Statuses with no room to enter, whatever `room_closed` says. Cancelling never
+ * stamps `room_closed_at`, so the button survived a cancel and led the teacher
+ * to a refusal worded for a student.
+ */
+export const ROOMLESS = new Set(["cancelled", "completed", "interrupted", "suspended"]);

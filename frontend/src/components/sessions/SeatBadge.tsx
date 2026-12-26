@@ -21,7 +21,8 @@ export function SeatBadge({ seats }: { seats: ClassSession["seats"] }) {
 
   return (
     <Badge tone={seats.available <= 2 ? "warning" : "success"}>
-      {counted(seats.available, NOUNS.seatsAvailable)} من <bdi>{arabicNumber(seats.total)}</bdi>
+      {/* One string: the badge is a flex box, and it ate the space before a `<bdi>`. */}
+      {`${counted(seats.available, NOUNS.seatsAvailable)} من ${arabicNumber(seats.total)}`}
     </Badge>
   );
 }

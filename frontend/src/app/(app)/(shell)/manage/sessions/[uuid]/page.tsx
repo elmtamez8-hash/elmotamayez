@@ -29,15 +29,8 @@ import { useAuth } from "@/lib/auth-context";
 import { userMessage } from "@/lib/errors";
 import { timezoneLabel, counted, NOUNS } from "@/lib/labels";
 import { can, P } from "@/lib/permissions";
-import { formatSessionTime } from "@/lib/session-format";
+import { formatSessionTime, ROOMLESS } from "@/lib/session-format";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
-
-/**
- * Statuses with no room to enter, whatever `room_closed` says. Cancelling never
- * stamps `room_closed_at`, so the button survived a cancel and led the teacher
- * to a refusal worded for a student.
- */
-const ROOMLESS = new Set(["cancelled", "completed", "interrupted", "suspended"]);
 
 /** One session: its seats, its room, and — once it has run — its register. */
 export default function ManageSessionPage({

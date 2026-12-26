@@ -144,7 +144,7 @@ export function SessionCard({
         {/* Above the stretched link, so the action inside it is still pressable. */}
         <div className="relative z-10 flex flex-wrap items-center gap-2">
           <Badge tone="neutral">{session.type_label}</Badge>
-          {variant === "listing" && <SeatBadge seats={session.seats} />}
+          {variant === "listing" && !cancelled && <SeatBadge seats={session.seats} />}
           {action}
         </div>
       </div>

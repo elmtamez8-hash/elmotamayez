@@ -486,3 +486,26 @@ describe("ManageSessionsPage — the freeze periods link", () => {
     expect(screen.queryByText("فترات التجميد")).toBeNull();
   });
 });
+
+describe("«دخول الغرفة» on the list", () => {
+  it("is offered on a scheduled lesson and not on a cancelled one", async () => {
+    const lesson = (uuid: string, status: string) => ({
+      uuid,
+      title: uuid,
+      status,
+      status_label: status,
+      type_label: "جماعية",
+      starts_at: "2026-10-01T15:00:00Z",
+      timezone: "Asia/Qatar",
+      duration_minutes: 60,
+      room_closed: false,
+      seats: { total: 10, taken: 2, available: 8 },
+    });
+    list.mockResolvedValue({ data: [lesson("open", "scheduled"), lesson("off", "cancelled")] });
+    render(<ManageSessionsPage />);
+
+    const doors = await screen.findAllByRole("link", { name: "دخول الغرفة" });
+    expect(doors.map((door) => door.getAttribute("href"))).toEqual(["/sessions/open/room"]);
+    expect(screen.getAllByText(/8 مقاعد متاحة/)).toHaveLength(1);
+  });
+});

@@ -29,7 +29,7 @@ import { manageCohorts, type CohortOption } from "@/lib/cohorts";
 import { userMessage } from "@/lib/errors";
 import { useAuth } from "@/lib/auth-context";
 import { can, P } from "@/lib/permissions";
-import { formatSessionTime } from "@/lib/session-format";
+import { formatSessionTime, ROOMLESS } from "@/lib/session-format";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 import { useNewest } from "@/lib/use-newest";
 
@@ -808,7 +808,7 @@ export default function ManageSessionsPage() {
                 there is one answer to "is this room still open" and not two.
               */
               action={
-                session.room_closed ? undefined : (
+                session.room_closed || ROOMLESS.has(session.status) ? undefined : (
                   <Button href={`/sessions/${session.uuid}/room`} size="sm">
                     دخول الغرفة
                   </Button>
