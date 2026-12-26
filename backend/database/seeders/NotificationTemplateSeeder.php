@@ -831,6 +831,11 @@ class NotificationTemplateSeeder extends Seeder
                 'لم يُعتمد الإيصال المرفوع عن «{{ course }}». السبب: {{ reason }}. يمكنك رفع إيصال آخر من صفحة الطلب.',
                 ['course', 'reason'],
             ],
+            NotificationType::CourseTeacherChanged->value => [
+                'تغيّر مدرّس كورسك',
+                'كورس «{{ course_title }}» أصبح مع {{ teacher_name }}. اشتراكك ومحتوى الكورس كما هما.',
+                ['course_title', 'teacher_name'],
+            ],
             NotificationType::OrderLapsed->value => [
                 'أُلغي طلبك لعدم وصول الإيصال',
                 'أُلغي طلبك عن «{{ course }}» لأن إيصال الدفع لم يصل خلال 48 ساعة، فعاد كود الخصم لغيرك. إن كنت حوّلت المبلغ فارفع الإيصال من صفحة الطلب، ويكتمل الطلب ما دام الكود متاحاً.',

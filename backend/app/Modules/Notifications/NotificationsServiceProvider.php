@@ -12,6 +12,7 @@ use App\Modules\Assessments\Events\SubmissionGraded;
 use App\Modules\Certificates\Events\CertificateIssued;
 use App\Modules\Certificates\Events\CertificateRegenerated;
 use App\Modules\Compliance\Events\TeacherOffboardingRequested;
+use App\Modules\Courses\Events\CourseTransferred;
 use App\Modules\Gamification\Events\BadgeAwarded;
 use App\Modules\Gamification\Events\LevelReachedUp;
 use App\Modules\Gamification\Events\RewardRedeemed;
@@ -54,6 +55,7 @@ use App\Modules\Notifications\Listeners\NotifyStudentGradingPending;
 use App\Modules\Notifications\Listeners\NotifyStudentLevelUp;
 use App\Modules\Notifications\Listeners\NotifyStudentPrivateSessionDecided;
 use App\Modules\Notifications\Listeners\NotifyStudentPrivateSessionExpired;
+use App\Modules\Notifications\Listeners\NotifyStudentsCourseTeacherChanged;
 use App\Modules\Notifications\Listeners\NotifyStudentSessionRescheduleExpired;
 use App\Modules\Notifications\Listeners\NotifyStudentSubmissionGraded;
 use App\Modules\Notifications\Listeners\NotifyStudentTransferRequestDropped;
@@ -202,6 +204,7 @@ class NotificationsServiceProvider extends Module
         Event::listen(PrivateSessionExpired::class, NotifyStudentPrivateSessionExpired::class);
 
         Event::listen(SessionRescheduleRequested::class, NotifyTeacherSessionRescheduleRequested::class);
+        Event::listen(CourseTransferred::class, NotifyStudentsCourseTeacherChanged::class);
         Event::listen(SessionMoved::class, NotifySeatHoldersSessionMoved::class);
         Event::listen(SessionRescheduleDecided::class, NotifySessionRescheduleDecided::class);
         Event::listen(SessionRescheduleExpired::class, NotifyStudentSessionRescheduleExpired::class);

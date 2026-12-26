@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Courses\Actions;
 
 use App\Models\User;
+use App\Modules\Courses\Events\CourseTransferred;
 use App\Modules\Courses\Exceptions\CourseHasLiveWork;
 use App\Modules\Courses\Models\Course;
 use App\Modules\Courses\Support\CourseTeacherProfile;
@@ -83,6 +84,8 @@ class TransferCourse extends Action
 
         // Written past the model, so the search index is told by hand.
         $course->refresh()->searchable();
+
+        CourseTransferred::dispatch((int) $course->getKey(), $workspaceId, (int) $to);
 
         return $course;
     }
