@@ -73,14 +73,14 @@ export function RosterTab({ cohortUuid }: { cohortUuid: string | null }) {
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
               {member.level !== undefined && (
                 <Badge tone="info">
-                  المستوى <bdi>{arabicNumber(member.level)}</bdi>
+                  المستوى&nbsp;<bdi>{arabicNumber(member.level)}</bdi>
                 </Badge>
               )}
 
               {/* Absent, never zero — see the note above the component. */}
               {member.rank !== undefined && (
                 <Badge tone="warning">
-                  المركز <bdi>{arabicNumber(member.rank)}</bdi>
+                  المركز&nbsp;<bdi>{arabicNumber(member.rank)}</bdi>
                 </Badge>
               )}
 

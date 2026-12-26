@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
@@ -11,7 +11,11 @@ vi.mock("@/lib/api", () => ({ api: { get: (path: string) => get(path) } }));
 
 // The page asks `courses.publish` to offer «انشر الكورس» beside a draft.
 vi.mock("@/lib/auth-context", () => ({
-  useAuth: () => ({ user: { permissions: ["courses.publish"] } }),
+  useAuth: () => ({ user: { permissions: ["courses.publish"], acts_for_whole_academy: true } }),
+}));
+
+vi.mock("@/components/courses/TransferCourse", () => ({
+  TransferCourse: ({ onMoved }: { onMoved: () => void }) => <button onClick={onMoved}>move</button>,
 }));
 
 const { default: CourseDetailPage } = await import("./page");
@@ -99,5 +103,23 @@ describe("the trial nudge", () => {
       expect(screen.queryByText("كورسك بدون حصة تجريبية")).toBeNull();
       cleanup();
     }
+  });
+});
+
+describe("after a transfer", () => {
+  beforeEach(() => cleanup());
+
+  it("says who the course went to, and nothing before it", async () => {
+    get.mockResolvedValueOnce({ ...course("published"), teacher: { uuid: "u-1", name: "أحمد" } });
+    get.mockResolvedValue({ ...course("published"), teacher: { uuid: "u-2", name: "منى" } });
+    await act(async () => {
+      render(<CourseDetailPage params={Promise.resolve({ uuid: "c-1" })} />);
+    });
+    expect(screen.queryByText(/انتقل الكورس إلى/)).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "move" }));
+    });
+    expect(screen.getByText("انتقل الكورس إلى منى")).toBeTruthy();
   });
 });

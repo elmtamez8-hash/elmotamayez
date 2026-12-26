@@ -255,7 +255,7 @@ export function ParticipantsPanel({
               THAT four people are lost, and the names are one glance down. */}
           {confusedCount > 0 && (
             <Badge tone="warning">
-              🤔 <bdi>{arabicNumber(confusedCount)}</bdi> لم يفهموا
+              🤔&nbsp;<bdi>{arabicNumber(confusedCount)}</bdi>&nbsp;لم يفهموا
             </Badge>
           )}
 
