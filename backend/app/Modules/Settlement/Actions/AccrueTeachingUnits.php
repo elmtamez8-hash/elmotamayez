@@ -9,6 +9,7 @@ use App\Modules\LiveSessions\Models\Attendance;
 use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\Settlement\Enums\SettlementBasis;
 use App\Modules\Settlement\Enums\TeachingUnitStatus;
+use App\Modules\Settlement\Models\SettlementRate;
 use App\Modules\Settlement\Models\TeachingUnit;
 use App\Modules\Settlement\Support\PackageCompletion;
 use App\Modules\Settlement\Support\RateResolver;
@@ -80,19 +81,7 @@ class AccrueTeachingUnits extends Action
             $billableSeats = count($seatHolderIds);
         }
 
-        $rate = $this->rates->resolve(
-            (int) $session->teacher_profile_id,
-            $session->type,
-            $session->starts_at,
-            $session->subject_id === null ? null : (int) $session->subject_id,
-            // Passed, not left to default. Omitting it left the fifth argument
-            // null, which made `orWhere('grade_level', null)` the only branch
-            // that could ever match — so every grade-specific rate a teacher had
-            // approved was invisible at settlement and the general rate was paid
-            // instead. Spec 006 resolves the SAME rate for the purchase price,
-            // so the two sides would disagree from the first grade-scoped rate.
-            $session->grade_level,
-        );
+        $rate = $this->rateFor($session);
 
         /*
         | ⚠️ A SUBSCRIBER IS PAID FOR BY WHO TURNED UP, NOT BY WHO WAS BOOKED
@@ -393,6 +382,37 @@ class AccrueTeachingUnits extends Action
         ));
     }
 
+    /**
+     * The teacher's own approved rate — or, for a lesson that changed hands with
+     * its course, the previous teacher's when that one is LOWER (owner decision
+     * 2026-12-26): the students may have paid at the old rate, so the platform
+     * does not pay the difference. A teacher with no rate of their own never
+     * borrows one; the unit is flagged for review as always.
+     */
+    private function rateFor(ClassSession $session): ?SettlementRate
+    {
+        $resolve = fn (int $profileId): ?SettlementRate => $this->rates->resolve(
+            $profileId,
+            $session->type,
+            $session->starts_at,
+            $session->subject_id === null ? null : (int) $session->subject_id,
+            // Passed, not left to default. Omitting it left the fifth argument
+            // null, which made `orWhere('grade_level', null)` the only branch
+            // that could ever match — so every grade-specific rate a teacher had
+            // approved was invisible at settlement and the general rate was paid
+            // instead. Spec 006 resolves the SAME rate for the purchase price,
+            // so the two sides would disagree from the first grade-scoped rate.
+            $session->grade_level,
+        );
+
+        $own = $resolve((int) $session->teacher_profile_id);
+        $previous = $own === null || $session->transferred_from_profile_id === null
+            ? null
+            : $resolve((int) $session->transferred_from_profile_id);
+
+        return $previous !== null && $previous->amount_minor < $own->amount_minor ? $previous : $own;
+    }
+
     private function accrueOne(
         ClassSession $session,
         int $studentUserId,
@@ -513,19 +533,7 @@ class AccrueTeachingUnits extends Action
             return [];
         }
 
-        $rate = $this->rates->resolve(
-            (int) $session->teacher_profile_id,
-            $session->type,
-            $session->starts_at,
-            $session->subject_id === null ? null : (int) $session->subject_id,
-            // Passed, not left to default. Omitting it left the fifth argument
-            // null, which made `orWhere('grade_level', null)` the only branch
-            // that could ever match — so every grade-specific rate a teacher had
-            // approved was invisible at settlement and the general rate was paid
-            // instead. Spec 006 resolves the SAME rate for the purchase price,
-            // so the two sides would disagree from the first grade-scoped rate.
-            $session->grade_level,
-        );
+        $rate = $this->rateFor($session);
 
         if ($rate === null) {
             return [];

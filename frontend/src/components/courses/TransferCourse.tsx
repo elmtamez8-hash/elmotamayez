@@ -16,7 +16,6 @@ type Waiting = {
   code: "course_has_live_work";
   sessions: { uuid: string; title: string; starts_at: string }[];
   sessions_count: number;
-  pending_requests: number;
 };
 
 function waitingWork(err: unknown): Waiting | null {
@@ -76,7 +75,10 @@ export function TransferCourse({
       <h3 className="font-bold text-ink">نقل الكورس لمدرّس آخر</h3>
       <p className="mt-1 text-sm text-ink-muted">
         {teacher === null ? "هذا الكورس بلا مدرّس الآن. " : `مدرّس الكورس الآن: ${teacher.name}. `}
-        ينتقل الكورس بكل ما فيه من اختبارات وواجبات وخطط، ولا يعود المدرّس السابق يصل إليه. أجر الحصص التي قُدّمت لا يتغيّر.
+        ينتقل الكورس بكل ما فيه من اختبارات وواجبات وخطط، ولا يعود المدرّس السابق يصل إليه.
+      </p>
+      <p className="mt-1 text-sm text-ink-muted">
+        الحصص القادمة وطلبات الحصص الخاصة تنتقل إلى المدرّس الجديد. أجر الحصص المنقولة بالسعر الأقل بين المدرّسَين، وأجر الحصص التي قُدّمت لا يتغيّر.
       </p>
       {/* A thread belongs to the teacher, never to the course. */}
       <p className="mt-1 text-sm text-ink-muted">
@@ -101,7 +103,6 @@ export function TransferCourse({
                 {waiting.sessions_count > waiting.sessions.length && (
                   <li>وحصص أخرى: {waiting.sessions_count - waiting.sessions.length}</li>
                 )}
-                {waiting.pending_requests > 0 && <li>طلبات حصص خاصة تنتظر الرد: {waiting.pending_requests}</li>}
               </ul>
             )}
           </Alert>

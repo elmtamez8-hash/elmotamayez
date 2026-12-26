@@ -57,13 +57,11 @@ describe("«نقل الكورس»", () => {
         code: "course_has_live_work",
         sessions: [{ uuid: "s-1", title: "حصة الجبر", starts_at: "2027-01-10T15:00:00Z" }],
         sessions_count: 3,
-        pending_requests: 2,
       }),
     );
     const onMoved = await choose();
     expect(await screen.findByText(/حصة الجبر/)).toBeTruthy();
     expect(screen.getByText("وحصص أخرى: 2")).toBeTruthy();
-    expect(screen.getByText("طلبات حصص خاصة تنتظر الرد: 2")).toBeTruthy();
     expect(onMoved).not.toHaveBeenCalled();
   });
 });

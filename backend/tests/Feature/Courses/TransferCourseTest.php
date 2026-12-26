@@ -20,8 +20,8 @@ use Laravel\Sanctum\Sanctum;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /*
-| Spec 043 · US5 — the owner hands a course to another teacher, once nothing on it
-| still waits on the first one.
+| Spec 043 · US5 — the owner hands a course to another teacher, the lessons
+| ahead and the unanswered requests with it.
 */
 
 beforeEach(function (): void {
@@ -79,7 +79,39 @@ it('refuses somebody who does not teach here, and the teacher it already has', f
     ($this->move)($this->owner, $this->a)->assertUnprocessable()->assertJsonValidationErrors('teacher');
 });
 
-it('waits for a lesson that is ahead or in progress, and names it', function (string $status, int $startsIn): void {
+it('takes the lessons ahead along: the new teacher hosts them, the old one no longer can', function (): void {
+    $ahead = ($this->session)(['status' => 'scheduled', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
+    $frozen = ($this->session)(['status' => 'suspended', 'starts_at' => now()->addDays(3), 'ends_at' => now()->addDays(3)->addHour()]);
+    // Taught by the owner on this course: not the old teacher's to give.
+    $ownerProfile = TeacherProfile::factory()->create(['workspace_id' => $this->workspace->getKey(), 'user_id' => $this->owner->getKey()]);
+    $owners = ($this->session)(['teacher_profile_id' => $ownerProfile->getKey(), 'status' => 'scheduled', 'starts_at' => now()->addDays(5), 'ends_at' => now()->addDays(5)->addHour()]);
+
+    ($this->move)($this->owner, $this->b)->assertOk();
+
+    expect((int) $ahead->refresh()->teacher_profile_id)->toBe(($this->profileOf)($this->b))
+        ->and((int) $ahead->transferred_from_profile_id)->toBe(($this->profileOf)($this->a))
+        ->and($owners->refresh()->transferred_from_profile_id)->toBeNull()
+        ->and((int) $frozen->refresh()->teacher_profile_id)->toBe(($this->profileOf)($this->b))
+        ->and((int) $owners->refresh()->teacher_profile_id)->toBe((int) $ownerProfile->getKey());
+    ($this->as)($this->b);
+    expect($this->b->can('host', $ahead->fresh()))->toBeTrue();
+    ($this->as)($this->a);
+    expect($this->a->can('host', $ahead->fresh()))->toBeFalse();
+});
+
+it('remembers the first teacher across two transfers', function (): void {
+    $ahead = ($this->session)(['status' => 'scheduled', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
+    [$c] = $this->addTeacher($this->workspace);
+    TeacherProfile::factory()->create(['workspace_id' => $this->workspace->getKey(), 'user_id' => $c->getKey()]);
+
+    ($this->move)($this->owner, $this->b)->assertOk();
+    ($this->move)($this->owner, $c)->assertOk();
+
+    expect((int) $ahead->refresh()->teacher_profile_id)->toBe(($this->profileOf)($c))
+        ->and((int) $ahead->transferred_from_profile_id)->toBe(($this->profileOf)($this->a));
+});
+
+it('waits for a lesson in progress, and names it', function (string $status, int $startsIn): void {
     $session = ($this->session)([
         'status' => $status, 'starts_at' => now()->addMinutes($startsIn), 'ends_at' => now()->addMinutes($startsIn + 60),
     ]);
@@ -90,20 +122,51 @@ it('waits for a lesson that is ahead or in progress, and names it', function (st
         ->assertJsonPath('sessions_count', 1);
     expect($this->course->refresh()->teacher_user_id)->toBe((int) $this->a->getKey());
 
-    $session->forceFill(['status' => 'cancelled'])->save();
+    $session->forceFill(['status' => 'completed'])->save();
     ($this->move)($this->owner, $this->b)->assertOk();
-})->with([['scheduled', 600], ['live', -20]]);
+})->with(['running' => ['live', -20], 'opened early' => ['live', 5], 'started, room not opened' => ['scheduled', -5]]);
 
-it('waits for a private lesson request nobody answered', function (): void {
-    $request = PrivateSessionRequest::query()->forceCreate([
+it('stops at an hour the new teacher is already teaching, and moves nothing', function (): void {
+    $day = now()->addDays(2)->startOfHour();
+    $free = ($this->session)(['status' => 'scheduled', 'starts_at' => $day->copy()->subDay(), 'ends_at' => $day->copy()->subDay()->addHour()]);
+    $clash = ($this->session)(['status' => 'scheduled', 'starts_at' => $day, 'ends_at' => $day->copy()->addHour()]);
+    $busy = ($this->session)([
+        'course_id' => null, 'teacher_profile_id' => ($this->profileOf)($this->b), 'status' => 'scheduled',
+        'starts_at' => $day->copy()->addMinutes(30), 'ends_at' => $day->copy()->addMinutes(90),
+    ]);
+
+    ($this->move)($this->owner, $this->b)->assertUnprocessable()
+        ->assertJsonPath('sessions.0.uuid', (string) $clash->uuid)->assertJsonPath('sessions_count', 1);
+    expect($this->course->refresh()->teacher_user_id)->toBe((int) $this->a->getKey())
+        ->and((int) $free->refresh()->teacher_profile_id)->toBe(($this->profileOf)($this->a));
+
+    // Back to back is not a clash.
+    $busy->forceFill(['starts_at' => $day->copy()->addHour(), 'ends_at' => $day->copy()->addHours(2)])->save();
+    ($this->move)($this->owner, $this->b)->assertOk();
+});
+
+it('refuses to put lessons on the owner\'s calendar when the new teacher has no profile yet', function (): void {
+    $ahead = ($this->session)(['status' => 'scheduled', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
+    DB::table('teacher_profiles')->where('user_id', $this->b->getKey())->delete();
+
+    ($this->move)($this->owner, $this->b)->assertUnprocessable()->assertJsonValidationErrors('teacher');
+
+    $ahead->delete();
+    ($this->move)($this->owner, $this->b)->assertOk();
+});
+
+it('hands an unanswered private request to the new teacher, and leaves an answered one', function (): void {
+    $ask = fn (string $status, int $day): PrivateSessionRequest => PrivateSessionRequest::query()->forceCreate([
         'uuid' => (string) Str::uuid(), 'workspace_id' => $this->workspace->getKey(), 'course_id' => $this->course->getKey(),
         'student_user_id' => User::factory()->create()->getKey(), 'teacher_profile_id' => ($this->profileOf)($this->a),
-        'starts_at' => now()->addDays(2), 'duration_minutes' => 60, 'status' => 'pending', 'expires_at' => now()->addDay(),
+        'starts_at' => now()->addDays($day), 'duration_minutes' => 60, 'status' => $status, 'expires_at' => now()->addDay(),
     ]);
-    ($this->move)($this->owner, $this->b)->assertUnprocessable()->assertJsonPath('pending_requests', 1);
+    [$waiting, $answered] = [$ask('pending', 2), $ask('rejected', 3)];
 
-    $request->forceFill(['status' => 'rejected'])->save();
     ($this->move)($this->owner, $this->b)->assertOk();
+
+    expect((int) $waiting->refresh()->teacher_profile_id)->toBe(($this->profileOf)($this->b))
+        ->and((int) $answered->refresh()->teacher_profile_id)->toBe(($this->profileOf)($this->a));
 });
 
 it('leaves a delivered lesson with the teacher who gave it', function (): void {

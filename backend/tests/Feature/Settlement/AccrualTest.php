@@ -253,3 +253,29 @@ it('carries no reference to anything the student paid', function (): void {
         expect($columns)->not->toContain($forbidden);
     }
 });
+
+it('pays a lesson that changed hands at the lower of the two teachers\' rates', function (?int $previous, ?int $own, int $paid): void {
+    // This session's teacher received it; the previous one is somebody else.
+    $from = TeacherProfile::factory()->create(['workspace_id' => $this->workspace->getKey()]);
+    $own === null ? $this->rate->delete() : $this->rate->forceFill(['amount_minor' => $own])->save();
+    if ($previous !== null) {
+        SettlementRate::factory()->group()->create(['teacher_profile_id' => $from->getKey(), 'amount_minor' => $previous]);
+    }
+    $this->session->forceFill(['transferred_from_profile_id' => $from->getKey()])->save();
+
+    seatHolder();
+    $this->session->refresh()->forceFill(['billable_seats' => 1])->save();
+    teacherTaught(3000);
+    app(CloseClassSession::class)->handle($this->session->refresh());
+
+    $unit = TeachingUnit::query()->sole();
+    expect($unit->amount_minor)->toBe($paid)
+        ->and($unit->teacher_profile_id)->toBe($this->teacher->getKey())
+        ->and($unit->needs_review)->toBe($own === null);
+})->with([
+    'the new teacher costs more' => [5000, 8000, 5000],
+    'the same' => [5000, 5000, 5000],
+    'the new teacher costs less' => [5000, 3000, 3000],
+    'the previous one had no rate' => [null, 8000, 8000],
+    'the new one has no rate yet' => [5000, null, 0],
+]);
