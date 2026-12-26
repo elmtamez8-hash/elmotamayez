@@ -108,3 +108,28 @@ it('opens a standalone book while the same student owes on a course', function (
 
     expect($grant->media_asset_id)->toBe($this->asset->getKey());
 });
+
+it('opens a paid file in a prepaid workspace for a buyer who owes nothing', function (?int $credits): void {
+    app(BillingSettings::class)->save($this->workspace, ['mode' => BillingMode::PrepaidCredits->value]);
+
+    // Null: a buyer from the public store, on no course and with no balance row.
+    $credits === null
+        ? $this->balance->delete()
+        : $this->balance->forceFill(['remaining_credits' => $credits, 'credit_limit_credits' => 0])->save();
+
+    $purchaseUuid = boughtAgainstCourse((int) $this->course->getKey());
+
+    // The condition being told apart: a LESSON stays withheld for them.
+    expect(app(AccountStanding::class)->isWithheld($this->student, (int) $this->course->getKey()))->toBeTrue()
+        ->and(app(IssueStoreAccess::class)->handle($purchaseUuid, $this->student, $this->session)->media_asset_id)
+        ->toBe($this->asset->getKey());
+})->with(['no balance row' => null, 'a zero balance' => 0]);
+
+it('still refuses a paid file in a prepaid workspace to a buyer who owes', function (): void {
+    app(BillingSettings::class)->save($this->workspace, ['mode' => BillingMode::PrepaidCredits->value]);
+    $purchaseUuid = boughtAgainstCourse((int) $this->course->getKey());
+    $this->balance->forceFill(['remaining_credits' => -1, 'credit_limit_credits' => 0])->save();
+
+    expect(fn () => app(IssueStoreAccess::class)->handle($purchaseUuid, $this->student, $this->session))
+        ->toThrow(RuntimeException::class);
+});

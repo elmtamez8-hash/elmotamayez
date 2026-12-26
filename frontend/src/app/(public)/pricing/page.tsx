@@ -20,7 +20,7 @@ export function generateMetadata(): Promise<Metadata> {
     path: "/pricing",
     title: "الأسعار",
     description:
-      "لا اشتراك ولا رسوم تسجيل. تشتري رصيد حصص وتستهلكه حصة بحصة، والسعر يظهر كاملاً قبل الشراء.",
+      "الحساب مجاني وبلا رسوم تسجيل. تشتري رصيد حصص وتستهلكه حصة بحصة، أو باقة بمدة عند من يقدّمها، والسعر يظهر كاملاً قبل الشراء.",
     image: "/marketplace/banner-pricing.webp",
   });
 }
@@ -59,7 +59,7 @@ const HOW_IT_WORKS = [
   },
   {
     icon: SessionChargedIcon,
-    title: "تُخصم عن الحصة التي حضرتها",
+    title: "تُخصم حصة بحصة",
     /*
      ٠٣٥ · T051 — النصُّ كانَ «الخصمُ بالتسليم»، وهو ما كانَ صحيحاً حتى يومِ
      الشحن: كانَ المقعدُ المحجوزُ يُخصَمُ سواءٌ حضرَ صاحبُه أم لا. الآن الحضورُ
@@ -67,7 +67,7 @@ const HOW_IT_WORKS = [
      إخطارٍ يُخصَمُ منه ويُفتَحُ له المحتوى، لأنّ المقعدَ كانَ مقفولاً عن غيرِه
      ساعةً كاملة.
     */
-    body: "رصيد واحد عن كل حصة حضرتها. الحصة الملغاة أو التي لم يحضرها المدرّس لا تُخصم أصلاً، ومن أخطر قبل الموعد المحدَّد يعود حجزه إلى رصيده.",
+    body: "رصيد واحد عن كل حصة. الحصة التي ألغاها المدرّس أو لم يحضرها لا تُخصم، ومن ألغى قبل الموعد المحدَّد يعود حجزه إلى رصيده. أما الغياب دون إخطار أو الإلغاء المتأخر فتُخصم حصته.",
   },
   {
     icon: NeverExpiresIcon,
@@ -79,16 +79,16 @@ const HOW_IT_WORKS = [
 /**
  * What the platform does NOT charge.
  *
- * The strongest thing this page can say, and it is checkable: there is no
- * subscription entity in the product, registration writes no order, and the
+ * The strongest thing this page can say, and it is checkable: the ACCOUNT is
+ * free (plans exist and are optional), registration writes no order, and the
  * student's total is one cost-plus figure computed before payment — there is no
  * later line to add a commission to.
  */
 const NEVER_CHARGED = [
   {
     icon: NoSubscriptionIcon,
-    title: "لا اشتراك شهري",
-    body: "الحساب مجاني ويبقى مجانياً. لا شيء يُسحب منك كل شهر.",
+    title: "لا رسوم على الحساب",
+    body: "الحساب مجاني ويبقى مجانياً. يقدّم بعض المدرّسين باقات بمدة محددة، وهي اختيارية ولا تتجدد تلقائياً.",
   },
   {
     icon: NoSignupFeeIcon,
@@ -139,7 +139,7 @@ export default async function PricingPage() {
         icon={TagIcon}
         image="/marketplace/banner-pricing.webp"
         title="تدفع عن الحصة التي حدثت"
-        description={`لا اشتراك، ولا رسوم تسجيل، ولا عمولة تظهر عند الدفع. على ${name} تشتري رصيد حصص بإجمالٍ واحد معلن، وتستهلكه حصة بحصة.`}
+        description={`حساب مجاني، بلا رسوم تسجيل، ولا عمولة تظهر عند الدفع. على ${name} تشتري رصيد حصص بإجمالٍ واحد معلن، وتستهلكه حصة بحصة.`}
       />
 
       {/*

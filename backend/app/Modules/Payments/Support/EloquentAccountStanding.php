@@ -71,6 +71,14 @@ class EloquentAccountStanding implements AccountStanding
         return $this->refusalFor($student, $courseId)['withheld'];
     }
 
+    public function isWithheldForDebt(User $student, int $courseId): bool
+    {
+        // Any row below zero: balances are never summed.
+        return $this->accounts->creditsFor($student, $courseId)->rows
+            ->contains(fn (CreditBalance $balance): bool => $balance->remaining_credits < 0)
+            && $this->isWithheld($student, $courseId);
+    }
+
     /**
      * ⛔ **ONE READ FOR BOTH HALVES, BECAUSE BOTH ARE ALWAYS WANTED AT ONCE.**
      *
