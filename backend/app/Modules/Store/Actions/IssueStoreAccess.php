@@ -91,8 +91,13 @@ class IssueStoreAccess extends Action
         | one — a standalone book has no course to owe against, and inventing a
         | balance for it would withhold a purchase over a debt on the other side
         | of the platform.
+        |
+        | ⛔ A DEBT, NEVER AN EMPTY BALANCE. The file is paid for in full, and in a
+        | prepaid workspace `isWithheld()` is true of anybody holding no credits —
+        | so a buyer from the public store, on no course at all, paid and was told
+        | to settle a balance they never had (2026-12-26).
         */
-        if ($item->course_id !== null && $this->standing->isWithheld($buyer, (int) $item->course_id)) {
+        if ($item->course_id !== null && $this->standing->isWithheldForDebt($buyer, (int) $item->course_id)) {
             throw new RuntimeException('هذا الملف موقوف حتى سداد رصيد هذا الكورس.');
         }
 

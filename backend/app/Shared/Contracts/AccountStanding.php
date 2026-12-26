@@ -38,6 +38,14 @@ interface AccountStanding
     public function isWithheld(User $student, int $courseId): bool;
 
     /**
+     * Withheld AND below zero in this course — the question for something already
+     * paid for in full. In a prepaid workspace `isWithheld()` is also true of a
+     * student with no credits at all: right for a lesson not yet paid for, wrong
+     * for a book whose price has been approved.
+     */
+    public function isWithheldForDebt(User $student, int $courseId): bool;
+
+    /**
      * How many credits would restore this student in this course, or 0 when they
      * are not withheld in it.
      *
