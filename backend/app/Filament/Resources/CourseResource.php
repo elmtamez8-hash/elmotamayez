@@ -7,8 +7,8 @@ namespace App\Filament\Resources;
 use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Filament\Resources\CourseResource\Pages;
+use App\Filament\Support\CourseTeacherColumn;
 use App\Filament\Support\MoneyInput;
-use App\Filament\Support\RecordLink;
 use App\Modules\Courses\Actions\CreateCourse;
 use App\Modules\Courses\Enums\CourseStatus;
 use App\Modules\Courses\Enums\CourseVisibility;
@@ -282,11 +282,7 @@ class CourseResource extends Resource
                 | فراغاً في كلِّ صفٍّ بردٍّ ٢٠٠ ولا خطأ، وبحثٌ عليه يبني SQL على عمودٍ
                 | لا وجودَ له.
                 */
-                TextColumn::make('workspace.name')
-                    ->label('المدرّس / الأكاديميّة')
-                    ->placeholder('—')
-                    ->url(fn (Course $record): ?string => RecordLink::to(WorkspaceResource::class, $record->workspace))
-                    ->toggleable(),
+                CourseTeacherColumn::make(fn (Course $record): Course => $record)->toggleable(),
                 TextColumn::make('subject.name')
                     ->label('المادّة')
                     ->badge()
@@ -308,6 +304,9 @@ class CourseResource extends Resource
                 TextColumn::make('price')
                     ->label('السعر')
                     ->money(fn (Course $record): string => $record->currency)
+                    // A free course keeps its stored price, and nobody pays it.
+                    ->state(fn (Course $record): mixed => $record->is_free_enrollment ? null : $record->price)
+                    ->placeholder('—')
                     ->sortable(['price_minor']),
                 /*
                 | العدُّ من `withCount` لا من إغلاقٍ داخلَ العمود: المورِدُ يُنفَّذُ مرّةً
@@ -434,7 +433,7 @@ class CourseResource extends Resource
     {
         return parent::getEloquentQuery()
             ->withoutGlobalScope(WorkspaceScope::class)
-            ->with(['workspace', 'subject', 'creator'])
+            ->with([...CourseTeacherColumn::EAGER, 'subject', 'creator'])
             ->withCount([
                 'enrollments' => fn (Builder $query): Builder => $query->withoutGlobalScope(WorkspaceScope::class),
             ]);

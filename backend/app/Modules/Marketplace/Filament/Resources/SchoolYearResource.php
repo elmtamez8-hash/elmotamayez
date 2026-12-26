@@ -140,8 +140,9 @@ class SchoolYearResource extends Resource
                 // Arabic value only while every row carries exactly one language.
                 TextColumn::make('name')->label('الاسم')->searchable()
                     ->sortable(['name->'.app()->getLocale()]),
+                // No table prefix: Filament turns the dot into a JSON arrow and the query fails.
                 TextColumn::make('gradeLevel.name')->label('المرحلة')
-                    ->sortable(['grade_levels.name->'.app()->getLocale()]),
+                    ->sortable(['name->'.app()->getLocale()]),
                 TextColumn::make('slug')->label('المُعرِّف')->searchable(),
                 TextColumn::make('sort_order')->label('الترتيب')->sortable(),
                 IconColumn::make('is_active')->label('مفعَّل')->boolean(),

@@ -7,6 +7,7 @@ namespace App\Filament\Resources;
 use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Filament\Resources\ExamResource\Pages;
+use App\Filament\Support\CourseTeacherColumn;
 use App\Filament\Support\RecordLink;
 use App\Modules\Assessments\Enums\ExamStatus;
 use App\Modules\Assessments\Models\Exam;
@@ -137,11 +138,7 @@ class ExamResource extends Resource
                     ->placeholder('—')
                     ->url(fn (Exam $record): ?string => RecordLink::to(CourseResource::class, $record->course))
                     ->toggleable(),
-                TextColumn::make('course.workspace.name')
-                    ->label('المدرّس')
-                    ->placeholder('—')
-                    ->url(fn (Exam $record): ?string => RecordLink::to(WorkspaceResource::class, $record->course?->workspace))
-                    ->toggleable(),
+                CourseTeacherColumn::make(fn (Exam $record): ?Course => $record->course)->toggleable(),
                 TextColumn::make('status')->label('الحالة')->badge()
                     ->formatStateUsing(fn (string $state): string => ExamStatus::labelFor($state))
                     ->color(fn (string $state): string => match ($state) {
@@ -249,7 +246,8 @@ class ExamResource extends Resource
             ->withoutGlobalScope(WorkspaceScope::class)
             ->with([
                 'course' => $unscoped,
-                'course.workspace',
+                'course.teacher',
+                'course.workspace.owner',
             ])
             ->withCount([
                 'questions' => fn (Builder $query): Builder => $query->withoutGlobalScope(WorkspaceScope::class),

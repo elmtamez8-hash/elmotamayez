@@ -22,6 +22,7 @@ use App\Shared\Scopes\WorkspaceScope;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
@@ -203,16 +204,20 @@ class TeacherApplicationResource extends Resource implements AwaitsDecision
                     ->color('success')
                     ->requiresConfirmation()
                     ->visible(fn (TeacherApplication $record): bool => $record->isPending() && self::canDecide())
-                    ->action(fn (TeacherApplication $record) => app(ApproveTeacherApplication::class)
-                        ->handle($record, self::reviewer())),
+                    ->action(function (TeacherApplication $record): void {
+                        app(ApproveTeacherApplication::class)->handle($record, self::reviewer());
+                        TeacherProfileResource::announceApproval($record->teacherProfile);
+                    }),
 
                 Action::make('requestChanges')
                     ->label('طلب تعديل')
                     ->color('warning')
                     ->schema([Textarea::make('reason')->label('المطلوب')->required()->maxLength(1000)])
                     ->visible(fn (TeacherApplication $record): bool => $record->isPending() && self::canDecide())
-                    ->action(fn (TeacherApplication $record, array $data) => app(RequestApplicationChanges::class)
-                        ->handle($record, self::reviewer(), (string) $data['reason'])),
+                    ->action(function (TeacherApplication $record, array $data): void {
+                        app(RequestApplicationChanges::class)->handle($record, self::reviewer(), (string) $data['reason']);
+                        Notification::make()->title('أُرسل طلب التعديل إلى المدرّس')->success()->send();
+                    }),
 
                 Action::make('reject')
                     ->label('رفض')
@@ -221,8 +226,10 @@ class TeacherApplicationResource extends Resource implements AwaitsDecision
                     // on is a dead end (FR-016).
                     ->schema([Textarea::make('reason')->label('سبب الرفض')->required()->maxLength(1000)])
                     ->visible(fn (TeacherApplication $record): bool => $record->isPending() && self::canDecide())
-                    ->action(fn (TeacherApplication $record, array $data) => app(RejectTeacherApplication::class)
-                        ->handle($record, self::reviewer(), (string) $data['reason'])),
+                    ->action(function (TeacherApplication $record, array $data): void {
+                        app(RejectTeacherApplication::class)->handle($record, self::reviewer(), (string) $data['reason']);
+                        Notification::make()->title('رُفض الطلب')->success()->send();
+                    }),
             ]);
     }
 

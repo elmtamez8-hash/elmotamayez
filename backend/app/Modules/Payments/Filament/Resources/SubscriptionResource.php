@@ -123,7 +123,7 @@ class SubscriptionResource extends Resource
                 // الرابطانِ لمديرِ المنصّةِ وحدَه؛ مسؤولُ الماليّةِ يقرأُ نصّاً.
                 TextColumn::make('student.name')->label('الطالب')->searchable(['first_name', 'last_name'])
                     ->url(fn (Subscription $record): ?string => RecordLink::to(UserResource::class, $record->student)),
-                TextColumn::make('workspace.name')->label('المدرّس')->searchable()
+                TextColumn::make('workspace.name')->label('المدرّس / الأكاديميّة')->searchable()
                     ->url(fn (Subscription $record): ?string => RecordLink::to(WorkspaceResource::class, $record->workspace)),
                 TextColumn::make('plan.title')->label('الباقة'),
                 TextColumn::make('status')->label('الحالة')->badge()

@@ -169,7 +169,7 @@ it('links a super admin from an enrolment to its course, its workspace and its s
 
     Livewire::test(ListEnrollments::class)
         ->assertTableColumnExists('course.title', panelLinkUrlIs(CourseResource::getUrl('edit', ['record' => $this->course])), $this->enrollment)
-        ->assertTableColumnExists('course.workspace.name', panelLinkUrlIs(WorkspaceResource::getUrl('view', ['record' => $this->away])), $this->enrollment)
+        ->assertTableColumnExists('course_teacher', panelLinkUrlIs(WorkspaceResource::getUrl('view', ['record' => $this->away])), $this->enrollment)
         ->assertTableColumnExists('student.email', panelLinkUrlIs(UserResource::getUrl('edit', ['record' => $this->awayStudent])), $this->enrollment);
 });
 
@@ -178,7 +178,7 @@ it('links a super admin from a course, a teacher profile and a plan to the works
     $workspaceUrl = WorkspaceResource::getUrl('view', ['record' => $this->away]);
 
     Livewire::test(ListCourses::class)
-        ->assertTableColumnExists('workspace.name', panelLinkUrlIs($workspaceUrl), $this->course);
+        ->assertTableColumnExists('course_teacher', panelLinkUrlIs($workspaceUrl), $this->course);
 
     Livewire::test(ListTeacherProfiles::class)
         ->assertTableColumnExists('workspace.name', panelLinkUrlIs($workspaceUrl), $this->profile);

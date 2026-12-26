@@ -82,7 +82,7 @@ class OrdersRelationManager extends RelationManager
                     ->wrap()
                     ->url(fn (Order $record): ?string => RecordLink::to(CourseResource::class, $record->course)),
                 TextColumn::make('workspace.name')
-                    ->label('المدرّس')
+                    ->label('المدرّس / الأكاديميّة')
                     ->placeholder('—')
                     ->url(fn (Order $record): ?string => RecordLink::to(WorkspaceResource::class, $record->workspace)),
                 TextColumn::make('kind')

@@ -203,7 +203,7 @@ class PlanResource extends Resource
             ->columns([
                 TextColumn::make('title')->label('الباقة')->searchable()->sortable(),
                 // رابطٌ لمديرِ المنصّةِ وحدَه؛ مسؤولُ الماليّةِ يقرأُ نصّاً.
-                TextColumn::make('workspace.name')->label('المدرّس')->searchable()
+                TextColumn::make('workspace.name')->label('المدرّس / الأكاديميّة')->searchable()
                     ->url(fn (Plan $record): ?string => RecordLink::to(WorkspaceResource::class, $record->workspace)),
                 /*
                 | 036 -- ONE COLUMN FOR BOTH SHAPES, and `state()` rather than

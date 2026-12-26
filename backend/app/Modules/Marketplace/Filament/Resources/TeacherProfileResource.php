@@ -34,6 +34,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
@@ -360,12 +361,24 @@ class TeacherProfileResource extends Resource
                 if ($application !== null) {
                     $application->setRelation('teacherProfile', $record);
                     app(ApproveTeacherApplication::class)->handle($application, $reviewer);
-
-                    return;
+                } else {
+                    app(ReinstateTeacher::class)->handle($record, $reviewer);
                 }
 
-                app(ReinstateTeacher::class)->handle($record, $reviewer);
+                self::announceApproval($record);
             });
+    }
+
+    /** Approval alone lists nobody while the workspace is out of the marketplace. */
+    public static function announceApproval(?TeacherProfile $profile): void
+    {
+        $listed = (bool) $profile?->refresh()->is_publicly_listed;
+
+        Notification::make()
+            ->title('اعتُمد المدرّس')
+            ->body($listed ? 'ملفّه معروض في السوق الآن.' : 'لن يظهر في السوق بعد: أدرِج مساحة عمله في السوق من شاشة «أماكن العمل».')
+            ->status($listed ? 'success' : 'warning')
+            ->send();
     }
 
     public static function suspendAction(): Action
@@ -383,6 +396,8 @@ class TeacherProfileResource extends Resource
                 $officer = Auth::user();
 
                 app(SuspendTeacher::class)->handle($record, $officer);
+
+                Notification::make()->title('أُوقف المدرّس')->success()->send();
             });
     }
 

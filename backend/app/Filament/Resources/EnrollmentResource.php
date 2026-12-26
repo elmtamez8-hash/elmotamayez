@@ -7,7 +7,9 @@ namespace App\Filament\Resources;
 use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
 use App\Filament\Resources\EnrollmentResource\Pages;
+use App\Filament\Support\CourseTeacherColumn;
 use App\Filament\Support\RecordLink;
+use App\Modules\Courses\Models\Course;
 use App\Modules\Learning\Enums\EnrollmentStatus;
 use App\Modules\Learning\Models\Enrollment;
 use App\Modules\Payments\Actions\ChangeEnrollmentStatus;
@@ -152,11 +154,7 @@ class EnrollmentResource extends Resource
                     ->sortable()
                     ->url(fn (Enrollment $record): ?string => RecordLink::to(CourseResource::class, $record->course))
                     ->wrap(),
-                TextColumn::make('course.workspace.name')
-                    ->label('المدرّس')
-                    ->placeholder('—')
-                    ->url(fn (Enrollment $record): ?string => RecordLink::to(WorkspaceResource::class, $record->course->workspace))
-                    ->toggleable(),
+                CourseTeacherColumn::make(fn (Enrollment $record): Course => $record->course)->toggleable(),
                 // ⚠️ بلا بحثٍ ولا ترتيب: `name` سِمةٌ محسوبةٌ لا عمود. {@see CourseResource}
                 TextColumn::make('student.name')
                     ->label('اسم الطالب')
@@ -257,7 +255,8 @@ class EnrollmentResource extends Resource
 
         return $query->with([
             'course' => fn ($relation) => $relation->withoutGlobalScope(WorkspaceScope::class),
-            'course.workspace',
+            'course.teacher',
+            'course.workspace.owner',
             'student',
         ]);
     }
@@ -289,7 +288,7 @@ class EnrollmentResource extends Resource
     {
         /** @var Enrollment $record */
         return array_filter([
-            'المدرّس' => $record->course->workspace?->name,
+            'المدرّس' => CourseTeacherColumn::name($record->course),
             'الحالة' => EnrollmentStatus::labelFor($record->status),
         ]);
     }
