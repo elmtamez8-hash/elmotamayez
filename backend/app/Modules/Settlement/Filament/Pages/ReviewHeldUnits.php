@@ -194,9 +194,6 @@ class ReviewHeldUnits extends Page implements AwaitsDecision, HasTable
             return;
         }
 
-        // The menu's number is drawn by another component.
-        $this->dispatch('refresh-sidebar');
-
         Notification::make()->success()->title($accepted ? 'اعتُمد الأجر' : 'لم يُحتسب الأجر')->send();
     }
 }
