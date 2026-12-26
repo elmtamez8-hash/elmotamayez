@@ -134,7 +134,7 @@ class PlanResource extends Resource
     {
         return $schema->components([
             Section::make('ما كتبه المدرّس')
-                ->description('هذه الحقولُ للمدرّس، لا للمنصّة (FR-025): هو يحدّدُ المدّةَ وما تغطّيه، '
+                ->description('هذه الحقولُ للمدرّس، لا للمنصّة: هو يحدّدُ المدّةَ وما تغطّيه، '
                     .'والمنصّةُ تحدّدُ السعرَ وحدَه. تُعرَضُ هنا لتُسعَّرَ على أساسِها، ولا تُحرَّرُ منها.')
                 ->columns(2)
                 ->schema([
@@ -190,7 +190,7 @@ class PlanResource extends Resource
                     MoneyInput::make('price', fn (?Plan $record): string => $record->currency ?? app(BillingSettings::class)->currency())
                         ->label('السعر')
                         ->helperText('تغييرُ السعرِ لا يمسُّ اشتراكاً جارياً: كلُّ اشتراكٍ يحملُ لقطةَ سعرِه '
-                            .'من لحظةِ الشراء (FR-030).'),
+                            .'من لحظةِ الشراء.'),
                 ]),
         ]);
     }

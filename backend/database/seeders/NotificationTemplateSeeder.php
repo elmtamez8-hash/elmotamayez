@@ -847,9 +847,9 @@ class NotificationTemplateSeeder extends Seeder
                 ['course'],
             ],
             NotificationType::PaymentReversed->value => [
-                'أُعيدت دفعة سابقة',
-                'أُعيدت دفعة سابقة كنت قد سدّدتها. السبب: {{ reason }}. قد يتوقّف الحجز حتى تُسوّى، وفريق الأكاديمية على تواصل معك.',
-                ['reason'],
+                'أُلغيت دفعة وسُجِّل ردّها',
+                'أُلغي طلب سبق أن دفعت ثمنه، وتوقّف ما كان يفتحه لك. {{ refund }} السبب: {{ reason }}.',
+                ['refund', 'reason'],
             ],
             NotificationType::TeacherPayoutIssued->value => [
                 'نُفِّذ صرف مستحقّك',

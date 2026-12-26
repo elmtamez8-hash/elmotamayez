@@ -71,12 +71,8 @@ use UnitEnum;
  * approve queue, which writes the profile, the workspace participation and the
  * trust score. A create button here would be a second door around the vetting.
  *
- * ⚠️ THE PASSWORD IS TYPED, NOT MAILED, AND THAT IS A MEASUREMENT NOT A CHOICE.
- * Production runs `MAIL_MAILER=log` — nothing leaves the server — so a «we have
- * sent them a link» design delivers silence. The operator reads the temporary
- * password out over the same channel they took the bank receipt on, and the
- * account owner changes it at `/settings`. The upgrade is a real mailer, and
- * then a reset link replaces this field.
+ * The password is typed, not mailed: the operator reads it out over the channel
+ * they are already speaking on, and its owner changes it at `/settings`.
  *
  * @property-read Schema $form
  */
@@ -187,7 +183,7 @@ class CreateAccount extends Page
                                 ->revealable()
                                 ->required()
                                 ->minLength(8)
-                                ->helperText('بلّغْها صاحب الحساب ليغيّرها من «الإعدادات». لا بريد على الخادم يرسل رابطاً.'),
+                                ->helperText('بلّغْها صاحب الحساب ليغيّرها من «الإعدادات».'),
                         ])
                         ->columns(2),
 
@@ -228,7 +224,7 @@ class CreateAccount extends Page
                                 ->required()
                                 ->maxDate(now()->subDay())
                                 ->live()
-                                ->helperText('دونَ الثامنةَ عشرةَ ⇐ الحساب موقوف حتّى موافقة وليّ الأمر (FR-009).'),
+                                ->helperText('دونَ الثامنةَ عشرةَ ⇐ الحساب موقوف حتّى موافقة وليّ الأمر.'),
                             TextInput::make('guardian_contact')
                                 ->label('بريد وليّ الأمر')
                                 ->email()
@@ -244,7 +240,8 @@ class CreateAccount extends Page
                             ->submit('create')
                             ->action(fn () => $this->create()),
                     ]),
-                ]),
+                    // Without the handler the button reloads the page and saves nothing.
+                ])->livewireSubmitHandler('create'),
             ])
             ->statePath('data');
     }

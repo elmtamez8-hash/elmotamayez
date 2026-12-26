@@ -160,11 +160,13 @@ class AssignStudentToCohort extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query($this->enrollments())
+            // Closures: the table is built BEFORE the picked course reaches the
+            // page, so a value read here is always one request behind.
+            ->query(fn (): Builder => $this->enrollments())
             ->defaultSort('enrolled_at', 'desc')
             ->defaultPaginationPageOption(25)
-            ->emptyStateHeading($this->courseId() === null ? 'اختَرِ الكورسَ أوّلاً' : 'لا أحدَ ينتظرُ إسناداً')
-            ->emptyStateDescription($this->courseId() === null
+            ->emptyStateHeading(fn (): string => $this->courseId() === null ? 'اختَرِ الكورسَ أوّلاً' : 'لا أحدَ ينتظرُ إسناداً')
+            ->emptyStateDescription(fn (): string => $this->courseId() === null
                 ? 'الشاشةُ تعملُ على كورسٍ واحدٍ في كلِّ مرّة.'
                 : 'كلُّ مسجَّلٍ في هذا الكورسِ في مجموعة. أطفِئِ المُرشِّحَ لترى الجميعَ ولتنقلَ أحدَهم.')
             ->columns([

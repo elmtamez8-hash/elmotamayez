@@ -172,3 +172,14 @@ it('is closed to a teacher, who reaches the panel like everybody else', function
     $this->actingAs($this->admin);
     expect(CreateAccount::canAccess())->toBeTrue();
 });
+
+/*
+| Every test above calls `create()` by hand, so all of them were green while the
+| button on the real page was wired to nothing: it reloaded the form and saved
+| no account. This one reads the wire itself.
+*/
+it('wires the button to the action that creates the account', function (): void {
+    $this->actingAs($this->admin);
+
+    Livewire::test(CreateAccount::class)->assertSeeHtml('wire:submit="create"');
+});

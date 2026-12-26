@@ -62,7 +62,7 @@ class CreatePlan extends CreateRecord
         return $schema->components([
             Section::make('المدرّس')
                 ->description('الباقةُ تُكتَبُ في مساحةِ هذا المدرّسِ وتُباعُ باسمِه، ويصلُه إشعارٌ بها. '
-                    .'ولا يُستنتَجُ من مساحتِك أنت (FR-018).')
+                    .'ولا يُستنتَجُ من مساحتِك أنت.')
                 ->columns(1)
                 ->schema([
                     /*
@@ -88,7 +88,7 @@ class CreatePlan extends CreateRecord
 
             Section::make('ما يكتبه المدرّس عادةً')
                 ->description('المدّةُ والنوعُ والتغطيةُ — تُكتَبُ هنا بالنيابة، ويبقى للمدرّسِ تعديلُها '
-                    .'من شاشتِه كأيِّ باقةٍ أنشأَها بنفسِه (FR-022).')
+                    .'من شاشتِه كأيِّ باقةٍ أنشأَها بنفسِه.')
                 ->columns(2)
                 ->schema([
                     TextInput::make('title')
@@ -185,7 +185,7 @@ class CreatePlan extends CreateRecord
                 ]),
 
             Section::make('سعر المنصّة')
-                ->description('بالعملةِ نفسِها، مثل 300 أو 49.99. وهو مطلوبٌ هنا (FR-017): '
+                ->description('بالعملةِ نفسِها، مثل 300 أو 49.99. وهو مطلوبٌ هنا: '
                     .'مَن يُنشئُ بالنيابةِ هو نفسُه مَن يُسعِّر، فباقةٌ تنتظرُ تسعيرَه هي طابورٌ إلى نفسِه.')
                 ->columns(2)
                 ->schema([

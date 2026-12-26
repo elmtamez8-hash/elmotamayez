@@ -14,6 +14,7 @@ use App\Modules\Payments\Actions\CancelSubscription;
 use App\Modules\Payments\Enums\SubscriptionStatus;
 use App\Modules\Payments\Filament\Resources\SubscriptionResource\Pages;
 use App\Modules\Payments\Models\Subscription;
+use App\Modules\Payments\Support\RefundNotice;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Support\MinorUnits;
 use BackedEnum;
@@ -219,7 +220,7 @@ class SubscriptionResource extends Resource
                     return;
                 }
 
-                Notification::make()->success()->title('أُلغي الاشتراك وسُجِّل المبلغ المستحقّ ردُّه')->send();
+                RefundNotice::toOfficer('أُلغي الاشتراك', $record->order_id);
             });
     }
 

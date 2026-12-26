@@ -136,10 +136,12 @@ class CourseWaitlist extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query($this->entries())
+            // Closures: the table is built BEFORE the picked course reaches the
+            // page, so a value read here is always one request behind.
+            ->query(fn (): Builder => $this->entries())
             ->defaultPaginationPageOption(25)
-            ->emptyStateHeading($this->courseId() === null ? 'اختَرِ الكورسَ أوّلاً' : 'لا أحدَ في الدَّور')
-            ->emptyStateDescription($this->courseId() === null
+            ->emptyStateHeading(fn (): string => $this->courseId() === null ? 'اختَرِ الكورسَ أوّلاً' : 'لا أحدَ في الدَّور')
+            ->emptyStateDescription(fn (): string => $this->courseId() === null
                 ? 'الشاشةُ تعملُ على كورسٍ واحدٍ في كلِّ مرّة.'
                 : 'لم يسجّلْ أحدٌ في دَورِ هذا الكورس، أو خرجَ من سجَّلَ حينَ صارَ له تسجيل.')
             ->columns([

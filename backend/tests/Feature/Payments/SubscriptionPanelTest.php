@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Filament\Support\MoneyInput;
 use App\Models\User;
+use App\Modules\Notifications\Models\Notification;
+use App\Modules\Notifications\Support\NotificationType;
 use App\Modules\Payments\Actions\ApproveOrder;
 use App\Modules\Payments\Actions\CancelSubscription;
 use App\Modules\Payments\Actions\PurchaseSubscription;
@@ -13,10 +16,14 @@ use App\Modules\Payments\Filament\Resources\SubscriptionResource\Pages\ListSubsc
 use App\Modules\Payments\Models\PaymentTransaction;
 use App\Modules\Payments\Models\Plan;
 use App\Modules\Payments\Models\Subscription;
+use App\Modules\Payments\Support\RefundNotice;
 use App\Modules\Tenancy\Support\Roles;
+use App\Shared\Support\MinorUnits;
+use Database\Seeders\NotificationTemplateSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification as FilamentNotification;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 
@@ -144,6 +151,49 @@ it('cancels through the Action and reverses the payment with it', function (): v
             ->withoutWorkspaceScope()
             ->where('order_id', $subscription->order_id)
             ->value('status'))->toBe(PaymentStatus::Reversed);
+});
+
+/*
+| The transfer is made by hand, so the amount has to reach both people: the
+| officer who sends it, and the student who waits for it.
+*/
+it('names the amount to the officer and to the student', function (): void {
+    $this->seed(NotificationTemplateSeeder::class);
+    $subscription = panelSubscription();
+
+    asPanelOfficer();
+
+    $screen = Livewire::test(ListSubscriptions::class)
+        ->callAction(TestAction::make('cancel')->table($subscription), ['reason' => 'طلب الطالب'])
+        ->assertHasNoActionErrors();
+
+    $refunded = PaymentTransaction::query()
+        ->withoutWorkspaceScope()
+        ->where('order_id', $subscription->order_id)
+        ->firstOrFail();
+    $amount = (string) MinorUnits::display((int) $refunded->refunded_minor, MoneyInput::currencyLabel($refunded->currency));
+
+    $body = Notification::query()
+        ->withoutGlobalScopes()
+        ->where('type', NotificationType::PaymentReversed->value)
+        ->firstOrFail()
+        ->body;
+
+    expect($refunded->refunded_minor)->toBeGreaterThan(0)
+        ->and($body)->toContain($amount)->toContain('طلب الطالب');
+
+    $screen->assertNotified(FilamentNotification::make()
+        ->warning()
+        ->title('أُلغي الاشتراك')
+        ->body('حوِّل إلى المشتري '.$amount.' بنفسك: المنصّة سجّلت المبلغ ولا تحوّله.')
+        ->persistent());
+});
+
+it('promises no money when the whole payment was used', function (): void {
+    $transaction = new PaymentTransaction;
+    $transaction->forceFill(['refunded_minor' => 0, 'currency' => 'QAR']);
+
+    expect(RefundNotice::toPayer($transaction))->toContain('لا مبلغ يُردّ');
 });
 
 it('refuses to cancel without a reason', function (): void {

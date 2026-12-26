@@ -238,3 +238,15 @@ it('refuses a group that belongs to another course, however the request is shape
 
     expect(CohortMembership::query()->withoutWorkspaceScope()->count())->toBe(0);
 });
+
+/*
+| One pick is one request in a browser, and its own answer has to carry the list.
+| `fillForm()` plus an assertion makes several, which hid a list one step behind.
+*/
+it('lists the waiting students in the answer to the pick itself', function (): void {
+    $this->actingAs($this->officer);
+
+    Livewire::test(AssignStudentToCohort::class)
+        ->set('data.course', $this->course->getKey())
+        ->assertSeeHtml($this->student->email);
+});
