@@ -80,6 +80,10 @@ export function TransferCourse({
       <p className="mt-1 text-sm text-ink-muted">
         الحصص القادمة وطلبات الحصص الخاصة تنتقل إلى المدرّس الجديد. أجر الحصص المنقولة بالسعر الأقل بين المدرّسَين، وأجر الحصص التي قُدّمت لا يتغيّر.
       </p>
+      {/* `Course::publicListingBlockers()` reads the CURRENT teacher's profile. */}
+      <p className="mt-1 text-sm text-ink-muted">
+        إن لم يكن ملفّ المدرّس الجديد معتمداً ومنشوراً، تختفي صفحة الكورس عن الزوّار ولا يستطيع طالب جديد الاشتراك حتى يُعتمد. الطلاب المسجّلون لا يتأثّرون.
+      </p>
       {/* A thread belongs to the teacher, never to the course. */}
       <p className="mt-1 text-sm text-ink-muted">
         محادثات الطلاب مع المدرّس السابق تبقى عنده ولا يراها المدرّس الجديد، ويبدأ المدرّس الجديد مع كل طالب محادثة جديدة.

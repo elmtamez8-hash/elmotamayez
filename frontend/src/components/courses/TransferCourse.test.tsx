@@ -46,6 +46,7 @@ describe("«نقل الكورس»", () => {
     post.mockResolvedValue({});
     const onMoved = await choose();
     expect(screen.getByText(/محادثات الطلاب مع المدرّس السابق تبقى عنده/)).toBeTruthy();
+    expect(screen.getByText(/تختفي صفحة الكورس عن الزوّار/)).toBeTruthy();
     await waitFor(() => expect(onMoved).toHaveBeenCalled());
     expect(post).toHaveBeenCalledWith("/courses/c-1/transfer", { teacher: "u-منى" });
   });
