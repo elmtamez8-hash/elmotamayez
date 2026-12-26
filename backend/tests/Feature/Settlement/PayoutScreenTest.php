@@ -121,7 +121,9 @@ it('records the payout, marks the period paid, writes the ledger and tells the t
 it('answers a second press with a sentence and pays nothing twice', function (): void {
     $screen = Livewire::actingAs($this->officer)->test(RecordTeacherPayouts::class);
 
-    $screen->callTableAction('pay', $this->period, ['reference' => 'TRF-1']);
+    // Opening the dialog decides nothing; finishing it recounts the menu.
+    $screen->mountTableAction('pay', $this->period)->assertNotDispatched('refresh-sidebar')->unmountTableAction();
+    $screen->callTableAction('pay', $this->period, ['reference' => 'TRF-1'])->assertDispatched('refresh-sidebar');
 
     // الصفُّ يغادرُ القائمةَ بعد الصرف، فالضغطةُ الثانيةُ من شاشةٍ ثانيةٍ تنادي
     // الإجراءَ على الفترةِ نفسِها مباشرةً — وهو ما يصلُه الـAPI أيضاً.

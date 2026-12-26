@@ -23,6 +23,8 @@ use App\Modules\Identity\Support\TwoFactorCodes;
 use App\Modules\Tenancy\Support\PlatformSettings;
 use App\Shared\Middleware\EnsureCurrentWorkspace;
 use App\Shared\Middleware\EnsureFilamentAccess;
+use Closure;
+use Filament\Actions\Contracts\HasActions;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -41,6 +43,9 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\HtmlString;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Livewire\Component;
+
+use function Livewire\on;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -62,6 +67,17 @@ class AdminPanelProvider extends PanelProvider
         IconColumn::configureUsing(
             fn (IconColumn $column): IconColumn => $column->falseColor('gray'),
         );
+
+        // The menu's waiting counts are drawn by another component, so a decided
+        // row left its number standing until the next page. Every finished button
+        // asks the menu to count again; an opened dialog does not.
+        on('call', fn (Component $component, string $method): Closure => function () use ($component, $method): void {
+            if ($component instanceof HasActions
+                && in_array($method, ['callMountedAction', 'mountAction'], true)
+                && blank($component->mountedActions ?? [])) {
+                $component->dispatch('refresh-sidebar');
+            }
+        });
     }
 
     public function panel(Panel $panel): Panel
