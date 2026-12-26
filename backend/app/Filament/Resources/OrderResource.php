@@ -21,6 +21,7 @@ use App\Modules\Payments\Actions\SettleRefundDue;
 use App\Modules\Payments\Enums\OrderKind;
 use App\Modules\Payments\Enums\OrderStatus;
 use App\Modules\Payments\Models\Order;
+use App\Modules\Payments\Support\RefundNotice;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Shared\Contracts\CohortDirectory;
 use App\Shared\Contracts\CohortScheduleDirectory;
@@ -573,7 +574,7 @@ class OrderResource extends Resource implements AwaitsDecision
                     return;
                 }
 
-                Notification::make()->warning()->title('عُكست الدفعة وأُغلق التسجيل')->send();
+                RefundNotice::toOfficer('عُكست الدفعة وأُغلق التسجيل', $record->id);
             });
     }
 
@@ -632,7 +633,7 @@ class OrderResource extends Resource implements AwaitsDecision
                     return;
                 }
 
-                Notification::make()->warning()->title('عُكست الدفعة وسُحب الرصيد غير المستهلك')->send();
+                RefundNotice::toOfficer('عُكست الدفعة وسُحب الرصيد غير المستهلك', $record->id);
             });
     }
 

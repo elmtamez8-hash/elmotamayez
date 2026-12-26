@@ -226,3 +226,13 @@ it('tells the guardian who pays when a seat opens, and not one without that cons
         ->and($copies($payer))->toBe(1)
         ->and($copies($attendanceOnly))->toBe(0);
 });
+
+it('lists the queue in the answer to the pick itself', function (): void {
+    $this->actingAs($this->officer);
+    $entry = queueOne('سارة');
+
+    Livewire::test(CourseWaitlist::class)
+        ->set('data.course', $this->course->getKey())
+        ->assertDontSee('اختَرِ الكورسَ أوّلاً')
+        ->assertSee($entry->student->name);
+});

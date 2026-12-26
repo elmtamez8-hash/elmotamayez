@@ -8,6 +8,7 @@ use App\Modules\Notifications\Actions\DispatchNotification;
 use App\Modules\Notifications\Data\NotificationRequest;
 use App\Modules\Notifications\Support\NotificationType;
 use App\Modules\Payments\Events\PaymentReversed;
+use App\Modules\Payments\Support\RefundNotice;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 
 /**
@@ -33,7 +34,10 @@ class ReevaluateOnReversal implements ShouldQueueAfterCommit
         $this->dispatch->handle(new NotificationRequest(
             recipient: $event->order->user,
             type: NotificationType::PaymentReversed,
-            variables: ['reason' => $event->reason ?? 'نزاع على الدفعة.'],
+            variables: [
+                'refund' => RefundNotice::toPayer($event->transaction),
+                'reason' => $event->reason ?? 'نزاع على الدفعة',
+            ],
             // The order the reversal hit — its row carries the status the
             // payer now needs to read.
             actionUrl: '/orders',

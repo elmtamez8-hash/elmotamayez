@@ -253,6 +253,8 @@ function dispatchOf(User $user, NotificationType $type): void
             // An EIGHTEENTH time, with `course_received` (84 against 85).
             'sessions' => '2',
             'requests' => '1',
+            // A NINETEENTH time, with the amount in `payment_reversed`.
+            'refund' => 'المبلغ الذي يُردّ إليك: 200.00 ر.ق.',
         ],
     ));
 }
