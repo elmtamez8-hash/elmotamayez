@@ -7,16 +7,16 @@ namespace App\Modules\Courses\Exceptions;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 
-/** Spec 043 — a course is not handed over while a lesson or a request still waits on its teacher. */
+/** Spec 043 — a lesson that stops a course being handed over: one in progress, or one its new teacher is busy at. */
 final class CourseHasLiveWork extends DomainException
 {
     /** @param list<array{uuid: string, title: string, starts_at: string}> $sessions the nearest ones */
     public function __construct(
+        string $why,
         public readonly array $sessions,
         public readonly int $sessionsCount,
-        public readonly int $pendingRequests,
     ) {
-        parent::__construct('لا يمكن نقل الكورس الآن: فيه حصص لم تنتهِ أو طلبات حصص لم يُردّ عليها.');
+        parent::__construct($why);
     }
 
     public function render(): JsonResponse
@@ -26,7 +26,6 @@ final class CourseHasLiveWork extends DomainException
             'code' => 'course_has_live_work',
             'sessions' => $this->sessions,
             'sessions_count' => $this->sessionsCount,
-            'pending_requests' => $this->pendingRequests,
         ], 422);
     }
 }
