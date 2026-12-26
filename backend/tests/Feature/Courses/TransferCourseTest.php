@@ -13,6 +13,8 @@ use App\Modules\LiveSessions\Models\ClassSession;
 use App\Modules\LiveSessions\Models\PrivateSessionRequest;
 use App\Modules\Marketplace\Models\TeacherProfile;
 use App\Modules\Notifications\Listeners\NotifyTeacherAssignmentSubmitted;
+use App\Modules\Notifications\Models\Notification;
+use App\Modules\Notifications\Support\NotificationType;
 use App\Modules\Tenancy\Support\Roles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -222,4 +224,24 @@ it('tells the new teacher about homework handed in, not the old one', function (
     expect($told())->toBe([(int) $this->a->getKey()]);
     ($this->move)($this->owner, $this->b)->assertOk();
     expect($told())->toBe([(int) $this->b->getKey()]);
+});
+
+it('tells the students who can still open the course, by the new teacher\'s name, and nobody when it is refused', function (): void {
+    [$active, $finished, $ended] = [User::factory()->create(), User::factory()->create(), User::factory()->create()];
+    $this->createEnrollment($this->workspace, $this->course, $active);
+    $this->createEnrollment($this->workspace, $this->course, $finished)->forceFill(['status' => 'completed'])->save();
+    $this->createEnrollment($this->workspace, $this->course, $ended)->forceFill(['status' => 'expired'])->save();
+    $told = fn () => Notification::query()->withoutGlobalScopes()->where('type', NotificationType::CourseTeacherChanged->value)->get();
+
+    $running = ($this->session)(['status' => 'live', 'starts_at' => now()->subMinutes(5), 'ends_at' => now()->addHour()]);
+    ($this->move)($this->owner, $this->b)->assertUnprocessable();
+    expect($told())->toBeEmpty();
+
+    $running->forceFill(['status' => 'completed'])->save();
+    ($this->move)($this->owner, $this->b)->assertOk();
+
+    expect($told()->pluck('recipient_user_id')->map(fn ($id): int => (int) $id)->sort()->values()->all())
+        ->toBe([(int) $active->getKey(), (int) $finished->getKey()])
+        ->and($told()->first()->body)->toContain($this->b->name)->toContain($this->course->title)
+        ->and($told()->first()->action_url)->toBe('/enrollments/'.$this->course->uuid);
 });

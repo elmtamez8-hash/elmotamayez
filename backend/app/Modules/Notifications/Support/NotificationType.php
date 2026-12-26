@@ -639,6 +639,7 @@ enum NotificationType: string
             self::CohortTransferApproved => 'قبول طلب الانتقال',
             self::CohortTransferRejected => 'رفض طلب الانتقال',
             self::CohortAssigned => 'إسناد إلى مجموعة',
+            self::CourseTeacherChanged => 'تغيير مدرّس كورس',
             self::CohortTransferRequestDropped => 'سقوط طلب الانتقال',
             self::WaitlistInvited => 'دعوة من دَور الانتظار',
             self::PrivateSessionRequested => 'طلب حصة خاصة',
@@ -741,6 +742,9 @@ enum NotificationType: string
     | template says «لم يُعتمد الإيصال المرفوع», and this buyer never uploaded one.
     */
     case OrderLapsed = 'order_lapsed';
+
+    /** The course moved to another teacher (2026-12-26). The student's bell only, never a guardian's phone. */
+    case CourseTeacherChanged = 'course_teacher_changed';
     case PaymentReversed = 'payment_reversed';
 
     /*
