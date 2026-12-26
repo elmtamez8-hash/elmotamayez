@@ -279,9 +279,14 @@ export default function OrdersPage() {
    * `rejected` is deliberately inside the sum: nothing there was accepted as
    * paid, so it is still owed — the same reasoning that puts it in
    * `OPEN_STATUSES` and brings «ادفع الآن» back on a refusal.
+   *
+   * `under_review` is outside it: the receipt is in, and asking for the same
+   * money again invites a second transfer.
    */
   const owed = useMemo(() => {
-    const open = orders.filter((o) => o.is_mine && OPEN_STATUSES.includes(o.status));
+    const open = orders.filter(
+      (o) => o.is_mine && OPEN_STATUSES.includes(o.status) && o.status !== "under_review",
+    );
     const currencies = new Set(open.map((o) => o.currency));
 
     if (open.length === 0 || currencies.size !== 1) return null;

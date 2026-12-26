@@ -23,6 +23,7 @@ use App\Modules\Identity\Support\TwoFactorCodes;
 use App\Modules\Tenancy\Support\PlatformSettings;
 use App\Shared\Middleware\EnsureCurrentWorkspace;
 use App\Shared\Middleware\EnsureFilamentAccess;
+use App\Shared\Support\UserClock;
 use Closure;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Http\Middleware\Authenticate;
@@ -33,6 +34,7 @@ use Filament\Navigation\NavigationItem;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
+use Filament\Support\Facades\FilamentTimezone;
 use Filament\Tables\Columns\IconColumn;
 use Filament\View\PanelsRenderHook;
 use Filament\Widgets\AccountWidget;
@@ -67,6 +69,10 @@ class AdminPanelProvider extends PanelProvider
         IconColumn::configureUsing(
             fn (IconColumn $column): IconColumn => $column->falseColor('gray'),
         );
+
+        // Stored in UTC, shown and typed on the reader's own clock. Converted here
+        // and never in the models: a job or a comparison must read one instant.
+        FilamentTimezone::set(fn (): string => UserClock::zoneFor(auth()->user()));
 
         // The menu's waiting counts are drawn by another component, so a decided
         // row left its number standing until the next page. Every finished button
