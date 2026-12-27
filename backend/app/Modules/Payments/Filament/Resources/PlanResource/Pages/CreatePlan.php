@@ -61,7 +61,7 @@ class CreatePlan extends CreateRecord
     {
         return $schema->components([
             Section::make('المدرّس')
-                ->description('الباقةُ تُكتَبُ في مساحةِ هذا المدرّسِ وتُباعُ باسمِه، ويصلُه إشعارٌ بها. '
+                ->description('الباقةُ تُكتَبُ في أكاديميةِ هذا المدرّسِ وتُباعُ باسمِه، ويصلُه إشعارٌ بها. '
                     .'ولا يُستنتَجُ من مساحتِك أنت.')
                 ->columns(1)
                 ->schema([
@@ -72,7 +72,7 @@ class CreatePlan extends CreateRecord
                     | المرحلةِ نفسِها).
                     */
                     Select::make('teacher')
-                        ->label('المدرّس (مساحة العمل)')
+                        ->label('المدرّس (الأكاديمية)')
                         ->required()
                         ->searchable()
                         ->live()
@@ -83,7 +83,7 @@ class CreatePlan extends CreateRecord
                             ->all())
                         ->getOptionLabelUsing(fn ($value): ?string => Workspace::query()
                             ->where('uuid', $value)->value('name'))
-                        ->helperText('ابحثْ باسمِ مساحةِ المدرّس.'),
+                        ->helperText('ابحثْ باسمِ أكاديميةِ المدرّس.'),
                 ]),
 
             Section::make('ما يكتبه المدرّس عادةً')

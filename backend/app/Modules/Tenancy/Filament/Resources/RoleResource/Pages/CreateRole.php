@@ -44,7 +44,7 @@ class CreateRole extends CreateRecord
         | طلباً واحداً، وطلبُ Livewire مصنوعٌ باليدِ يحملُ أيَّ رقم.
         */
         if (! array_key_exists((int) ($data['team_id'] ?? 0), RoleResource::workspaceOptions())) {
-            throw new DomainException('لا يُنشَأُ دورٌ إلّا في مساحةِ عملِك.');
+            throw new DomainException('لا يُنشَأُ دورٌ إلّا في أكاديميتِك.');
         }
 
         return DB::transaction(function () use ($data, $permissions): Model {

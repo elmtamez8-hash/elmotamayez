@@ -7,13 +7,16 @@ namespace App\Filament\Resources\WorkspaceResource\RelationManagers;
 use App\Filament\Resources\UserResource;
 use App\Filament\Support\RecordLink;
 use App\Models\User;
+use App\Modules\Community\Models\AssistantAssignment;
 use App\Modules\Tenancy\Support\Roles;
+use App\Shared\Scopes\WorkspaceScope;
 use BackedEnum;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
@@ -62,6 +65,40 @@ class MembersRelationManager extends RelationManager
         return $query->where('workspace_members.role', '!=', Roles::STUDENT);
     }
 
+    /** @var Collection<int, AssistantAssignment>|null */
+    private ?Collection $assignments = null;
+
+    /**
+     * The academy's assistants and who each works for, read once for the table.
+     *
+     * @return Collection<int, AssistantAssignment>
+     */
+    protected function assignments(): Collection
+    {
+        return $this->assignments ??= AssistantAssignment::query()
+            ->withoutGlobalScope(WorkspaceScope::class)
+            ->where('workspace_id', $this->getOwnerRecord()->getKey())
+            ->whereNull('revoked_at')
+            ->with(['assistant', 'teacher'])
+            ->get();
+    }
+
+    /** @return list<TextColumn> */
+    protected function extraColumns(): array
+    {
+        return [
+            TextColumn::make('works_for')
+                ->label('يعمل مع')
+                ->placeholder('—')
+                ->state(function (User $record): ?string {
+                    $assignment = $this->assignments()->firstWhere('assistant_user_id', $record->getKey());
+
+                    // An assistant with no teacher reaches nothing until the owner picks one.
+                    return $assignment === null ? null : ($assignment->teacher->name ?? 'متوقّف: بلا مدرّس');
+                }),
+        ];
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -76,6 +113,7 @@ class MembersRelationManager extends RelationManager
                     ->badge()
                     ->color(fn (?string $state): string => $state === Roles::STUDENT ? 'gray' : 'success')
                     ->formatStateUsing(fn (?string $state): string => Roles::label((string) $state)),
+                ...$this->extraColumns(),
                 TextColumn::make('joined_at')->label('انضمّ')->dateTime('Y-m-d')->placeholder('—'),
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $this->scopeMembers($query));

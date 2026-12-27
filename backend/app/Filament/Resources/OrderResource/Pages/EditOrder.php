@@ -45,7 +45,7 @@ class EditOrder extends EditRecord
             OrderResource::settleRefundAction(),
             // روابطُ لا قرارات — كلٌّ يظهرُ لمن يفتحُ هدفَه وحدَه.
             RecordLinkAction::make('openUser', 'حساب المشتري', UserResource::class, fn (): ?User => $this->order()?->user, Heroicon::OutlinedUser),
-            RecordLinkAction::make('openWorkspace', 'مكان العمل', WorkspaceResource::class, fn (): ?Workspace => $this->order()?->workspace, Heroicon::OutlinedBuildingLibrary),
+            RecordLinkAction::make('openWorkspace', 'الأكاديمية', WorkspaceResource::class, fn (): ?Workspace => $this->order()?->workspace, Heroicon::OutlinedBuildingLibrary),
             RecordLinkAction::make('openCourse', 'الكورس', CourseResource::class, fn (): ?Course => $this->order()?->course, Heroicon::OutlinedAcademicCap),
         ];
     }

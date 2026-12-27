@@ -40,7 +40,7 @@ class CreateCmsArticle extends CreateRecord
         unset($data['workspace']);
 
         if (! $officer instanceof User || ! $workspace instanceof Workspace) {
-            Notification::make()->danger()->title('اختَرْ مساحةَ العمل، لم يُكتَبْ شيء.')->send();
+            Notification::make()->danger()->title('اختَرِ الأكاديمية، لم يُكتَبْ شيء.')->send();
 
             throw new Halt;
         }

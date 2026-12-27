@@ -135,7 +135,7 @@ class TeacherApplicationResource extends Resource implements AwaitsDecision
                 | المساحات، وبلا هذا العمودِ يقفُ اسمان متشابهان من مساحتَين
                 | مختلفتَين في صفَّين متجاورَين بلا ما يفرِّقُهما.
                 */
-                TextColumn::make('workspace.name')->label('مساحة العمل')->searchable()->toggleable()
+                TextColumn::make('workspace.name')->label('الأكاديمية')->searchable()->toggleable()
                     ->url(fn (TeacherApplication $record): ?string => RecordLink::to(WorkspaceResource::class, $record->workspace)),
 
                 TextColumn::make('status')->label('الحالة')->badge()

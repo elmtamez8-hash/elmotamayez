@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\WorkspaceResource\RelationManagers;
 
 use App\Filament\Resources\CourseResource;
+use App\Filament\Support\CourseTeacherColumn;
 use App\Filament\Support\RecordLink;
 use App\Modules\Courses\Enums\CourseStatus;
 use App\Modules\Courses\Models\Course;
@@ -62,17 +63,26 @@ class CoursesRelationManager extends RelationManager
         return true;
     }
 
+    /** @return list<TextColumn> */
+    protected function teacherColumns(): array
+    {
+        // The academy is the page itself: no name under the teacher, no link to it.
+        return [CourseTeacherColumn::make(fn (Course $record): Course => $record)->description(null)->url(null)];
+    }
+
     public function table(Table $table): Table
     {
         return $table
             ->defaultSort('created_at', 'desc')
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
                 ->withoutGlobalScope(WorkspaceScope::class)
+                ->with(CourseTeacherColumn::EAGER)
                 ->withCount([
                     'enrollments' => fn (Builder $enrollments): Builder => $enrollments->withoutGlobalScope(WorkspaceScope::class),
                 ]))
             ->columns([
                 TextColumn::make('title')->label('العنوان')->searchable()->wrap(),
+                ...$this->teacherColumns(),
                 TextColumn::make('status')->label('الحالة')->badge()
                     ->formatStateUsing(fn (string $state): string => CourseStatus::labelFor($state)),
                 TextColumn::make('enrollments_count')->label('المسجَّلون')->badge()->color('gray'),

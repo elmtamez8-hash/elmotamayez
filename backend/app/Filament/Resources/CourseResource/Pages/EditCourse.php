@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\CourseResource\Pages;
 
 use App\Filament\Resources\CourseResource;
+use App\Filament\Support\TransferCourseAction;
 use App\Modules\Courses\Actions\ChangeCourseStatus;
 use App\Modules\Courses\Actions\SetCourseTrialLesson;
 use App\Modules\Courses\DTOs\SetTrialLessonData;
@@ -26,6 +27,7 @@ class EditCourse extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            TransferCourseAction::make(),
             /*
             | The refusal itself lives in `Course::booted()` — this only turns it
             | into a sentence on the screen instead of the panel's error page.

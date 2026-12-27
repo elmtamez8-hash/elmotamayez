@@ -91,7 +91,7 @@ class RoleResource extends Resource
     {
         return $schema->components([
             Section::make('الدور')
-                ->description('الاسمُ مفتاحُ سلطةٍ يُقرأُ في الشيفرة، ومساحةُ العملِ تُحدَّدُ مرّةً ولا تُنقَل.')
+                ->description('الاسمُ مفتاحُ سلطةٍ يُقرأُ في الشيفرة، والأكاديميةُ تُحدَّدُ مرّةً ولا تُنقَل.')
                 ->columns(2)
                 ->schema([
                     /*
@@ -134,17 +134,17 @@ class RoleResource extends Resource
                     | واحداً لا الذي يليه.
                     */
                     Select::make('team_id')
-                        ->label('مساحة العمل')
+                        ->label('الأكاديمية')
                         ->options(fn (): array => self::workspaceOptions())
                         ->in(fn (): array => array_keys(self::workspaceOptions()))
                         ->searchable()
                         ->required()
                         ->disabled(fn (?Role $record): bool => $record !== null)
-                        ->helperText('الدورُ يعيشُ داخلَ مساحةٍ واحدة، ولا يُنقَلُ بعدَ إنشائِه.'),
+                        ->helperText('الدورُ يعيشُ داخلَ أكاديميةٍ واحدة، ولا يُنقَلُ بعدَ إنشائِه.'),
                 ]),
 
             Section::make('الصلاحيات')
-                ->description('صلاحيّاتُ المنصّةِ غيرُ معروضةٍ هنا بحال: دورٌ داخلَ مساحةِ عملٍ لا يحملُها، ويرفضُها النموذجُ نفسُه لا هذا النموذج.')
+                ->description('صلاحيّاتُ المنصّةِ غيرُ معروضةٍ هنا بحال: دورٌ داخلَ أكاديميةٍ لا يحملُها، ويرفضُها النموذجُ نفسُه لا هذا النموذج.')
                 ->schema([
                     /*
                     | ⚠️ **بلا `->relationship()`**، وهذه أهمُّ سطرٍ في الملفّ.
@@ -197,7 +197,7 @@ class RoleResource extends Resource
                 | التحميلُ المسبقُ في `getEloquentQuery()`.
                 */
                 TextColumn::make('workspace.name')
-                    ->label('مساحة العمل')
+                    ->label('الأكاديمية')
                     ->placeholder('—')
                     ->searchable()
                     ->sortable(),
@@ -216,7 +216,7 @@ class RoleResource extends Resource
                 // reader under `TeamRoleScope` a filter naming every workspace
                 // offered choices that always answered an empty list.
                 SelectFilter::make('team_id')
-                    ->label('مساحة العمل')
+                    ->label('الأكاديمية')
                     ->options(fn (): array => self::workspaceOptions())
                     ->visible(fn (): bool => self::readsEveryWorkspace()),
             ])
