@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Filament\Resources\WorkspaceResource\RelationManagers;
 
 use App\Filament\Resources\UserResource;
+use App\Filament\Support\AcademyTeamActions;
 use App\Filament\Support\RecordLink;
 use App\Models\User;
 use App\Modules\Community\Models\AssistantAssignment;
+use App\Modules\Tenancy\Models\Workspace;
 use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Scopes\WorkspaceScope;
 use BackedEnum;
@@ -99,6 +101,14 @@ class MembersRelationManager extends RelationManager
         ];
     }
 
+    private function academy(): Workspace
+    {
+        /** @var Workspace $workspace */
+        $workspace = $this->getOwnerRecord();
+
+        return $workspace;
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -116,6 +126,8 @@ class MembersRelationManager extends RelationManager
                 ...$this->extraColumns(),
                 TextColumn::make('joined_at')->label('انضمّ')->dateTime('Y-m-d')->placeholder('—'),
             ])
+            // The team list alone: a teacher's row opens their page, a student is never staff.
+            ->recordActions(static::class === self::class ? [AcademyTeamActions::changeRole($this->academy(...))] : [])
             ->modifyQueryUsing(fn (Builder $query): Builder => $this->scopeMembers($query));
     }
 }

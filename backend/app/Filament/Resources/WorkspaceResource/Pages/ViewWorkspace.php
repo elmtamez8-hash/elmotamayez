@@ -6,6 +6,7 @@ namespace App\Filament\Resources\WorkspaceResource\Pages;
 
 use App\Filament\Resources\UserResource;
 use App\Filament\Resources\WorkspaceResource;
+use App\Filament\Support\AcademyTeamActions;
 use App\Filament\Support\RecordLinkAction;
 use App\Models\User;
 use App\Modules\Tenancy\Models\Workspace;
@@ -27,9 +28,16 @@ class ViewWorkspace extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            AcademyTeamActions::invite(),
             RecordLinkAction::make('owner', 'حساب المالك', UserResource::class, fn (): ?User => $this->workspace()?->owner, Heroicon::OutlinedUser),
             WorkspaceResource::participationAction(),
         ];
+    }
+
+    /** Opened by the invite action, never drawn. */
+    public function invitationLinkAction(): Action
+    {
+        return AcademyTeamActions::invitationLink();
     }
 
     private function workspace(): ?Workspace
