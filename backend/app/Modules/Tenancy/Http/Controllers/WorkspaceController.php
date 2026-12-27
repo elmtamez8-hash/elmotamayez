@@ -182,7 +182,7 @@ class WorkspaceController extends Controller
         $this->authorize('removeMember', $workspace);
 
         if ($workspace->isOwnedBy($member)) {
-            return response()->json(['message' => 'لا يمكن إزالة صاحب مساحة العمل.'], 422);
+            return response()->json(['message' => 'لا يمكن إزالة مالك الأكاديمية.'], 422);
         }
 
         $action->handle($workspace, $member);

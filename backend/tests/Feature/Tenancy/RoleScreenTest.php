@@ -49,7 +49,7 @@ it('يعرض اسمَ الدور بالعربيّة ويُبقي المفتاح�
 
     Livewire::test(ListRoles::class)
         ->assertSuccessful()
-        ->assertSee('صاحب مكان العمل')
+        ->assertSee('مالك الأكاديمية')
         ->assertSee(Roles::TENANT_OWNER);
 });
 

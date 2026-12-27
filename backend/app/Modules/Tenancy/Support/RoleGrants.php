@@ -39,7 +39,7 @@ final class RoleGrants
 {
     public const SELF = 'لا يمكنك تغيير دورك بنفسك.';
 
-    public const OWNER_ONLY = 'منح دور «مالك» لصاحب مساحة العمل وحده.';
+    public const OWNER_ONLY = 'منح دور «مالك الأكاديمية» لمالكها وحده.';
 
     public const EXCEEDS = 'لا يمكنك منح دور يحمل صلاحيات لا تملكها.';
 
