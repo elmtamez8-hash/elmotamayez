@@ -6,12 +6,14 @@ use App\Filament\Resources\WorkspaceResource\Pages\ViewWorkspace;
 use App\Filament\Resources\WorkspaceResource\RelationManagers\MembersRelationManager;
 use App\Models\User;
 use App\Modules\Community\Models\AssistantAssignment;
+use App\Modules\Tenancy\Mail\TeamInvitationMail;
 use App\Modules\Tenancy\Models\Invitation;
 use App\Modules\Tenancy\Support\Roles;
 use App\Shared\Support\WorkspaceContext;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 
@@ -44,6 +46,7 @@ beforeEach(function (): void {
 });
 
 it('invites a teacher with a link that lets them in, and only once they accept', function (): void {
+    Mail::fake();
     $new = User::factory()->create(['email' => 'new.teacher@example.test']);
 
     $page = ($this->page)()
@@ -52,13 +55,30 @@ it('invites a teacher with a link that lets them in, and only once they accept',
         ->assertActionMounted('invitationLink');
 
     $link = $page->instance()->mountedActions[0]['arguments']['link'];
-    expect($link)->toStartWith(config('cms.site_url').'/invitations/')
+    Mail::assertSent(TeamInvitationMail::class, fn (TeamInvitationMail $mail): bool => $mail->hasTo($new->email) && $mail->link === $link);
+    expect($page->instance()->mountedActions[0]['arguments']['sent'])->toBeTrue()
+        ->and($link)->toStartWith(config('cms.site_url').'/invitations/')
         ->and(($this->roleOf)($new))->toBeNull()
         ->and((int) Invitation::query()->withoutWorkspaceScope()->sole()->workspace_id)->toBe((int) $this->academy->getKey());
 
     Sanctum::actingAs($new);
     $this->postJson('/api/v1/workspaces/invitations/'.basename($link).'/accept')->assertOk();
     expect(($this->roleOf)($new))->toBe(Roles::TEACHER);
+});
+
+it('still shows the link when the mail server refuses, and says it was not sent', function (): void {
+    Mail::shouldReceive('to')->andThrow(new RuntimeException('smtp'));
+
+    ($this->page)()
+        ->callAction('inviteMember', ['email' => 'z@example.test', 'role' => Roles::TEACHER])
+        ->assertActionMounted('invitationLink')
+        ->assertMountedActionModalSee('تعذّر إرسال البريد');
+});
+
+it('escapes the academy name in the mail', function (): void {
+    $html = (new TeamInvitationMail('<a href="https://evil.test">x</a>', 'مدرّس', 'https://site.test/invitations/t'))->render();
+
+    expect($html)->not->toContain('<a href="https://evil.test"')->toContain('href="https://site.test/invitations/t"');
 });
 
 it('says why an invitation is refused, and writes none', function (): void {
