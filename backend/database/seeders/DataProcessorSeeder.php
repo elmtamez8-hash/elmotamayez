@@ -210,7 +210,7 @@ class DataProcessorSeeder extends Seeder
                 */
                 'key' => 'brevo',
                 'name' => 'Brevo',
-                'purpose' => 'يوصل رسائل البريد الإلكتروني من المنصّة إليك — اليومَ رابطُ استعادة كلمة المرور وحده.',
+                'purpose' => 'يوصل رسائل البريد الإلكتروني من المنصّة إليك: تأكيد البريد، واستعادة كلمة المرور، والدعوة إلى الانضمام لأكاديمية.',
                 'processing_location' => self::VENDOR_ABROAD,
                 'categories' => ['account_email'],
                 /*

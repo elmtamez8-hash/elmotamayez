@@ -13,9 +13,8 @@ use App\Modules\Community\Support\AssistantAppointments;
 use App\Modules\Identity\Support\TwoFactorMandate;
 use App\Modules\Tenancy\Actions\InviteMember;
 use App\Modules\Tenancy\Actions\UpdateWorkspaceMemberRole;
-use App\Modules\Tenancy\Mail\TeamInvitationMail;
-use App\Modules\Tenancy\Models\Invitation;
 use App\Modules\Tenancy\Models\Workspace;
+use App\Modules\Tenancy\Support\InvitationMailer;
 use App\Modules\Tenancy\Support\Roles;
 use App\Modules\Tenancy\Support\TeachingMembers;
 use Closure;
@@ -29,10 +28,7 @@ use Filament\Support\Exceptions\Halt;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
-use Throwable;
 
 /**
  * An academy's team from the panel, for the super admin: the site's own invite and
@@ -59,28 +55,11 @@ final class AcademyTeamActions
                 $invitation = self::attempt(fn (User $actor) => app(InviteMember::class)
                     ->handle($record, (string) $data['email'], (string) $data['role'], $actor, $data['teacher'] ?? null));
 
-                $link = config('cms.site_url').'/invitations/'.$invitation->plainToken;
-
                 $livewire->replaceMountedAction('invitationLink', [
-                    'link' => $link,
-                    'sent' => self::mail($record, $invitation, $link),
+                    'link' => InvitationMailer::link($invitation),
+                    'sent' => InvitationMailer::send($record, $invitation),
                 ]);
             });
-    }
-
-    /** A refused mail loses nothing: the link is on the screen either way. */
-    private static function mail(Workspace $workspace, Invitation $invitation, string $link): bool
-    {
-        try {
-            Mail::to($invitation->email)->send(new TeamInvitationMail($workspace->name, Roles::label($invitation->role), $link));
-
-            return true;
-        } catch (Throwable $failed) {
-            // The class alone: an SMTP refusal quotes the address it refused.
-            Log::error('tenancy.invitation_mail.failed', ['exception' => $failed::class]);
-
-            return false;
-        }
     }
 
     /** The one time the link exists: only its hash is stored. */

@@ -26,7 +26,7 @@ final class TeamInvitationMail extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'دعوة للانضمام إلى فريق «'.$this->academy.'»');
+        return new Envelope(subject: 'دعوة للانضمام إلى «'.$this->academy.'»');
     }
 
     public function content(): Content
@@ -35,7 +35,7 @@ final class TeamInvitationMail extends Mailable
 
         return new Content(htmlString: '<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:1.8">'
             .'<p>مرحباً،</p>'
-            .'<p>وصلتك دعوة للانضمام إلى فريق «'.e($this->academy).'» على منصّة المتميز، بدور: '.e($this->role).'.</p>'
+            .'<p>وصلتك دعوة للانضمام إلى «'.e($this->academy).'» على منصّة المتميز، بدور: '.e($this->role).'.</p>'
             .'<p><a href="'.$link.'" style="display:inline-block;padding:10px 24px;background:#8a1538;color:#ffffff;text-decoration:none;border-radius:8px">افتح الدعوة</a></p>'
             .'<p>ادخل بهذا البريد نفسه لقبولها، أو أنشئ حساباً به. الدعوة صالحة لمدة 7 أيام.</p>'
             .'<p>إن لم يعمل الزر فانسخ هذه الوصلة:<br><span dir="ltr">'.$link.'</span></p>'

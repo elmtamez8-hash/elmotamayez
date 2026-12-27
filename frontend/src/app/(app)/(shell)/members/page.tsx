@@ -74,7 +74,7 @@ export default function MembersPage() {
   const asksTeacher = role === "assistant-teacher" && teachers.length > 1;
   const [error, setError] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
-  const [invite, setInvite] = useState<{ email: string; role: string; link: string } | null>(
+  const [invite, setInvite] = useState<{ email: string; role: string; link: string; sent: boolean } | null>(
     null,
   );
   const [copied, setCopied] = useState(false);
@@ -129,15 +129,16 @@ export default function MembersPage() {
       const current = pickCurrent(ws.data);
       if (!current) throw new Error("no workspace");
 
-      const { token } = await api.post<{ token: string }>(
+      const { token, email_sent } = await api.post<{ token: string; email_sent: boolean }>(
         `/workspaces/${current.uuid}/invitations`,
         { email, role, ...(asksTeacher ? { teacher } : {}) },
       );
 
-      // No mail is sent yet — hand the inviter the link to pass on themselves.
+      // The link stays on screen either way: a mail can be refused or go astray.
       setInvite({
         role,
         email,
+        sent: email_sent,
         link: `${window.location.origin}/invitations/${token}`,
       });
       setEmail("");
@@ -357,11 +358,13 @@ export default function MembersPage() {
           <div className="mb-3 flex items-start justify-between gap-4">
             <div>
               <p className="font-medium text-ink">
-                الدعوة جاهزة لـ <bdi>{invite.email}</bdi>
+                {invite.sent ? "أُرسلت الدعوة إلى" : "الدعوة جاهزة لـ"} <bdi>{invite.email}</bdi>
               </p>
               <p className="text-sm text-ink-muted">
-                أرسل له هذا الرابط — تنتهي صلاحيته بعد سبعة أيام ولا يعمل إلا
-                لهذا البريد.
+                {invite.sent
+                  ? "إن لم تصله الرسالة فأرسل له هذا الرابط بنفسك."
+                  : "لم نتمكّن من إرسال البريد، فأرسل له هذا الرابط بنفسك."}{" "}
+                تنتهي صلاحيته بعد سبعة أيام ولا يعمل إلا لهذا البريد.
               </p>
               {invite.role !== "student" && (
                 <p className="text-sm text-ink-muted">
