@@ -13,6 +13,8 @@ use App\Modules\Community\Support\AssistantAppointments;
 use App\Modules\Identity\Support\TwoFactorMandate;
 use App\Modules\Tenancy\Actions\InviteMember;
 use App\Modules\Tenancy\Actions\UpdateWorkspaceMemberRole;
+use App\Modules\Tenancy\Mail\TeamInvitationMail;
+use App\Modules\Tenancy\Models\Invitation;
 use App\Modules\Tenancy\Models\Workspace;
 use App\Modules\Tenancy\Support\Roles;
 use App\Modules\Tenancy\Support\TeachingMembers;
@@ -27,7 +29,10 @@ use Filament\Support\Exceptions\Halt;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * An academy's team from the panel, for the super admin: the site's own invite and
@@ -43,8 +48,8 @@ final class AcademyTeamActions
             ->icon(Heroicon::OutlinedUserPlus)
             ->authorize(fn (): bool => self::allowed())
             ->modalHeading('دعوة إلى فريق الأكاديمية')
-            ->modalDescription('تظهر لك بعد الإنشاء وصلة ترسلها بنفسك. ينضمّ الشخص حين يفتحها ويقبل بالبريد نفسه، وتنتهي بعد 7 أيام.')
-            ->modalSubmitActionLabel('أنشئ الدعوة')
+            ->modalDescription('تصل الدعوة إلى هذا البريد، وتظهر لك وصلتها أيضًا. ينضمّ الشخص حين يقبلها بالبريد نفسه، وتنتهي بعد 7 أيام.')
+            ->modalSubmitActionLabel('أرسل الدعوة')
             ->schema(fn (Workspace $record): array => [
                 TextInput::make('email')->label('البريد الإلكتروني')->email()->required()->maxLength(255),
                 self::roleField([])->default(Roles::TEACHER),
@@ -54,10 +59,28 @@ final class AcademyTeamActions
                 $invitation = self::attempt(fn (User $actor) => app(InviteMember::class)
                     ->handle($record, (string) $data['email'], (string) $data['role'], $actor, $data['teacher'] ?? null));
 
+                $link = config('cms.site_url').'/invitations/'.$invitation->plainToken;
+
                 $livewire->replaceMountedAction('invitationLink', [
-                    'link' => config('cms.site_url').'/invitations/'.$invitation->plainToken,
+                    'link' => $link,
+                    'sent' => self::mail($record, $invitation, $link),
                 ]);
             });
+    }
+
+    /** A refused mail loses nothing: the link is on the screen either way. */
+    private static function mail(Workspace $workspace, Invitation $invitation, string $link): bool
+    {
+        try {
+            Mail::to($invitation->email)->send(new TeamInvitationMail($workspace->name, Roles::label($invitation->role), $link));
+
+            return true;
+        } catch (Throwable $failed) {
+            // The class alone: an SMTP refusal quotes the address it refused.
+            Log::error('tenancy.invitation_mail.failed', ['exception' => $failed::class]);
+
+            return false;
+        }
     }
 
     /** The one time the link exists: only its hash is stored. */
@@ -65,8 +88,11 @@ final class AcademyTeamActions
     {
         return Action::make('invitationLink')
             ->authorize(fn (): bool => self::allowed())
-            ->modalHeading('الدعوة جاهزة')
-            ->modalDescription('انسخ الوصلة وأرسلها إلى صاحب البريد الآن. لن تظهر مرّة أخرى بعد إغلاق هذه النافذة.')
+            ->modalHeading(fn (array $arguments): string => ($arguments['sent'] ?? false) ? 'أُرسلت الدعوة' : 'الدعوة جاهزة، لكن البريد لم يُرسل')
+            ->modalDescription(fn (array $arguments): string => (($arguments['sent'] ?? false)
+                ? 'أُرسلت إلى بريده. إن لم تصله فانسخ الوصلة وأرسلها بنفسك.'
+                : 'تعذّر إرسال البريد. انسخ الوصلة وأرسلها إلى صاحبها بنفسك.')
+                .' لن تظهر الوصلة مرّة أخرى بعد إغلاق هذه النافذة.')
             ->schema(fn (array $arguments): array => [
                 TextInput::make('link')->label('وصلة الدعوة')
                     ->default((string) ($arguments['link'] ?? ''))
