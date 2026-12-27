@@ -249,6 +249,8 @@ class UserResource extends Resource
     public static function getRelations(): array
     {
         return [
+            UserResource\RelationManagers\GuardiansRelationManager::class,
+            UserResource\RelationManagers\WardsRelationManager::class,
             UserResource\RelationManagers\OrdersRelationManager::class,
             UserResource\RelationManagers\EnrollmentsRelationManager::class,
             UserResource\RelationManagers\SubscriptionsRelationManager::class,
