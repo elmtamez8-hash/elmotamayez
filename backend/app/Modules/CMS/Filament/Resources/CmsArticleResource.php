@@ -151,7 +151,7 @@ class CmsArticleResource extends Resource
                     | المساحةُ لا تُنقَلُ بعدَ النشر. النمطُ نمطُ `CreatePlan`.
                     */
                     Select::make('workspace')
-                        ->label('مساحة العمل (المدوّنة التي يُنشَرُ عليها)')
+                        ->label('الأكاديمية (المدوّنة التي يُنشَرُ عليها)')
                         ->required()
                         ->searchable()
                         ->visibleOn('create')

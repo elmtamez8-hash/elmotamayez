@@ -64,7 +64,7 @@ class TeacherProfilesRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('search_name')->label('المدرّس')->searchable()->sortable()->placeholder('—'),
 
-                TextColumn::make('workspace.name')->label('مساحة العمل')->toggleable()
+                TextColumn::make('workspace.name')->label('الأكاديمية')->toggleable()
                     ->url(fn (TeacherProfile $record): ?string => RecordLink::to(WorkspaceResource::class, $record->workspace)),
 
                 TextColumn::make('approval_status')

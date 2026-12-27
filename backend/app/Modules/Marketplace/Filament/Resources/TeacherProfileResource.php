@@ -6,6 +6,9 @@ namespace App\Modules\Marketplace\Filament\Resources;
 
 use App\Filament\Concerns\AuthorizesPagesWithCanMethods;
 use App\Filament\NavigationGroups;
+use App\Filament\RelationManagers\TeacherAssistantsRelationManager;
+use App\Filament\RelationManagers\TeacherCohortsRelationManager;
+use App\Filament\RelationManagers\TeacherCoursesRelationManager;
 use App\Filament\Resources\WorkspaceResource;
 use App\Filament\Support\RecordLink;
 use App\Models\User;
@@ -376,7 +379,7 @@ class TeacherProfileResource extends Resource
 
         Notification::make()
             ->title('اعتُمد المدرّس')
-            ->body($listed ? 'ملفّه معروض في السوق الآن.' : 'لن يظهر في السوق بعد: أدرِج مساحة عمله في السوق من شاشة «أماكن العمل».')
+            ->body($listed ? 'ملفّه معروض في السوق الآن.' : 'لن يظهر في السوق بعد: أدرِج أكاديميته في السوق من شاشة «الأكاديميات».')
             ->status($listed ? 'success' : 'warning')
             ->send();
     }
@@ -425,7 +428,7 @@ class TeacherProfileResource extends Resource
 
                 // رابطٌ لمديرِ المنصّةِ وحدَه؛ مسؤولُ الامتثالِ يرى الاسمَ نصّاً.
                 TextColumn::make('workspace.name')
-                    ->label('مساحة العمل')
+                    ->label('الأكاديمية')
                     ->searchable()
                     ->url(fn (TeacherProfile $record): ?string => RecordLink::to(WorkspaceResource::class, $record->workspace))
                     ->toggleable(),
@@ -518,7 +521,7 @@ class TeacherProfileResource extends Resource
                     TextEntry::make('search_name')->label('الاسم')->placeholder('—'),
                     TextEntry::make('user.email')->label('البريد')->copyable(),
                     TextEntry::make('workspace.name')
-                        ->label('مساحة العمل')
+                        ->label('الأكاديمية')
                         ->url(fn (TeacherProfile $record): ?string => RecordLink::to(WorkspaceResource::class, $record->workspace)),
                     TextEntry::make('slug')->label('عنوانه في السوق')->placeholder('—'),
                     TextEntry::make('headline')->label('السطر التعريفيّ')->placeholder('—')->columnSpanFull(),
@@ -578,6 +581,9 @@ class TeacherProfileResource extends Resource
     public static function getRelations(): array
     {
         return [
+            TeacherCoursesRelationManager::class,
+            TeacherCohortsRelationManager::class,
+            TeacherAssistantsRelationManager::class,
             RelationManagers\ReviewsRelationManager::class,
             RelationManagers\ComplaintsRelationManager::class,
         ];

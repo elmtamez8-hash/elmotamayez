@@ -77,7 +77,7 @@ class FeatureFlagResource extends Resource
     {
         return $schema->components([
             Section::make('المفتاح')
-                ->description('صفٌّ للمنصّة كلّها، وصفٌّ لكلِّ مساحةِ عملٍ تُستثنى منه. المساحةُ تغلبُ الافتراضَ العامّ، والمفتاحُ الذي لا صفَّ له مطفأ.')
+                ->description('صفٌّ للمنصّة كلّها، وصفٌّ لكلِّ أكاديميةٍ تُستثنى منه. الأكاديميةُ تغلبُ الافتراضَ العامّ، والمفتاحُ الذي لا صفَّ له مطفأ.')
                 ->columns(2)
                 ->schema([
                     /*
@@ -101,7 +101,7 @@ class FeatureFlagResource extends Resource
                         ->default(Flags::PLATFORM)
                         ->required()
                         ->searchable()
-                        ->helperText('«الافتراض العامّ» يسري على كلِّ مساحةٍ لا صفَّ لها هنا.'),
+                        ->helperText('«الافتراض العامّ» يسري على كلِّ أكاديميةٍ لا صفَّ لها هنا.'),
 
                     Toggle::make('enabled')
                         ->label('مشتعل')

@@ -114,7 +114,7 @@ class GamificationActionResource extends Resource
                         ->integer()
                         ->required()
                         ->minValue(0)
-                        ->helperText('العملاتُ مقسّمةٌ بالمدرّس، ففعلٌ يقع خارج أي مساحةِ عمل (‏جلسة تركيز) يجب أن يكون صفراً.'),
+                        ->helperText('العملاتُ مقسّمةٌ بالمدرّس، ففعلٌ يقع خارج أي أكاديمية (‏جلسة تركيز) يجب أن يكون صفراً.'),
 
                     TextInput::make('daily_cap')
                         ->label('السقف اليومي')

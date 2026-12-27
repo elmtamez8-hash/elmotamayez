@@ -73,17 +73,17 @@ class WorkspaceResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return 'أماكن العمل';
+        return 'الأكاديميات';
     }
 
     public static function getModelLabel(): string
     {
-        return 'مكان عمل';
+        return 'أكاديمية';
     }
 
     public static function getPluralModelLabel(): string
     {
-        return 'أماكن العمل';
+        return 'الأكاديميات';
     }
 
     public static function canViewAny(): bool
@@ -147,7 +147,7 @@ class WorkspaceResource extends Resource
     public static function infolist(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('مكان العمل')
+            Section::make('الأكاديمية')
                 ->columns(2)
                 ->schema([
                     TextEntry::make('name')->label('الاسم'),
@@ -155,7 +155,7 @@ class WorkspaceResource extends Resource
                     TextEntry::make('type')->label('النوع')->badge()
                         ->formatStateUsing(fn (string $state): string => WorkspaceType::labelFor($state)),
                     IconEntry::make('participates_in_marketplace')->label('في السوق')->boolean(),
-                    TextEntry::make('created_at')->label('أُنشئ في')->dateTime('Y-m-d H:i'),
+                    TextEntry::make('created_at')->label('أُنشئت في')->dateTime('Y-m-d H:i'),
                 ]),
 
             Section::make('المالك')
@@ -210,8 +210,8 @@ class WorkspaceResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('مكان عمل جديد')
-                ->description('يُنشأ مع حساب المدرّس تلقائيًا. هذه الشاشة للحالات التشغيلية وحدها، ويُسجَّل الفعل باسمك.')
+            Section::make('أكاديمية جديدة')
+                ->description('تُنشأ مع حساب المدرّس تلقائيًا. هذه الشاشة للحالات التشغيلية وحدها، ويُسجَّل الفعل باسمك.')
                 ->columns(2)
                 ->schema([
                     Select::make('owner_user_id')
@@ -239,7 +239,7 @@ class WorkspaceResource extends Resource
                         | الاثنَين بنفسِه (FR-004 · FR-008)، لأنّ قائمةً مُرشَّحةً
                         | تُشكِّلُ طلباً واحداً ولا تُشكِّلُ الذي بعدَه.
                         */
-                        ->helperText('المدرّسون الذين لا يملكون مكانًا بعد. لا يظهر هنا طالب ولا وليّ أمر.'),
+                        ->helperText('المدرّسون الذين لا يملكون أكاديمية بعد. لا يظهر هنا طالب ولا وليّ أمر.'),
 
                     TextInput::make('name')
                         ->label('الاسم')
@@ -339,14 +339,14 @@ class WorkspaceResource extends Resource
             ->color(fn (Workspace $record): string => $record->participates_in_marketplace ? 'danger' : 'success')
             ->requiresConfirmation()
             ->modalDescription(fn (Workspace $record): string => $record->participates_in_marketplace
-                ? 'يختفي مدرّسو هذا المكان وكورساتُه ومقالاتُه من السوق العامّ فورًا. لا يتغيّر اعتمادُ أيِّ مدرّس، ولا يفقد طالبٌ مسجَّلٌ شيئًا.'
-                : 'يظهر مدرّسو هذا المكان المعتمَدون وكورساتُهم ومقالاتُهم في السوق العامّ فورًا.')
+                ? 'يختفي مدرّسو هذه الأكاديمية وكورساتُها ومقالاتُها من السوق العامّ فورًا. لا يتغيّر اعتمادُ أيِّ مدرّس، ولا يفقد طالبٌ مسجَّلٌ شيئًا.'
+                : 'يظهر مدرّسو هذه الأكاديمية المعتمَدون وكورساتُهم ومقالاتُهم في السوق العامّ فورًا.')
             ->visible(fn (): bool => Auth::user()?->can(Permissions::MARKETPLACE_PARTICIPATION_MANAGE) ?? false)
             ->action(function (Workspace $record): void {
                 $joins = ! $record->participates_in_marketplace;
                 app(SetMarketplaceParticipation::class)->handle($record, $joins);
 
-                Notification::make()->title($joins ? 'أُدرج المكان في السوق' : 'سُحب المكان من السوق')->success()->send();
+                Notification::make()->title($joins ? 'أُدرجت الأكاديمية في السوق' : 'سُحبت الأكاديمية من السوق')->success()->send();
             });
     }
 
@@ -362,6 +362,7 @@ class WorkspaceResource extends Resource
     public static function getRelations(): array
     {
         return [
+            RelationManagers\TeachersRelationManager::class,
             RelationManagers\CoursesRelationManager::class,
             RelationManagers\MembersRelationManager::class,
             RelationManagers\StudentsRelationManager::class,

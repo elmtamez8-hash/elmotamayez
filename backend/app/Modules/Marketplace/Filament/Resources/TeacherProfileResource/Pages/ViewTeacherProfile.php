@@ -40,7 +40,7 @@ class ViewTeacherProfile extends ViewRecord
             TeacherProfileResource::suspendAction(),
             EditAction::make()->label('تعديل'),
             RecordLinkAction::make('openUser', 'حساب المدرّس', UserResource::class, fn (): ?User => $this->profile()?->user, Heroicon::OutlinedUser),
-            RecordLinkAction::make('openWorkspace', 'مكان العمل', WorkspaceResource::class, fn (): ?Workspace => $this->profile()?->workspace, Heroicon::OutlinedBuildingLibrary),
+            RecordLinkAction::make('openWorkspace', 'الأكاديمية', WorkspaceResource::class, fn (): ?Workspace => $this->profile()?->workspace, Heroicon::OutlinedBuildingLibrary),
         ];
     }
 

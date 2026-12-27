@@ -152,7 +152,7 @@ class CouponResource extends Resource
                 ]),
 
             Section::make('النطاق')
-                ->description('اتركِ الحقلين فارغين ليسريَ الكوبون على كلِّ شيء. وتحديدُ مساحةِ عملٍ يقصره '
+                ->description('اتركِ الحقلين فارغين ليسريَ الكوبون على كلِّ شيء. وتحديدُ أكاديميةٍ يقصره '
                     .'على مدرّسٍ واحد؛ وتحديدُ نوعٍ ومعرِّفٍ يقصره على شيءٍ واحدٍ بعينه.')
                 ->columns(3)
                 ->schema([
@@ -161,7 +161,7 @@ class CouponResource extends Resource
                     | كوبوناً لا يسري عند أحد، بلا خطأ. الآن اسمُ المدرّس.
                     */
                     Select::make('workspace_id')
-                        ->label('المدرّس / مساحة العمل')
+                        ->label('المدرّس / الأكاديمية')
                         ->options(fn (): array => Workspace::query()->orderBy('name')->pluck('name', 'id')->all())
                         ->searchable()
                         ->live()

@@ -468,6 +468,8 @@ class CourseResource extends Resource
     public static function getRelations(): array
     {
         return [
+            CourseResource\RelationManagers\CohortsRelationManager::class,
+            CourseResource\RelationManagers\ClassSessionsRelationManager::class,
             CourseResource\RelationManagers\EnrollmentsRelationManager::class,
             CourseResource\RelationManagers\ExamsRelationManager::class,
         ];

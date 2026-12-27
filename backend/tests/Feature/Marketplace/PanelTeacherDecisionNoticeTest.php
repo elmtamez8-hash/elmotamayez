@@ -31,5 +31,5 @@ it('says whether an approved teacher is listed', function (bool $participates, s
     $list->callTableAction('suspend', $profile)->assertNotified('أُوقف المدرّس');
 })->with([
     'in the marketplace' => [true, 'success', 'ملفّه معروض في السوق الآن.'],
-    'out of it' => [false, 'warning', 'لن يظهر في السوق بعد: أدرِج مساحة عمله في السوق من شاشة «أماكن العمل».'],
+    'out of it' => [false, 'warning', 'لن يظهر في السوق بعد: أدرِج أكاديميته في السوق من شاشة «الأكاديميات».'],
 ]);

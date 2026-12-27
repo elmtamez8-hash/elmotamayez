@@ -130,7 +130,7 @@ class TeacherOffboardingResource extends Resource
                     ->searchable(['first_name', 'last_name']),
 
                 TextColumn::make('workspace.name')
-                    ->label('مساحة العمل')
+                    ->label('الأكاديمية')
                     ->searchable()
                     ->toggleable(),
 

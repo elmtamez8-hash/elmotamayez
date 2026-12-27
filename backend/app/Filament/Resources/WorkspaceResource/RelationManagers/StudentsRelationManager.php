@@ -32,4 +32,9 @@ class StudentsRelationManager extends MembersRelationManager
     {
         return $query->where('workspace_members.role', Roles::STUDENT);
     }
+
+    protected function extraColumns(): array
+    {
+        return [];
+    }
 }

@@ -538,7 +538,7 @@ class Course extends BaseModel
      * teacher, or the workspace's owner on a course nobody teaches.
      *
      * @param  QueryBuilder|Builder<Course>  $query
-     * @param  int|Expression<'teacher_profiles.user_id'>  $user  an id, or the outer column that holds one
+     * @param  int|Expression<'teacher_profiles.user_id'>|Expression<'users.id'>  $user  an id, or the outer column that holds one
      */
     public static function taughtByClause(QueryBuilder|Builder $query, int|Expression $user): void
     {
