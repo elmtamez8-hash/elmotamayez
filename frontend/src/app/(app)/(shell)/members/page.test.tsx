@@ -246,6 +246,21 @@ describe("the invite form", () => {
     expect(await screen.findByRole("button", { name: "أرسل الدعوة" })).toBeTruthy();
   });
 
+  it.each([
+    [true, /أُرسلت الدعوة إلى/],
+    [false, /لم نتمكّن من إرسال البريد/],
+  ])("says whether the mail went out (%s) and shows the link either way", async (email_sent, text) => {
+    auth.user = { permissions: ["members.invite"] };
+    api.post.mockResolvedValue({ token: "tok-1", email_sent });
+    render(<MembersPage />);
+
+    await userEvent.type(await screen.findByLabelText(/البريد الإلكتروني/), "new@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "أرسل الدعوة" }));
+
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(screen.getByText(/invitations\/tok-1/)).toBeTruthy();
+  });
+
   it("is not drawn without members.invite", async () => {
     auth.user = { permissions: ["members.view"] };
     render(<MembersPage />);

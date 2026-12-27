@@ -21,6 +21,7 @@ use App\Modules\Tenancy\Http\Requests\UpdateWorkspaceRequest;
 use App\Modules\Tenancy\Http\Resources\WorkspaceResource;
 use App\Modules\Tenancy\Models\Invitation;
 use App\Modules\Tenancy\Models\Workspace;
+use App\Modules\Tenancy\Support\InvitationMailer;
 use App\Modules\Tenancy\Support\Permissions;
 use App\Modules\Tenancy\Support\RoleLabels;
 use App\Modules\Tenancy\Support\Roles;
@@ -141,7 +142,10 @@ class WorkspaceController extends Controller
 
         $invitation = $action->handle($workspace, $request->validated('email'), $request->validated('role'), $this->currentUser($request), $request->validated('teacher'));
 
-        return response()->json(['token' => $invitation->plainToken], 201);
+        return response()->json([
+            'token' => $invitation->plainToken,
+            'email_sent' => InvitationMailer::send($workspace, $invitation),
+        ], 201);
     }
 
     public function update(UpdateWorkspaceRequest $request, Workspace $workspace, UpdateWorkspace $action): JsonResponse
